@@ -56,4 +56,86 @@ public sealed class PresentationSessionTests
 
         Assert.Equal(2, session.ActiveItem?.Revision);
     }
+
+    [Fact]
+    public void LoadingTakesAnImmutableCopyOfSlides()
+    {
+        List<SlideSnapshot> slides = [new("1", "Actual"), new("2", "Siguiente")];
+        var item = new PresentationItemSnapshot(Guid.NewGuid(), 1, slides);
+        var session = new PresentationSession();
+        session.Load(item);
+
+        slides[0] = new SlideSnapshot("1", "Cambiada");
+        slides[1] = new SlideSnapshot("2", "También cambiada");
+
+        Assert.Equal("Actual", session.Current?.Text);
+        Assert.Equal("Siguiente", session.Next?.Text);
+    }
+
+    [Fact]
+    public void SnapshotSlidesCannotBeMutatedThroughACollectionCast()
+    {
+        List<SlideSnapshot> source = [new("1", "Actual")];
+        var item = new PresentationItemSnapshot(Guid.NewGuid(), 1, source);
+
+        var slides = Assert.IsAssignableFrom<IList<SlideSnapshot>>(item.Slides);
+
+        Assert.Throws<NotSupportedException>(() => slides[0] = new SlideSnapshot("1", "Cambiada"));
+    }
+
+    [Fact]
+    public void LoadNotifiesActiveAndVisibleSlides()
+    {
+        var session = new PresentationSession();
+        List<string?> changes = [];
+        session.PropertyChanged += (_, eventArgs) => changes.Add(eventArgs.PropertyName);
+
+        session.Load(Item());
+
+        Assert.Equal(
+            [nameof(PresentationSession.ActiveItem), nameof(PresentationSession.Current), nameof(PresentationSession.Next)],
+            changes);
+    }
+
+    [Fact]
+    public void MovingNextNotifiesVisibleSlides()
+    {
+        var session = new PresentationSession();
+        session.Load(Item());
+        List<string?> changes = [];
+        session.PropertyChanged += (_, eventArgs) => changes.Add(eventArgs.PropertyName);
+
+        session.MoveNext();
+
+        Assert.Equal([nameof(PresentationSession.Current), nameof(PresentationSession.Next)], changes);
+    }
+
+    [Fact]
+    public void MovingPreviousNotifiesVisibleSlides()
+    {
+        var session = new PresentationSession();
+        session.Load(Item());
+        session.MoveNext();
+        List<string?> changes = [];
+        session.PropertyChanged += (_, eventArgs) => changes.Add(eventArgs.PropertyName);
+
+        session.MovePrevious();
+
+        Assert.Equal([nameof(PresentationSession.Current), nameof(PresentationSession.Next)], changes);
+    }
+
+    [Fact]
+    public void BlackoutNotifiesOnlyItsOwnState()
+    {
+        var session = new PresentationSession();
+        session.Load(Item());
+        List<string?> changes = [];
+        session.PropertyChanged += (_, eventArgs) => changes.Add(eventArgs.PropertyName);
+
+        session.SetPublicBlackout(true);
+
+        Assert.Equal([nameof(PresentationSession.IsPublicBlackout)], changes);
+        Assert.DoesNotContain(nameof(PresentationSession.Current), changes);
+        Assert.DoesNotContain(nameof(PresentationSession.Next), changes);
+    }
 }

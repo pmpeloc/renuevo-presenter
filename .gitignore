@@ -1,2 +1,9 @@
 .superpowers/
 .worktrees/
+.vs/
+bin/
+obj/
+TestResults/
+artifacts/
+*.user
+*.suo

@@ -1,0 +1,18 @@
+root = true
+
+[*]
+charset = utf-8
+
+[*.cs]
+end_of_line = crlf
+indent_style = space
+indent_size = 4
+
+[*.{csproj,props,targets,xml}]
+indent_style = space
+indent_size = 4
+
+[*.{json,yml,yaml,md}]
+end_of_line = lf
+indent_style = space
+indent_size = 2

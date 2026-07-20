@@ -2,7 +2,7 @@
 
 Fecha: 2026-07-20
 
-Estado: aprobado en conversación, pendiente de revisión del documento
+Estado: aprobado
 
 Plataforma: Windows 11
 

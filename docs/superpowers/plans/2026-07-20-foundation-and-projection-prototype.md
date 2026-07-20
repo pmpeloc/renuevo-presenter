@@ -84,7 +84,7 @@ renuevo-presenter/
 
 No se crea `Core`, `Application`, `Infrastructure` ni un proyecto por capa. Si una frontera real aparece en las siguientes etapas, se extrae entonces con evidencia.
 
-## Tarea 1: fijar herramientas y convenciones reproducibles
+## Task 1: fijar herramientas y convenciones reproducibles
 
 **Archivos:**
 
@@ -233,7 +233,7 @@ git add global.json .vsconfig .editorconfig Directory.Build.props Directory.Pack
 git commit -m "build: pin Windows development environment"
 ```
 
-## Tarea 2: crear la solución WPF mínima y su test de humo
+## Task 2: crear la solución WPF mínima y su test de humo
 
 **Archivos:**
 
@@ -341,7 +341,7 @@ git add RenuevoPresenter.slnx README.md src tests
 git commit -m "build: create minimal WPF solution"
 ```
 
-## Tarea 3: implementar la sesión inmutable de presentación
+## Task 3: implementar la sesión inmutable de presentación
 
 **Archivos:**
 
@@ -533,7 +533,7 @@ git commit -m "feat: add immutable presentation session"
 
 Esperado: `4` pruebas aprobadas.
 
-## Tarea 4: enumerar y asignar pantallas sin caer en la pantalla del operador
+## Task 4: enumerar y asignar pantallas sin caer en la pantalla del operador
 
 **Archivos:**
 
@@ -631,7 +631,7 @@ git commit -m "feat: add safe external display selection"
 
 Esperado: `3` pruebas aprobadas.
 
-## Tarea 5: construir las tres ventanas y el flujo actual/siguiente/blackout
+## Task 5: construir las tres ventanas y el flujo actual/siguiente/blackout
 
 **Archivos:**
 
@@ -738,7 +738,7 @@ git add src/Renuevo.Presenter
 git commit -m "feat: add operator public and stage windows"
 ```
 
-## Tarea 6: reproducir video continuo y ambos fundidos nativos
+## Task 6: reproducir video continuo y ambos fundidos nativos
 
 **Archivos:**
 
@@ -891,7 +891,7 @@ git add src/Renuevo.Presenter/Media src/Renuevo.Presenter/Outputs src/Renuevo.Pr
 git commit -m "feat: add native looping background playback"
 ```
 
-## Tarea 7: instrumentar rendimiento sin dependencias externas
+## Task 7: instrumentar rendimiento sin dependencias externas
 
 **Archivos:**
 
@@ -945,7 +945,7 @@ git add src/Renuevo.Presenter/Diagnostics src/Renuevo.Presenter/MainWindow.* doc
 git commit -m "feat: add projection performance diagnostics"
 ```
 
-## Tarea 8: automatizar verificación y cerrar el prototipo
+## Task 8: automatizar verificación y cerrar el prototipo
 
 **Archivos:**
 

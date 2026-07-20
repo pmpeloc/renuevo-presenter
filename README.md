@@ -7,7 +7,7 @@ Estado: prototipo de rendimiento.
 Requisitos: Windows, .NET SDK 10.0.302 y una pantalla secundaria conectada.
 
 ```powershell
-dotnet restore --use-lock-file
+dotnet restore --locked-mode
 dotnet build --no-restore
 dotnet test --no-build
 dotnet run --project src/Renuevo.Presenter

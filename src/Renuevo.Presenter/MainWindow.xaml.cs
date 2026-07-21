@@ -195,7 +195,11 @@ public partial class MainWindow : Window
                 await output.BackgroundPlayer.PlayAsync(source, cancellation.Token);
             }
 
-            _hasBackgroundPlayback = true;
+            cancellation.Token.ThrowIfCancellationRequested();
+            if (ReferenceEquals(output, _publicOutput))
+            {
+                _hasBackgroundPlayback = output.BackgroundPlayer.HasOpenMedia;
+            }
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {

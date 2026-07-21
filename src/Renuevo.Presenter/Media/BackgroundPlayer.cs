@@ -59,6 +59,7 @@ public sealed class BackgroundPlayer : IDisposable
     }
 
     public bool IsPlaying => _active.IsPlaying || _inactive.IsPlaying;
+    public bool HasOpenMedia => !_disposed && _active.IsOpen;
 
     public event EventHandler<ExceptionEventArgs>? PlaybackFailed;
 
@@ -123,6 +124,7 @@ public sealed class BackgroundPlayer : IDisposable
         try
         {
             await _active.OpenAsync(source, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
             ApplyVolumes();
             if (_isPaused)
             {
@@ -180,6 +182,7 @@ public sealed class BackgroundPlayer : IDisposable
             SetOpacity(_active, 0);
             _activeVolumeFactor = 0;
             await _inactive.OpenAsync(source, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
             ApplyVolumes();
             if (_isPaused)
             {
@@ -217,6 +220,7 @@ public sealed class BackgroundPlayer : IDisposable
                 try
                 {
                     await _active.OpenAsync(previousSource, _disposeCancellation.Token);
+                    _disposeCancellation.Token.ThrowIfCancellationRequested();
                     _active.Position = previousPosition;
                     SetOpacity(_active, 1);
                     _activeVolumeFactor = 1;
@@ -256,6 +260,7 @@ public sealed class BackgroundPlayer : IDisposable
         try
         {
             await _inactive.OpenAsync(source, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
             ApplyVolumes();
             if (_isPaused)
             {

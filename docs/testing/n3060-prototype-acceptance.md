@@ -71,7 +71,7 @@ Administrador de tareas permite registrar proceso, CPU y motor `Video Decode`, p
 | Una salida con X o Y negativa, con bounds registrados | |
 | Cambio de escala/bounds recoloca público en su mismo `DeviceName` | |
 | Cambio de escala/bounds recoloca escenario en su mismo `DeviceName` | |
-| Desconectar/reconectar escenario no mueve ni interrumpe público | |
+| Reconectar escenario, reseleccionar su mismo `DeviceName` y pulsar **Abrir salidas** restaura letra actual, siguiente y reloj sin interrumpir video/audio público | |
 
 Una fila vacía o no verificable bloquea **APROBADO**.
 
@@ -113,7 +113,7 @@ Una fila vacía o no verificable bloquea **APROBADO**. El cruce audiovisual suav
 1. Iniciar la aplicación y anotar el tiempo de inicio mostrado.
 2. Reproducir Fondo A en modo compatible durante 15 minutos.
 3. Cada cinco minutos ejecutar, en este orden: siguiente, anterior, confirmar audio desmuteado, anotar posición/volumen, blackout diez segundos y volver, verificar posición/volumen restaurados, cambiar volumen, Fondo A → Fondo B en compatible y Fondo B → Fondo A en compatible.
-4. En el minuto 10, desconectar y reconectar sólo el escenario; confirmar que público, video y audio continúan sin corte.
+4. En el minuto 10, desconectar sólo escenario durante 30 segundos. Al reconectarlo, reseleccionar exactamente el mismo `DeviceName` en **Pantalla de escenario** y pulsar **Abrir salidas**. Confirmar letra actual, letra siguiente y reloj `HH:mm` en escenario, mientras video y audio público continúan sin corte durante todo el procedimiento.
 5. Registrar minutos 0 y 15 en la tabla. Si algún criterio obligatorio falla, detener, corregir y repetir antes de la prueba final.
 
 | Minuto | RAM MB | CPU % | UI fps aprox. | Cambio UI WPF ms | Pausa UI máx. ms | Público 720p/30 estable | Audio/blackout correcto | Un decodificador | Observaciones |
@@ -129,7 +129,7 @@ ________________________________________________________________________________
 
 1. Reiniciar aplicación y Administrador de tareas; iniciar Fondo A H.264 720p/30 con **Suave apagado**.
 2. Durante 120 minutos, cada cinco minutos ejecutar: siguiente, anterior, confirmar audio desmuteado, anotar posición/volumen, blackout diez segundos y volver, verificar posición/volumen restaurados, cambiar volumen, Fondo A → Fondo B en compatible y Fondo B → Fondo A en compatible.
-3. Al menos una vez entre los minutos 30 y 90, desconectar escenario durante 30 segundos y reconectarlo. No tocar público y confirmar continuidad de su video y audio.
+3. Al menos una vez entre los minutos 30 y 90, desconectar escenario durante 30 segundos. Al reconectarlo, reseleccionar exactamente el mismo `DeviceName` en **Pantalla de escenario** y pulsar **Abrir salidas**. Confirmar letra actual, letra siguiente y reloj `HH:mm` en escenario; no tocar público y confirmar continuidad de su video y audio durante todo el procedimiento.
 4. En los minutos 0, 15, 30, 60, 90 y 120 copiar métricas, anotar CPU y confirmar visualmente continuidad de público.
 5. Confirmar durante toda la sesión que no aparece ningún proceso FFmpeg.
 
@@ -159,7 +159,7 @@ Inicio: ________ ms
 | Evidencia de Suave apagado durante toda la prueba | |
 | Un solo decodificador activo en cambios Fondo A ↔ Fondo B | |
 | Público H.264 720p/30 estable durante dos horas | |
-| Reconectar escenario no afecta público | |
+| Reseleccionar el mismo `DeviceName` y abrir escenario restaura actual/siguiente/reloj sin afectar video/audio público | |
 | Evidencia DPI/topología completa, incluida coordenada negativa | |
 | Evidencia de audio completa: AAC, desmute, blackout, posición, volumen y fundido compatible | |
 

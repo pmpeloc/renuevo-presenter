@@ -90,7 +90,7 @@
                         Padding="12,4" Margin="12,0,0,0" Click="OnCopyMetrics" />
                 <TextBlock x:Name="MetricsText" VerticalAlignment="Center"
                            TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
-                           ToolTip="FPS: eventos CompositionTarget.Rendering. Cambios: llegada a prioridad Render de WPF por salida; no mide el scan-out físico." />
+                           ToolTip="FPS: eventos CompositionTarget.Rendering. Cambios: próximo evento global de composición WPF observado con cada ventana aún abierta; ambas comparten dispatcher y pueden coincidir. No mide scan-out físico." />
             </DockPanel>
         </StackPanel>
     </Grid>

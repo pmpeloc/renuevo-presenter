@@ -107,19 +107,19 @@ public partial class MainWindow : Window
 
     private void OnPrevious(object sender, RoutedEventArgs e)
     {
-        MeasurePresentationChange(() => { _session.MovePrevious(); });
+        MeasurePresentationChange(_session.MovePrevious);
         FocusOperatorSurface();
     }
 
     private void OnNext(object sender, RoutedEventArgs e)
     {
-        MeasurePresentationChange(() => { _session.MoveNext(); });
+        MeasurePresentationChange(_session.MoveNext);
         FocusOperatorSurface();
     }
 
     private void OnBlackout(object sender, RoutedEventArgs e)
     {
-        MeasurePresentationChange(() => _session.SetPublicBlackout(!_session.IsPublicBlackout));
+        _session.SetPublicBlackout(!_session.IsPublicBlackout);
         FocusOperatorSurface();
     }
 
@@ -224,26 +224,27 @@ public partial class MainWindow : Window
             return;
         }
 
-        Action? change = e.Key switch
+        switch (e.Key)
         {
-            Key.Left => () => { _session.MovePrevious(); },
-            Key.Right or Key.Space => () => { _session.MoveNext(); },
-            Key.B => () => _session.SetPublicBlackout(!_session.IsPublicBlackout),
-            _ => null
-        };
-
-        if (change is null)
-        {
-            return;
+            case Key.Left:
+                MeasurePresentationChange(_session.MovePrevious);
+                break;
+            case Key.Right:
+            case Key.Space:
+                MeasurePresentationChange(_session.MoveNext);
+                break;
+            case Key.B:
+                _session.SetPublicBlackout(!_session.IsPublicBlackout);
+                break;
+            default:
+                return;
         }
-
-        MeasurePresentationChange(change);
 
         e.Handled = true;
     }
 
-    private void MeasurePresentationChange(Action change) =>
-        _metrics.MeasureChange(change, _publicOutput?.Dispatcher, _stageOutput?.Dispatcher);
+    private void MeasurePresentationChange(Func<bool> change) =>
+        _metrics.MeasureChange(change, _publicOutput, _stageOutput);
 
     private void OnContentRendered(object? sender, EventArgs e)
     {

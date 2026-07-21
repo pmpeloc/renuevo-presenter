@@ -11,7 +11,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\verify-env.ps1
 dotnet restore RenuevoPresenter.slnx --locked-mode
 dotnet build RenuevoPresenter.slnx --configuration Release --no-restore
 dotnet test tests/Renuevo.Presenter.Tests/Renuevo.Presenter.Tests.csproj --configuration Release --no-build --no-restore
-dotnet run --project src/Renuevo.Presenter
+dotnet run --project src/Renuevo.Presenter --configuration Release --no-restore
 ```
 
 La aceptación requiere ejecutar el [protocolo físico N3060](docs/testing/n3060-prototype-acceptance.md), incluida la prueba compatible de dos horas; este entorno no la reemplaza.

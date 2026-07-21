@@ -1,0 +1,344 @@
+using System.Diagnostics;
+using WpfRectangle = System.Windows.Shapes.Rectangle;
+
+namespace Renuevo.Presenter.Media;
+
+public sealed class BackgroundPlayer : IDisposable
+{
+    private static readonly TimeSpan SmoothDuration = TimeSpan.FromMilliseconds(400);
+    private readonly WpfRectangle _layerA;
+    private readonly WpfRectangle _layerB;
+    private readonly BackgroundSlot _slotA = new();
+    private readonly BackgroundSlot _slotB = new();
+    private readonly SemaphoreSlim _operationGate = new(1, 1);
+    private readonly CancellationTokenSource _disposeCancellation = new();
+    private BackgroundSlot _active;
+    private BackgroundSlot _inactive;
+    private double _activeVolumeFactor = 1;
+    private double _inactiveVolumeFactor;
+    private double _volume = 1;
+    private bool _isMuted = true;
+    private bool _isPaused;
+    private bool _resumeAfterPause;
+    private bool _disposed;
+
+    public BackgroundPlayer(WpfRectangle layerA, WpfRectangle layerB)
+    {
+        _layerA = layerA ?? throw new ArgumentNullException(nameof(layerA));
+        _layerB = layerB ?? throw new ArgumentNullException(nameof(layerB));
+        _active = _slotA;
+        _inactive = _slotB;
+        _layerA.Fill = _slotA.Brush;
+        _layerB.Fill = _slotB.Brush;
+        _layerA.Opacity = 0;
+        _layerB.Opacity = 0;
+        ApplyVolumes();
+    }
+
+    public double Volume
+    {
+        get => _volume;
+        set
+        {
+            _volume = Math.Clamp(value, 0, 1);
+            ApplyVolumes();
+        }
+    }
+
+    public bool IsMuted
+    {
+        get => _isMuted;
+        set
+        {
+            _isMuted = value;
+            ApplyVolumes();
+        }
+    }
+
+    public bool IsPlaying => _active.IsPlaying || _inactive.IsPlaying;
+
+    public Task PlayAsync(Uri source, CancellationToken cancellationToken = default) =>
+        RunExclusiveAsync(token => PlayCoreAsync(source, token), cancellationToken);
+
+    public Task TransitionToAsync(
+        Uri source,
+        BackgroundTransitionMode mode,
+        TimeSpan duration,
+        CancellationToken cancellationToken = default) =>
+        RunExclusiveAsync(
+            token => mode switch
+            {
+                BackgroundTransitionMode.Compatible => TransitionCompatibleAsync(source, duration, token),
+                BackgroundTransitionMode.Smooth => TransitionSmoothAsync(source, token),
+                _ => throw new ArgumentOutOfRangeException(nameof(mode), mode, null)
+            },
+            cancellationToken);
+
+    public void Pause()
+    {
+        if (_disposed || _isPaused)
+        {
+            return;
+        }
+
+        _resumeAfterPause = IsPlaying;
+        _isPaused = true;
+        _active.Pause();
+        _inactive.Pause();
+        ApplyVolumes();
+    }
+
+    public void Resume()
+    {
+        if (_disposed || !_isPaused)
+        {
+            return;
+        }
+
+        _isPaused = false;
+        if (_resumeAfterPause)
+        {
+            _active.Play();
+            _inactive.Play();
+        }
+
+        _resumeAfterPause = false;
+        ApplyVolumes();
+    }
+
+    private async Task PlayCoreAsync(Uri source, CancellationToken cancellationToken)
+    {
+        _inactive.Close();
+        SetOpacity(_inactive, 0);
+        _inactiveVolumeFactor = 0;
+        _active.Close();
+        SetOpacity(_active, 1);
+        _activeVolumeFactor = 1;
+
+        try
+        {
+            await _active.OpenAsync(source, cancellationToken);
+            ApplyVolumes();
+            if (_isPaused)
+            {
+                _resumeAfterPause = true;
+            }
+            else
+            {
+                _active.Play();
+            }
+        }
+        catch
+        {
+            _active.Close();
+            SetOpacity(_active, 0);
+            _activeVolumeFactor = 0;
+            ApplyVolumes();
+            throw;
+        }
+    }
+
+    private async Task TransitionCompatibleAsync(
+        Uri source,
+        TimeSpan duration,
+        CancellationToken cancellationToken)
+    {
+        if (!_active.IsOpen)
+        {
+            await PlayCoreAsync(source, cancellationToken);
+            return;
+        }
+
+        _inactive.Close();
+        SetOpacity(_inactive, 0);
+        _inactiveVolumeFactor = 0;
+
+        try
+        {
+            await AnimateAsync(
+                duration / 2,
+                progress =>
+                {
+                    SetOpacity(_active, 1 - progress);
+                    _activeVolumeFactor = 1 - progress;
+                    ApplyVolumes();
+                },
+                cancellationToken);
+
+            _active.Close();
+            SetOpacity(_active, 0);
+            _activeVolumeFactor = 0;
+            await _inactive.OpenAsync(source, cancellationToken);
+            ApplyVolumes();
+            if (_isPaused)
+            {
+                _resumeAfterPause = true;
+            }
+            else
+            {
+                _inactive.Play();
+            }
+
+            await AnimateAsync(
+                duration / 2,
+                progress =>
+                {
+                    SetOpacity(_inactive, progress);
+                    _inactiveVolumeFactor = progress;
+                    ApplyVolumes();
+                },
+                cancellationToken);
+
+            SwapSlots();
+        }
+        catch
+        {
+            _inactive.Close();
+            SetOpacity(_inactive, 0);
+            _inactiveVolumeFactor = 0;
+            if (_active.IsOpen)
+            {
+                SetOpacity(_active, 1);
+                _activeVolumeFactor = 1;
+            }
+
+            ApplyVolumes();
+            throw;
+        }
+    }
+
+    private async Task TransitionSmoothAsync(Uri source, CancellationToken cancellationToken)
+    {
+        if (!_active.IsOpen)
+        {
+            await PlayCoreAsync(source, cancellationToken);
+            return;
+        }
+
+        _inactive.Close();
+        SetOpacity(_inactive, 0);
+        _inactiveVolumeFactor = 0;
+
+        try
+        {
+            await _inactive.OpenAsync(source, cancellationToken);
+            ApplyVolumes();
+            if (_isPaused)
+            {
+                _resumeAfterPause = true;
+            }
+            else
+            {
+                _inactive.Play();
+            }
+
+            await AnimateAsync(
+                SmoothDuration,
+                progress =>
+                {
+                    var frame = TransitionFrame.Smooth(progress);
+                    SetOpacity(_active, frame.CurrentOpacity);
+                    SetOpacity(_inactive, frame.NextOpacity);
+                    _activeVolumeFactor = frame.CurrentVolumeFactor;
+                    _inactiveVolumeFactor = frame.NextVolumeFactor;
+                    ApplyVolumes();
+                },
+                cancellationToken);
+
+            _active.Close();
+            SwapSlots();
+        }
+        catch
+        {
+            _inactive.Close();
+            SetOpacity(_inactive, 0);
+            _inactiveVolumeFactor = 0;
+            SetOpacity(_active, _active.IsOpen ? 1 : 0);
+            _activeVolumeFactor = _active.IsOpen ? 1 : 0;
+            ApplyVolumes();
+            throw;
+        }
+    }
+
+    private static async Task AnimateAsync(
+        TimeSpan duration,
+        Action<double> update,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (duration <= TimeSpan.Zero)
+        {
+            update(1);
+            return;
+        }
+
+        var stopwatch = Stopwatch.StartNew();
+        update(0);
+        while (stopwatch.Elapsed < duration)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            update(stopwatch.Elapsed.TotalMilliseconds / duration.TotalMilliseconds);
+            var remaining = duration - stopwatch.Elapsed;
+            await Task.Delay(
+                TimeSpan.FromMilliseconds(Math.Clamp(remaining.TotalMilliseconds, 1, 16)),
+                cancellationToken);
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        update(1);
+    }
+
+    private async Task RunExclusiveAsync(
+        Func<CancellationToken, Task> action,
+        CancellationToken cancellationToken)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        using var linkedCancellation = CancellationTokenSource.CreateLinkedTokenSource(
+            cancellationToken,
+            _disposeCancellation.Token);
+        await _operationGate.WaitAsync(linkedCancellation.Token);
+        try
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            await action(linkedCancellation.Token);
+        }
+        finally
+        {
+            _operationGate.Release();
+        }
+    }
+
+    private void SwapSlots()
+    {
+        (_active, _inactive) = (_inactive, _active);
+        SetOpacity(_active, 1);
+        SetOpacity(_inactive, 0);
+        _activeVolumeFactor = 1;
+        _inactiveVolumeFactor = 0;
+        ApplyVolumes();
+    }
+
+    private void SetOpacity(BackgroundSlot slot, double opacity) =>
+        (ReferenceEquals(slot, _slotA) ? _layerA : _layerB).Opacity = Math.Clamp(opacity, 0, 1);
+
+    private void ApplyVolumes()
+    {
+        var effectiveVolume = _isMuted || _isPaused ? 0 : _volume;
+        _active.SetVolume(effectiveVolume * _activeVolumeFactor);
+        _inactive.SetVolume(effectiveVolume * _inactiveVolumeFactor);
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        _disposeCancellation.Cancel();
+        _slotA.Dispose();
+        _slotB.Dispose();
+        _disposeCancellation.Dispose();
+    }
+}

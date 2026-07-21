@@ -1,10 +1,11 @@
 ﻿<Window x:Class="Renuevo.Presenter.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Renuevo Presenter" Height="560" Width="820"
+        Title="Renuevo Presenter" Height="650" Width="900"
         PreviewKeyDown="OnPreviewKeyDown">
     <Grid x:Name="OperatorSurface" Margin="24" Focusable="True">
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -47,7 +48,26 @@
             <Button Content="Blackout" Padding="18,8" Margin="8,0,0,0" Click="OnBlackout" />
         </StackPanel>
 
-        <Grid Grid.Row="3" Margin="0,24,0,0">
+        <StackPanel Grid.Row="3" Margin="0,20,0,0">
+            <TextBlock Text="Fondo de video" FontWeight="SemiBold" />
+            <WrapPanel Margin="0,8,0,0" VerticalAlignment="Center">
+                <Button Content="Elegir MP4…" Padding="18,8" Click="OnSelectBackground" />
+                <CheckBox x:Name="SmoothTransitionCheckBox"
+                          Content="Suave (desmarcado: compatible)"
+                          VerticalAlignment="Center" Margin="16,0,0,0" />
+                <CheckBox x:Name="MuteCheckBox" Content="Mute" IsChecked="True"
+                          VerticalAlignment="Center" Margin="16,0,0,0"
+                          Checked="OnBackgroundAudioChanged" Unchecked="OnBackgroundAudioChanged" />
+                <TextBlock Text="Volumen" VerticalAlignment="Center" Margin="16,0,8,0" />
+                <Slider x:Name="VolumeSlider" Minimum="0" Maximum="100" Value="100"
+                        Width="140" VerticalAlignment="Center"
+                        ValueChanged="OnBackgroundAudioChanged" />
+            </WrapPanel>
+            <TextBlock x:Name="BackgroundFileText" Text="Sin MP4 seleccionado"
+                       Foreground="#666666" Margin="0,6,0,0" />
+        </StackPanel>
+
+        <Grid Grid.Row="4" Margin="0,24,0,0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="*" />
@@ -62,7 +82,7 @@
             </StackPanel>
         </Grid>
 
-        <TextBlock Grid.Row="4" Text="Atajos: ← anterior · → o Espacio siguiente · B blackout"
+        <TextBlock Grid.Row="5" Text="Atajos: ← anterior · → o Espacio siguiente · B blackout"
                    Foreground="#666666" Margin="0,24,0,0" />
     </Grid>
 </Window>

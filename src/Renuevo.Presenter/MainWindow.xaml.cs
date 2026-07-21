@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
 using Renuevo.Presenter.Displays;
+using Renuevo.Presenter.Media;
 using Renuevo.Presenter.Outputs;
 using Renuevo.Presenter.Presentation;
 using WpfButtonBase = System.Windows.Controls.Primitives.ButtonBase;
@@ -21,6 +22,8 @@ public partial class MainWindow : Window
     private string? _stageOutputDeviceName;
     private string _publicCloseStatus = "Cerrada";
     private string _stageCloseStatus = "Cerrada";
+    private CancellationTokenSource? _backgroundChangeCancellation;
+    private bool _hasBackgroundPlayback;
 
     public MainWindow()
     {
@@ -69,6 +72,8 @@ public partial class MainWindow : Window
             _publicOutputDeviceName = publicDisplay.DeviceName;
             _monitorService.Place(_publicOutput, publicDisplay);
             _publicOutput.Show();
+            ConfigureBackgroundAudio();
+            _hasBackgroundPlayback = false;
             PublicStatusText.Text = $"Abierta: {publicDisplay.DeviceName}";
 
             _stageOutput = new StageOutputWindow(_session);
@@ -109,6 +114,94 @@ public partial class MainWindow : Window
     {
         _session.SetPublicBlackout(!_session.IsPublicBlackout);
         FocusOperatorSurface();
+    }
+
+    private async void OnSelectBackground(object sender, RoutedEventArgs e)
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Filter = "Video MP4 (*.mp4)|*.mp4",
+            CheckFileExists = true,
+            Multiselect = false
+        };
+
+        if (dialog.ShowDialog(this) != true)
+        {
+            FocusOperatorSurface();
+            return;
+        }
+
+        BackgroundFileText.Text = System.IO.Path.GetFileName(dialog.FileName);
+        if (_publicOutput is null)
+        {
+            BackgroundFileText.Text += " (abra las salidas para reproducir)";
+            FocusOperatorSurface();
+            return;
+        }
+
+        _backgroundChangeCancellation?.Cancel();
+        var cancellation = new CancellationTokenSource();
+        _backgroundChangeCancellation = cancellation;
+        var output = _publicOutput;
+        var source = new Uri(dialog.FileName);
+        var mode = SmoothTransitionCheckBox.IsChecked == true
+            ? BackgroundTransitionMode.Smooth
+            : BackgroundTransitionMode.Compatible;
+        FocusOperatorSurface();
+
+        try
+        {
+            ConfigureBackgroundAudio();
+            if (_hasBackgroundPlayback)
+            {
+                await output.BackgroundPlayer.TransitionToAsync(
+                    source,
+                    mode,
+                    TimeSpan.FromMilliseconds(mode == BackgroundTransitionMode.Smooth ? 400 : 800),
+                    cancellation.Token);
+            }
+            else
+            {
+                await output.BackgroundPlayer.PlayAsync(source, cancellation.Token);
+            }
+
+            _hasBackgroundPlayback = true;
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+        }
+        catch (Exception exception)
+        {
+            System.Windows.MessageBox.Show(
+                this,
+                exception.Message,
+                "No se pudo reproducir el fondo",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+        }
+        finally
+        {
+            if (ReferenceEquals(_backgroundChangeCancellation, cancellation))
+            {
+                _backgroundChangeCancellation = null;
+            }
+
+            cancellation.Dispose();
+        }
+    }
+
+    private void OnBackgroundAudioChanged(object sender, RoutedEventArgs e) =>
+        ConfigureBackgroundAudio();
+
+    private void ConfigureBackgroundAudio()
+    {
+        if (_publicOutput is not { } output)
+        {
+            return;
+        }
+
+        output.BackgroundPlayer.Volume = VolumeSlider.Value / 100;
+        output.BackgroundPlayer.IsMuted = MuteCheckBox.IsChecked != false;
     }
 
     private void FocusOperatorSurface()
@@ -195,6 +288,7 @@ public partial class MainWindow : Window
 
     private void ClosePublicOutput(string status)
     {
+        _backgroundChangeCancellation?.Cancel();
         if (_publicOutput is null)
         {
             _publicOutputDeviceName = null;
@@ -229,8 +323,10 @@ public partial class MainWindow : Window
         }
 
         output.Closed -= OnPublicOutputClosed;
+        _backgroundChangeCancellation?.Cancel();
         _publicOutput = null;
         _publicOutputDeviceName = null;
+        _hasBackgroundPlayback = false;
         PublicStatusText.Text = _publicCloseStatus;
         _publicCloseStatus = "Cerrada";
         UpdateOpenOutputsButton();

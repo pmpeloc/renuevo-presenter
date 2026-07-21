@@ -5,6 +5,10 @@ namespace Renuevo.Presenter.Media;
 
 public sealed class BackgroundSlot : IDisposable
 {
+    private readonly CancellationTokenSource _lifetimeCancellation = new();
+    private CancellationTokenSource? _openingCancellation;
+    private EventHandler? _openingMediaOpened;
+    private EventHandler<ExceptionEventArgs>? _openingMediaFailed;
     private bool _disposed;
 
     public BackgroundSlot()
@@ -24,6 +28,18 @@ public sealed class BackgroundSlot : IDisposable
     public DrawingBrush Brush { get; }
     internal bool IsOpen { get; private set; }
     internal bool IsPlaying { get; private set; }
+    internal Uri? Source { get; private set; }
+    internal TimeSpan Position
+    {
+        get => Player.Position;
+        set
+        {
+            if (!_disposed && IsOpen)
+            {
+                Player.Position = value;
+            }
+        }
+    }
 
     public async Task OpenAsync(Uri source, CancellationToken cancellationToken)
     {
@@ -32,32 +48,52 @@ public sealed class BackgroundSlot : IDisposable
         cancellationToken.ThrowIfCancellationRequested();
         Close();
 
+        var openingCancellation = CancellationTokenSource.CreateLinkedTokenSource(
+            cancellationToken,
+            _lifetimeCancellation.Token);
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        void OnOpened(object? sender, EventArgs eventArgs) => completion.TrySetResult();
-        void OnFailed(object? sender, ExceptionEventArgs eventArgs) =>
+        EventHandler onOpened = (sender, eventArgs) => completion.TrySetResult();
+        EventHandler<ExceptionEventArgs> onFailed = (sender, eventArgs) =>
             completion.TrySetException(eventArgs.ErrorException);
 
-        Player.MediaOpened += OnOpened;
-        Player.MediaFailed += OnFailed;
-        using var registration = cancellationToken.Register(
-            () => completion.TrySetCanceled(cancellationToken));
+        _openingCancellation = openingCancellation;
+        _openingMediaOpened = onOpened;
+        _openingMediaFailed = onFailed;
+        Player.MediaOpened += onOpened;
+        Player.MediaFailed += onFailed;
+        var registration = openingCancellation.Token.Register(
+            () => completion.TrySetCanceled(openingCancellation.Token));
 
         try
         {
             Player.Open(source);
             await completion.Task;
-            cancellationToken.ThrowIfCancellationRequested();
+            openingCancellation.Token.ThrowIfCancellationRequested();
+            Source = source;
             IsOpen = true;
         }
         catch
         {
-            Close();
+            if (ReferenceEquals(_openingCancellation, openingCancellation))
+            {
+                Close();
+            }
+
             throw;
         }
         finally
         {
-            Player.MediaOpened -= OnOpened;
-            Player.MediaFailed -= OnFailed;
+            registration.Dispose();
+            Player.MediaOpened -= onOpened;
+            Player.MediaFailed -= onFailed;
+            if (ReferenceEquals(_openingCancellation, openingCancellation))
+            {
+                _openingCancellation = null;
+                _openingMediaOpened = null;
+                _openingMediaFailed = null;
+            }
+
+            openingCancellation.Dispose();
         }
     }
 
@@ -79,8 +115,8 @@ public sealed class BackgroundSlot : IDisposable
             return;
         }
 
-        Player.Pause();
         IsPlaying = false;
+        Player.Pause();
     }
 
     internal void SetVolume(double volume)
@@ -98,17 +134,45 @@ public sealed class BackgroundSlot : IDisposable
             return;
         }
 
-        Player.Stop();
-        Player.Close();
         IsOpen = false;
         IsPlaying = false;
+        Source = null;
+        CancelOpening();
+        Player.Stop();
+        Player.Close();
     }
 
     private void OnMediaEnded(object? sender, EventArgs eventArgs)
     {
+        if (_disposed || !IsOpen || !IsPlaying)
+        {
+            return;
+        }
+
         Player.Position = TimeSpan.Zero;
         Player.Play();
-        IsPlaying = true;
+    }
+
+    private void CancelOpening()
+    {
+        var cancellation = _openingCancellation;
+        var onOpened = _openingMediaOpened;
+        var onFailed = _openingMediaFailed;
+        _openingCancellation = null;
+        _openingMediaOpened = null;
+        _openingMediaFailed = null;
+
+        if (onOpened is not null)
+        {
+            Player.MediaOpened -= onOpened;
+        }
+
+        if (onFailed is not null)
+        {
+            Player.MediaFailed -= onFailed;
+        }
+
+        cancellation?.Cancel();
     }
 
     public void Dispose()
@@ -118,11 +182,14 @@ public sealed class BackgroundSlot : IDisposable
             return;
         }
 
-        Player.MediaEnded -= OnMediaEnded;
-        Player.Stop();
-        Player.Close();
+        _disposed = true;
         IsOpen = false;
         IsPlaying = false;
-        _disposed = true;
+        Source = null;
+        Player.MediaEnded -= OnMediaEnded;
+        CancelOpening();
+        _lifetimeCancellation.Cancel();
+        Player.Stop();
+        Player.Close();
     }
 }

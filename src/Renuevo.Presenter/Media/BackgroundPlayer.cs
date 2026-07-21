@@ -152,6 +152,10 @@ public sealed class BackgroundPlayer : IDisposable
         _inactive.Close();
         SetOpacity(_inactive, 0);
         _inactiveVolumeFactor = 0;
+        var previousSource = _active.Source!;
+        var previousPosition = _active.Position;
+        var shouldContinue = _active.IsPlaying || (_isPaused && _resumeAfterPause);
+        var activeWasClosed = false;
 
         try
         {
@@ -165,6 +169,7 @@ public sealed class BackgroundPlayer : IDisposable
                 },
                 cancellationToken);
 
+            activeWasClosed = true;
             _active.Close();
             SetOpacity(_active, 0);
             _activeVolumeFactor = 0;
@@ -196,10 +201,33 @@ public sealed class BackgroundPlayer : IDisposable
             _inactive.Close();
             SetOpacity(_inactive, 0);
             _inactiveVolumeFactor = 0;
-            if (_active.IsOpen)
+            if (!activeWasClosed && _active.IsOpen)
             {
                 SetOpacity(_active, 1);
                 _activeVolumeFactor = 1;
+            }
+            else if (activeWasClosed && !_disposed)
+            {
+                try
+                {
+                    await _active.OpenAsync(previousSource, _disposeCancellation.Token);
+                    _active.Position = previousPosition;
+                    SetOpacity(_active, 1);
+                    _activeVolumeFactor = 1;
+                    _resumeAfterPause = _isPaused && shouldContinue;
+                    ApplyVolumes();
+                    if (!_isPaused && shouldContinue)
+                    {
+                        _active.Play();
+                    }
+                }
+                catch
+                {
+                    _active.Close();
+                    SetOpacity(_active, 0);
+                    _activeVolumeFactor = 0;
+                    _resumeAfterPause = false;
+                }
             }
 
             ApplyVolumes();
@@ -339,6 +367,5 @@ public sealed class BackgroundPlayer : IDisposable
         _disposeCancellation.Cancel();
         _slotA.Dispose();
         _slotB.Dispose();
-        _disposeCancellation.Dispose();
     }
 }

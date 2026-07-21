@@ -43,3 +43,14 @@ No existe un `.mp4` fixture en el repositorio/worktree. Por esa razón no se eje
 
 - Falta la aceptación manual con codec, dispositivo de audio y hardware Windows reales; build y revisión no validan comportamiento del decoder.
 - En Compatible, una cancelación/falla ocurrida después de cerrar el anterior prioriza la regla de no solapar decodificadores y puede dejar la salida negra hasta elegir otro fondo.
+
+## Correcciones posteriores al review
+
+- Esta sección reemplaza el concern inicial de salida negra tras cualquier cancelación Compatible: ahora el fondo anterior se restaura; solo queda negro si ese archivo ya válido no puede reabrirse o si la salida está siendo dispuesta.
+- `BackgroundSlot` conserva `Source` después de `MediaOpened` y expone internamente la posición para que Compatible capture y restaure el medio anterior.
+- Compatible captura source, posición y si el video debía continuar antes del fade. Si falla o se cancela después de cerrar el activo, primero cierra el nuevo parcial y luego reabre el anterior en el slot original con un token ligado solo al lifetime de `BackgroundPlayer`; restaura posición, opacidad, volumen y estado play/pause. No hay solape de decodificadores durante el rollback.
+- Si la reapertura del medio anterior falla, el slot queda cerrado/negro y se conserva la excepción original de la transición. Si Dispose ocurre durante el rollback, los tokens de lifetime cancelan tanto la apertura como la espera sin reactivar players.
+- `Close` invalida `IsOpen`, `IsPlaying` y `Source`, desuscribe handlers temporales y cancela la apertura antes de `Stop/Close`. `Dispose` marca disposed/estado y desuscribe `MediaEnded` antes de cancelar y cerrar. Un `MediaEnded` tardío retorna si el slot está disposed, cerrado o pausado.
+- Cada apertura posee un CTS enlazado a operación y lifetime. `Close`/`Dispose` cancelan el pending open y limpian handlers inmediatamente; el `finally` dispone el CTS enlazado y no puede cerrar una apertura posterior. Los CTS raíz se cancelan pero no se disponen sincrónicamente mientras pueden existir continuaciones enlazadas, evitando una carrera de Dispose durante `WaitAsync`/`OpenAsync`; nunca se accede a `Token.WaitHandle`, por lo que no retienen un handle de espera del sistema operativo.
+- No se extrajo una función pura artificial: decidir continuidad depende del estado real `IsPlaying`, blackout y `_resumeAfterPause`; un helper de una sola expresión y su test duplicarían la condición sin ejercer eventos, decoder ni rollback. Se mantuvieron las pruebas puras de `TransitionFrame`; la aceptación de eventos/posición sigue pendiente con un MP4 real, sin fake, mock ni framework nuevo.
+- Verificación post-review: test focal 5/5, suite 18/18, build con 0 warnings y 0 errores; `git diff --check` correcto. Todos los comandos usaron `--disable-build-servers -m:1 -nodeReuse:false` y test/build usaron `--no-restore`.

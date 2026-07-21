@@ -82,7 +82,16 @@
             </StackPanel>
         </Grid>
 
-        <TextBlock Grid.Row="5" Text="Atajos: ← anterior · → o Espacio siguiente · B blackout"
-                   Foreground="#666666" Margin="0,24,0,0" />
+        <StackPanel Grid.Row="5" Margin="0,24,0,0">
+            <TextBlock Text="Atajos: ← anterior · → o Espacio siguiente · B blackout"
+                       Foreground="#666666" />
+            <DockPanel Margin="0,8,0,0">
+                <Button x:Name="CopyMetricsButton" DockPanel.Dock="Right" Content="Copiar"
+                        Padding="12,4" Margin="12,0,0,0" Click="OnCopyMetrics" />
+                <TextBlock x:Name="MetricsText" VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
+                           ToolTip="FPS: eventos CompositionTarget.Rendering. Cambios: llegada a prioridad Render de WPF por salida; no mide el scan-out físico." />
+            </DockPanel>
+        </StackPanel>
     </Grid>
 </Window>

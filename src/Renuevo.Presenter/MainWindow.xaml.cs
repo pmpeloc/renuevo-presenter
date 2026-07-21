@@ -1,7 +1,9 @@
 using Microsoft.Win32;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
+using Renuevo.Presenter.Diagnostics;
 using Renuevo.Presenter.Displays;
 using Renuevo.Presenter.Media;
 using Renuevo.Presenter.Outputs;
@@ -15,6 +17,7 @@ namespace Renuevo.Presenter;
 public partial class MainWindow : Window
 {
     private readonly MonitorService _monitorService = new();
+    private readonly ProjectionMetrics _metrics;
     private readonly PresentationSession _session;
     private PublicOutputWindow? _publicOutput;
     private StageOutputWindow? _stageOutput;
@@ -28,6 +31,10 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        _metrics = new ProjectionMetrics(Dispatcher);
+        _metrics.SnapshotUpdated += OnMetricsUpdated;
+        MetricsText.Text = _metrics.Snapshot.Summary;
+        ContentRendered += OnContentRendered;
         _session = ((App)System.Windows.Application.Current).Session;
         DataContext = _session;
         RefreshDisplays();
@@ -100,19 +107,19 @@ public partial class MainWindow : Window
 
     private void OnPrevious(object sender, RoutedEventArgs e)
     {
-        _session.MovePrevious();
+        MeasurePresentationChange(() => { _session.MovePrevious(); });
         FocusOperatorSurface();
     }
 
     private void OnNext(object sender, RoutedEventArgs e)
     {
-        _session.MoveNext();
+        MeasurePresentationChange(() => { _session.MoveNext(); });
         FocusOperatorSurface();
     }
 
     private void OnBlackout(object sender, RoutedEventArgs e)
     {
-        _session.SetPublicBlackout(!_session.IsPublicBlackout);
+        MeasurePresentationChange(() => _session.SetPublicBlackout(!_session.IsPublicBlackout));
         FocusOperatorSurface();
     }
 
@@ -217,23 +224,47 @@ public partial class MainWindow : Window
             return;
         }
 
-        switch (e.Key)
+        Action? change = e.Key switch
         {
-            case Key.Left:
-                _session.MovePrevious();
-                break;
-            case Key.Right:
-            case Key.Space:
-                _session.MoveNext();
-                break;
-            case Key.B:
-                _session.SetPublicBlackout(!_session.IsPublicBlackout);
-                break;
-            default:
-                return;
+            Key.Left => () => { _session.MovePrevious(); },
+            Key.Right or Key.Space => () => { _session.MoveNext(); },
+            Key.B => () => _session.SetPublicBlackout(!_session.IsPublicBlackout),
+            _ => null
+        };
+
+        if (change is null)
+        {
+            return;
         }
 
+        MeasurePresentationChange(change);
+
         e.Handled = true;
+    }
+
+    private void MeasurePresentationChange(Action change) =>
+        _metrics.MeasureChange(change, _publicOutput?.Dispatcher, _stageOutput?.Dispatcher);
+
+    private void OnContentRendered(object? sender, EventArgs e)
+    {
+        ContentRendered -= OnContentRendered;
+        _metrics.RecordStartup(((App)System.Windows.Application.Current).CompleteStartupMeasurement());
+    }
+
+    private void OnMetricsUpdated(ProjectionMetricsSnapshot snapshot) =>
+        MetricsText.Text = snapshot.Summary;
+
+    private void OnCopyMetrics(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            System.Windows.Clipboard.SetText(_metrics.Snapshot.Summary);
+            CopyMetricsButton.ToolTip = "Resumen copiado";
+        }
+        catch (ExternalException)
+        {
+            CopyMetricsButton.ToolTip = "El portapapeles está ocupado; intente otra vez";
+        }
     }
 
     private static bool HasInteractiveFocus()
@@ -349,6 +380,9 @@ public partial class MainWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
+        ContentRendered -= OnContentRendered;
+        _metrics.SnapshotUpdated -= OnMetricsUpdated;
+        _metrics.Dispose();
         SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
         ClosePublicOutput("Cerrada");
         CloseStageOutput("Cerrada");

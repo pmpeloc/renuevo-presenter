@@ -2,16 +2,19 @@
 
 Prototipo WPF para validar el rendimiento de la proyección de Renuevo Presenter.
 
-Estado: prototipo de rendimiento.
+Estado: cierre técnico listo; aceptación física N3060 pendiente.
 
 Requisitos: Windows, .NET SDK 10.0.302 y una pantalla secundaria conectada.
 
 ```powershell
-dotnet restore --locked-mode
-dotnet build --no-restore
-dotnet test --no-build
+powershell -ExecutionPolicy Bypass -File .\scripts\verify-env.ps1
+dotnet restore RenuevoPresenter.slnx --locked-mode
+dotnet build RenuevoPresenter.slnx --configuration Release --no-restore
+dotnet test tests/Renuevo.Presenter.Tests/Renuevo.Presenter.Tests.csproj --configuration Release --no-build --no-restore
 dotnet run --project src/Renuevo.Presenter
 ```
+
+La aceptación requiere ejecutar el [protocolo físico N3060](docs/testing/n3060-prototype-acceptance.md), incluida la prueba compatible de dos horas; este entorno no la reemplaza.
 
 Ver la [especificación aprobada](docs/superpowers/specs/2026-07-20-renuevo-presenter-design.md), [este plan](docs/superpowers/plans/2026-07-20-foundation-and-projection-prototype.md) y la [guía de entorno](docs/development/setup-windows.md).
 

@@ -34,4 +34,16 @@ public sealed class DisplaySelectionTests
 
         Assert.Null(result);
     }
+
+    [Fact]
+    public void OutputsCanOpenIndependentlyButCannotShareDisplay()
+    {
+        var stage = new DisplayDescriptor("DISPLAY3", new Rectangle(3840, 0, 1920, 1080), false);
+
+        Assert.False(DisplaySelection.CanOpenOutputs(null, null));
+        Assert.True(DisplaySelection.CanOpenOutputs(Public, null));
+        Assert.True(DisplaySelection.CanOpenOutputs(null, stage));
+        Assert.True(DisplaySelection.CanOpenOutputs(Public, stage));
+        Assert.False(DisplaySelection.CanOpenOutputs(Public, new DisplayDescriptor("display2", Public.Bounds, false)));
+    }
 }

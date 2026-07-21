@@ -46,10 +46,9 @@ public partial class MainWindow : Window
         UpdateOpenOutputsButton();
 
     private void UpdateOpenOutputsButton() =>
-        OpenOutputsButton.IsEnabled =
-            PublicDisplayCombo.SelectedItem is DisplayDescriptor publicDisplay &&
-            StageDisplayCombo.SelectedItem is DisplayDescriptor stageDisplay &&
-            !string.Equals(publicDisplay.DeviceName, stageDisplay.DeviceName, StringComparison.OrdinalIgnoreCase);
+        OpenOutputsButton.IsEnabled = DisplaySelection.CanOpenOutputs(
+            PublicDisplayCombo.SelectedItem as DisplayDescriptor,
+            StageDisplayCombo.SelectedItem as DisplayDescriptor);
 
     private void OnOpenOutputs(object sender, RoutedEventArgs e)
     {
@@ -61,17 +60,23 @@ public partial class MainWindow : Window
             displays,
             (StageDisplayCombo.SelectedItem as DisplayDescriptor)?.DeviceName);
 
-        if (publicDisplay is null ||
-            stageDisplay is null ||
-            string.Equals(publicDisplay.DeviceName, stageDisplay.DeviceName, StringComparison.OrdinalIgnoreCase))
+        if (!DisplaySelection.CanOpenOutputs(publicDisplay, stageDisplay))
         {
             RefreshDisplays();
             FocusOperatorSurface();
             return;
         }
 
-        OpenPublicOutput(publicDisplay);
-        OpenStageOutput(stageDisplay);
+        if (publicDisplay is not null)
+        {
+            OpenPublicOutput(publicDisplay);
+        }
+
+        if (stageDisplay is not null)
+        {
+            OpenStageOutput(stageDisplay);
+        }
+
         FocusOperatorSurface();
     }
 

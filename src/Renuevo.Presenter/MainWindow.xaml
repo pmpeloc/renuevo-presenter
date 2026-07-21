@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Renuevo Presenter" Height="560" Width="820"
         PreviewKeyDown="OnPreviewKeyDown">
-    <Grid Margin="24">
+    <Grid x:Name="OperatorSurface" Margin="24" Focusable="True">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />

@@ -55,6 +55,7 @@ public partial class MainWindow : Window
             string.Equals(publicDisplay.DeviceName, stageDisplay.DeviceName, StringComparison.OrdinalIgnoreCase))
         {
             RefreshDisplays();
+            FocusOperatorSurface();
             return;
         }
 
@@ -88,14 +89,33 @@ public partial class MainWindow : Window
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
         }
+
+        FocusOperatorSurface();
     }
 
-    private void OnPrevious(object sender, RoutedEventArgs e) => _session.MovePrevious();
+    private void OnPrevious(object sender, RoutedEventArgs e)
+    {
+        _session.MovePrevious();
+        FocusOperatorSurface();
+    }
 
-    private void OnNext(object sender, RoutedEventArgs e) => _session.MoveNext();
+    private void OnNext(object sender, RoutedEventArgs e)
+    {
+        _session.MoveNext();
+        FocusOperatorSurface();
+    }
 
-    private void OnBlackout(object sender, RoutedEventArgs e) =>
+    private void OnBlackout(object sender, RoutedEventArgs e)
+    {
         _session.SetPublicBlackout(!_session.IsPublicBlackout);
+        FocusOperatorSurface();
+    }
+
+    private void FocusOperatorSurface()
+    {
+        Activate();
+        OperatorSurface.Focus();
+    }
 
     private void OnPreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {

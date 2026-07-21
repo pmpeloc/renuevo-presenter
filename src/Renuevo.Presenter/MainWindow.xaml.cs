@@ -1,9 +1,13 @@
 using Microsoft.Win32;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Media;
 using Renuevo.Presenter.Displays;
 using Renuevo.Presenter.Outputs;
 using Renuevo.Presenter.Presentation;
+using WpfButtonBase = System.Windows.Controls.Primitives.ButtonBase;
+using WpfSelector = System.Windows.Controls.Primitives.Selector;
+using WpfTextBoxBase = System.Windows.Controls.Primitives.TextBoxBase;
 
 namespace Renuevo.Presenter;
 
@@ -15,6 +19,8 @@ public partial class MainWindow : Window
     private StageOutputWindow? _stageOutput;
     private string? _publicOutputDeviceName;
     private string? _stageOutputDeviceName;
+    private string _publicCloseStatus = "Cerrada";
+    private string _stageCloseStatus = "Cerrada";
 
     public MainWindow()
     {
@@ -26,6 +32,9 @@ public partial class MainWindow : Window
     }
 
     private void OnDisplaySelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e) =>
+        UpdateOpenOutputsButton();
+
+    private void UpdateOpenOutputsButton() =>
         OpenOutputsButton.IsEnabled =
             PublicDisplayCombo.SelectedItem is DisplayDescriptor publicDisplay &&
             StageDisplayCombo.SelectedItem is DisplayDescriptor stageDisplay &&
@@ -55,15 +64,17 @@ public partial class MainWindow : Window
         try
         {
             _publicOutput = new PublicOutputWindow(_session);
+            _publicOutput.Closed += OnPublicOutputClosed;
+            _publicOutputDeviceName = publicDisplay.DeviceName;
             _monitorService.Place(_publicOutput, publicDisplay);
             _publicOutput.Show();
-            _publicOutputDeviceName = publicDisplay.DeviceName;
             PublicStatusText.Text = $"Abierta: {publicDisplay.DeviceName}";
 
             _stageOutput = new StageOutputWindow(_session);
+            _stageOutput.Closed += OnStageOutputClosed;
+            _stageOutputDeviceName = stageDisplay.DeviceName;
             _monitorService.Place(_stageOutput, stageDisplay);
             _stageOutput.Show();
-            _stageOutputDeviceName = stageDisplay.DeviceName;
             StageStatusText.Text = $"Abierta: {stageDisplay.DeviceName}";
         }
         catch (Exception exception)
@@ -88,6 +99,11 @@ public partial class MainWindow : Window
 
     private void OnPreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
+        if (HasInteractiveFocus())
+        {
+            return;
+        }
+
         switch (e.Key)
         {
             case Key.Left:
@@ -105,6 +121,23 @@ public partial class MainWindow : Window
         }
 
         e.Handled = true;
+    }
+
+    private static bool HasInteractiveFocus()
+    {
+        for (var element = Keyboard.FocusedElement as DependencyObject;
+             element is not null;
+             element = element is Visual or System.Windows.Media.Media3D.Visual3D
+                 ? VisualTreeHelper.GetParent(element)
+                 : LogicalTreeHelper.GetParent(element))
+        {
+            if (element is WpfButtonBase or WpfSelector or WpfTextBoxBase)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private void OnDisplaySettingsChanged(object? sender, EventArgs e)
@@ -142,18 +175,60 @@ public partial class MainWindow : Window
 
     private void ClosePublicOutput(string status)
     {
-        _publicOutput?.Close();
-        _publicOutput = null;
-        _publicOutputDeviceName = null;
-        PublicStatusText.Text = status;
+        if (_publicOutput is null)
+        {
+            _publicOutputDeviceName = null;
+            PublicStatusText.Text = status;
+            UpdateOpenOutputsButton();
+            return;
+        }
+
+        _publicCloseStatus = status;
+        _publicOutput.Close();
     }
 
     private void CloseStageOutput(string status)
     {
-        _stageOutput?.Close();
+        if (_stageOutput is null)
+        {
+            _stageOutputDeviceName = null;
+            StageStatusText.Text = status;
+            UpdateOpenOutputsButton();
+            return;
+        }
+
+        _stageCloseStatus = status;
+        _stageOutput.Close();
+    }
+
+    private void OnPublicOutputClosed(object? sender, EventArgs e)
+    {
+        if (sender is not PublicOutputWindow output || !ReferenceEquals(output, _publicOutput))
+        {
+            return;
+        }
+
+        output.Closed -= OnPublicOutputClosed;
+        _publicOutput = null;
+        _publicOutputDeviceName = null;
+        PublicStatusText.Text = _publicCloseStatus;
+        _publicCloseStatus = "Cerrada";
+        UpdateOpenOutputsButton();
+    }
+
+    private void OnStageOutputClosed(object? sender, EventArgs e)
+    {
+        if (sender is not StageOutputWindow output || !ReferenceEquals(output, _stageOutput))
+        {
+            return;
+        }
+
+        output.Closed -= OnStageOutputClosed;
         _stageOutput = null;
         _stageOutputDeviceName = null;
-        StageStatusText.Text = status;
+        StageStatusText.Text = _stageCloseStatus;
+        _stageCloseStatus = "Cerrada";
+        UpdateOpenOutputsButton();
     }
 
     protected override void OnClosed(EventArgs e)

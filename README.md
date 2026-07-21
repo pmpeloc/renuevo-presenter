@@ -4,7 +4,7 @@ Prototipo WPF para validar el rendimiento de la proyección de Renuevo Presenter
 
 Estado: cierre técnico listo; aceptación física N3060 pendiente.
 
-Requisitos: Windows, .NET SDK 10.0.302 y una pantalla secundaria conectada.
+Requisitos: Windows, .NET SDK 10.0.302 y tres pantallas totales: operador más dos salidas externas distintas para público y escenario.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\verify-env.ps1

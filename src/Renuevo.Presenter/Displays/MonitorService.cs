@@ -8,7 +8,7 @@ namespace Renuevo.Presenter.Displays;
 
 public sealed class MonitorService
 {
-    private const uint PositionOnly = 0x0001 | 0x0004 | 0x0010;
+    private const uint NoZOrderOrActivation = 0x0004 | 0x0010;
 
     public IReadOnlyList<DisplayDescriptor> GetDisplays() =>
         [.. Screen.AllScreens.Select(screen =>
@@ -17,34 +17,21 @@ public sealed class MonitorService
     public void Place(Window window, DisplayDescriptor display)
     {
         window.WindowState = WindowState.Normal;
+        window.WindowStyle = WindowStyle.None;
+        window.ResizeMode = ResizeMode.NoResize;
         var handle = new WindowInteropHelper(window).EnsureHandle();
 
-        // ponytail: one Win32 move is required for target-monitor DPI; replace if WPF exposes an equivalent API.
         if (!SetWindowPos(
                 handle,
                 nint.Zero,
                 display.Bounds.Left,
                 display.Bounds.Top,
-                0,
-                0,
-                PositionOnly))
+                display.Bounds.Width,
+                display.Bounds.Height,
+                NoZOrderOrActivation))
         {
             throw new Win32Exception(Marshal.GetLastWin32Error());
         }
-
-        var transform = PresentationSource.FromVisual(window)?.CompositionTarget?.TransformFromDevice
-            ?? throw new InvalidOperationException("The window has no DPI transform.");
-        var topLeft = transform.Transform(
-            new System.Windows.Point(display.Bounds.Left, display.Bounds.Top));
-        var bottomRight = transform.Transform(
-            new System.Windows.Point(display.Bounds.Right, display.Bounds.Bottom));
-
-        window.WindowStyle = WindowStyle.None;
-        window.ResizeMode = ResizeMode.NoResize;
-        window.Left = topLeft.X;
-        window.Top = topLeft.Y;
-        window.Width = bottomRight.X - topLeft.X;
-        window.Height = bottomRight.Y - topLeft.Y;
     }
 
     [DllImport("user32.dll", SetLastError = true)]

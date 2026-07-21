@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Windows.Media;
 using WpfRectangle = System.Windows.Shapes.Rectangle;
 
 namespace Renuevo.Presenter.Media;
@@ -28,6 +29,8 @@ public sealed class BackgroundPlayer : IDisposable
         _layerB = layerB ?? throw new ArgumentNullException(nameof(layerB));
         _active = _slotA;
         _inactive = _slotB;
+        _slotA.PlaybackFailed += OnSlotPlaybackFailed;
+        _slotB.PlaybackFailed += OnSlotPlaybackFailed;
         _layerA.Fill = _slotA.Brush;
         _layerB.Fill = _slotB.Brush;
         _layerA.Opacity = 0;
@@ -56,6 +59,8 @@ public sealed class BackgroundPlayer : IDisposable
     }
 
     public bool IsPlaying => _active.IsPlaying || _inactive.IsPlaying;
+
+    public event EventHandler<ExceptionEventArgs>? PlaybackFailed;
 
     public Task PlayAsync(Uri source, CancellationToken cancellationToken = default) =>
         RunExclusiveAsync(token => PlayCoreAsync(source, token), cancellationToken);
@@ -153,7 +158,7 @@ public sealed class BackgroundPlayer : IDisposable
         SetOpacity(_inactive, 0);
         _inactiveVolumeFactor = 0;
         var previousSource = _active.Source!;
-        var previousPosition = _active.Position;
+        var previousPosition = TimeSpan.Zero;
         var shouldContinue = _active.IsPlaying || (_isPaused && _resumeAfterPause);
         var activeWasClosed = false;
 
@@ -170,6 +175,7 @@ public sealed class BackgroundPlayer : IDisposable
                 cancellationToken);
 
             activeWasClosed = true;
+            previousPosition = _active.Position;
             _active.Close();
             SetOpacity(_active, 0);
             _activeVolumeFactor = 0;
@@ -349,6 +355,28 @@ public sealed class BackgroundPlayer : IDisposable
     private void SetOpacity(BackgroundSlot slot, double opacity) =>
         (ReferenceEquals(slot, _slotA) ? _layerA : _layerB).Opacity = Math.Clamp(opacity, 0, 1);
 
+    private void OnSlotPlaybackFailed(object? sender, ExceptionEventArgs eventArgs)
+    {
+        if (_disposed || sender is not BackgroundSlot slot)
+        {
+            return;
+        }
+
+        slot.Close();
+        SetOpacity(slot, 0);
+        if (ReferenceEquals(slot, _active))
+        {
+            _activeVolumeFactor = 0;
+        }
+        else
+        {
+            _inactiveVolumeFactor = 0;
+        }
+
+        ApplyVolumes();
+        PlaybackFailed?.Invoke(this, eventArgs);
+    }
+
     private void ApplyVolumes()
     {
         var effectiveVolume = _isMuted || _isPaused ? 0 : _volume;
@@ -365,7 +393,10 @@ public sealed class BackgroundPlayer : IDisposable
 
         _disposed = true;
         _disposeCancellation.Cancel();
+        _slotA.PlaybackFailed -= OnSlotPlaybackFailed;
+        _slotB.PlaybackFailed -= OnSlotPlaybackFailed;
         _slotA.Dispose();
         _slotB.Dispose();
+        PlaybackFailed = null;
     }
 }

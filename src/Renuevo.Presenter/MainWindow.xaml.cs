@@ -9,6 +9,7 @@ using Renuevo.Presenter.Media;
 using Renuevo.Presenter.Outputs;
 using Renuevo.Presenter.Presentation;
 using WpfButtonBase = System.Windows.Controls.Primitives.ButtonBase;
+using WpfRangeBase = System.Windows.Controls.Primitives.RangeBase;
 using WpfSelector = System.Windows.Controls.Primitives.Selector;
 using WpfTextBoxBase = System.Windows.Controls.Primitives.TextBoxBase;
 
@@ -69,40 +70,62 @@ public partial class MainWindow : Window
             return;
         }
 
-        ClosePublicOutput("Cerrada");
-        CloseStageOutput("Cerrada");
+        OpenPublicOutput(publicDisplay);
+        OpenStageOutput(stageDisplay);
+        FocusOperatorSurface();
+    }
 
+    private void OpenPublicOutput(DisplayDescriptor display)
+    {
+        if (_publicOutput is not null &&
+            string.Equals(_publicOutputDeviceName, display.DeviceName, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        ClosePublicOutput("Cerrada");
         try
         {
             _publicOutput = new PublicOutputWindow(_session);
             _publicOutput.Closed += OnPublicOutputClosed;
-            _publicOutputDeviceName = publicDisplay.DeviceName;
-            _monitorService.Place(_publicOutput, publicDisplay);
+            _publicOutput.BackgroundPlayer.PlaybackFailed += OnBackgroundPlaybackFailed;
+            _publicOutputDeviceName = display.DeviceName;
+            _monitorService.Place(_publicOutput, display);
             _publicOutput.Show();
             ConfigureBackgroundAudio();
             _hasBackgroundPlayback = false;
-            PublicStatusText.Text = $"Abierta: {publicDisplay.DeviceName}";
-
-            _stageOutput = new StageOutputWindow(_session);
-            _stageOutput.Closed += OnStageOutputClosed;
-            _stageOutputDeviceName = stageDisplay.DeviceName;
-            _monitorService.Place(_stageOutput, stageDisplay);
-            _stageOutput.Show();
-            StageStatusText.Text = $"Abierta: {stageDisplay.DeviceName}";
+            PublicStatusText.Text = $"Abierta: {display.DeviceName}";
         }
         catch (Exception exception)
         {
             ClosePublicOutput("No se pudo abrir");
-            CloseStageOutput("No se pudo abrir");
-            System.Windows.MessageBox.Show(
-                this,
-                exception.Message,
-                "No se pudieron abrir las salidas",
-                MessageBoxButton.OK,
-                MessageBoxImage.Error);
+            ShowOutputError("No se pudo abrir la salida pública", exception);
+        }
+    }
+
+    private void OpenStageOutput(DisplayDescriptor display)
+    {
+        if (_stageOutput is not null &&
+            string.Equals(_stageOutputDeviceName, display.DeviceName, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
         }
 
-        FocusOperatorSurface();
+        CloseStageOutput("Cerrada");
+        try
+        {
+            _stageOutput = new StageOutputWindow(_session);
+            _stageOutput.Closed += OnStageOutputClosed;
+            _stageOutputDeviceName = display.DeviceName;
+            _monitorService.Place(_stageOutput, display);
+            _stageOutput.Show();
+            StageStatusText.Text = $"Abierta: {display.DeviceName}";
+        }
+        catch (Exception exception)
+        {
+            CloseStageOutput("No se pudo abrir");
+            ShowOutputError("No se pudo abrir la salida de escenario", exception);
+        }
     }
 
     private void OnPrevious(object sender, RoutedEventArgs e)
@@ -211,6 +234,24 @@ public partial class MainWindow : Window
         output.BackgroundPlayer.IsMuted = MuteCheckBox.IsChecked != false;
     }
 
+    private void OnBackgroundPlaybackFailed(object? sender, ExceptionEventArgs eventArgs)
+    {
+        if (_publicOutput is not { } output ||
+            !ReferenceEquals(sender, output.BackgroundPlayer))
+        {
+            return;
+        }
+
+        _backgroundChangeCancellation?.Cancel();
+        _hasBackgroundPlayback = false;
+        System.Windows.MessageBox.Show(
+            this,
+            eventArgs.ErrorException.Message,
+            "Se detuvo el fondo",
+            MessageBoxButton.OK,
+            MessageBoxImage.Error);
+    }
+
     private void FocusOperatorSurface()
     {
         Activate();
@@ -244,7 +285,7 @@ public partial class MainWindow : Window
     }
 
     private void MeasurePresentationChange(Func<bool> change) =>
-        _metrics.MeasureChange(change, _publicOutput, _stageOutput);
+        _metrics.MeasureChange(change);
 
     private void OnContentRendered(object? sender, EventArgs e)
     {
@@ -276,7 +317,7 @@ public partial class MainWindow : Window
                  ? VisualTreeHelper.GetParent(element)
                  : LogicalTreeHelper.GetParent(element))
         {
-            if (element is WpfButtonBase or WpfSelector or WpfTextBoxBase)
+            if (element is WpfButtonBase or WpfRangeBase or WpfSelector or WpfTextBoxBase)
             {
                 return true;
             }
@@ -305,18 +346,56 @@ public partial class MainWindow : Window
         PublicDisplayCombo.SelectedItem = DisplaySelection.Find(externalDisplays, publicSelection);
         StageDisplayCombo.SelectedItem = DisplaySelection.Find(externalDisplays, stageSelection);
 
-        if (_publicOutputDeviceName is not null &&
-            DisplaySelection.Find(displays, _publicOutputDeviceName) is null)
+        if (_publicOutputDeviceName is { } publicDeviceName)
         {
-            ClosePublicOutput("Pantalla desconectada");
+            var assignedDisplay = DisplaySelection.Find(displays, publicDeviceName);
+            if (assignedDisplay is null)
+            {
+                ClosePublicOutput("Pantalla desconectada");
+            }
+            else if (_publicOutput is { } publicOutput)
+            {
+                try
+                {
+                    _monitorService.Place(publicOutput, assignedDisplay);
+                }
+                catch (Exception exception)
+                {
+                    ClosePublicOutput("No se pudo recolocar");
+                    ShowOutputError("No se pudo recolocar la salida pública", exception);
+                }
+            }
         }
 
-        if (_stageOutputDeviceName is not null &&
-            DisplaySelection.Find(displays, _stageOutputDeviceName) is null)
+        if (_stageOutputDeviceName is { } stageDeviceName)
         {
-            CloseStageOutput("Pantalla desconectada");
+            var assignedDisplay = DisplaySelection.Find(displays, stageDeviceName);
+            if (assignedDisplay is null)
+            {
+                CloseStageOutput("Pantalla desconectada");
+            }
+            else if (_stageOutput is { } stageOutput)
+            {
+                try
+                {
+                    _monitorService.Place(stageOutput, assignedDisplay);
+                }
+                catch (Exception exception)
+                {
+                    CloseStageOutput("No se pudo recolocar");
+                    ShowOutputError("No se pudo recolocar la salida de escenario", exception);
+                }
+            }
         }
     }
+
+    private void ShowOutputError(string title, Exception exception) =>
+        System.Windows.MessageBox.Show(
+            this,
+            exception.Message,
+            title,
+            MessageBoxButton.OK,
+            MessageBoxImage.Error);
 
     private void ClosePublicOutput(string status)
     {
@@ -355,6 +434,7 @@ public partial class MainWindow : Window
         }
 
         output.Closed -= OnPublicOutputClosed;
+        output.BackgroundPlayer.PlaybackFailed -= OnBackgroundPlaybackFailed;
         _backgroundChangeCancellation?.Cancel();
         _publicOutput = null;
         _publicOutputDeviceName = null;

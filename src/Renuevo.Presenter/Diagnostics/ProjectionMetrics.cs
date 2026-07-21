@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Globalization;
-using System.Windows;
 using System.Windows.Media;
 using System.Windows.Threading;
 
@@ -25,16 +24,14 @@ public static class ProjectionMetricMath
 public sealed record ProjectionMetricsSnapshot(
     long WorkingSetBytes,
     double FramesPerSecond,
-    double? PublicChangeMilliseconds,
-    double? StageChangeMilliseconds,
+    double? UiChangeMilliseconds,
     double MaxDispatcherDelayMilliseconds,
     double? StartupMilliseconds)
 {
     public string Summary =>
         $"RAM {Format(WorkingSetBytes / 1024d / 1024d)} MB | " +
         $"UI {Format(FramesPerSecond)} fps | " +
-        $"cambio público {Format(PublicChangeMilliseconds, " ms")} | " +
-        $"escenario {Format(StageChangeMilliseconds, " ms")} | " +
+        $"cambio UI WPF {Format(UiChangeMilliseconds, " ms")} | " +
         $"pausa UI máx. {Format(MaxDispatcherDelayMilliseconds)} ms | " +
         $"inicio {Format(StartupMilliseconds, " ms")}";
 
@@ -54,11 +51,9 @@ public sealed class ProjectionMetrics : IDisposable
     private long _lastSnapshotTimestamp;
     private int _frames;
     private double _maxDispatcherDelayMilliseconds;
-    private double? _publicChangeMilliseconds;
-    private double? _stageChangeMilliseconds;
+    private double? _uiChangeMilliseconds;
     private double? _startupMilliseconds;
-    private PendingRenderingMeasurement? _pendingPublicMeasurement;
-    private PendingRenderingMeasurement? _pendingStageMeasurement;
+    private PendingRenderingMeasurement? _pendingMeasurement;
     private bool _disposed;
 
     public ProjectionMetrics(Dispatcher dispatcher)
@@ -68,7 +63,7 @@ public sealed class ProjectionMetrics : IDisposable
         var now = Stopwatch.GetTimestamp();
         _expectedGapTimestamp = now + ToStopwatchTicks(GapInterval);
         _lastSnapshotTimestamp = now;
-        Snapshot = new(0, 0, null, null, 0, null);
+        Snapshot = new(0, 0, null, 0, null);
 
         _gapTimer = new(DispatcherPriority.Background, dispatcher) { Interval = GapInterval };
         _gapTimer.Tick += OnGapTimerTick;
@@ -83,35 +78,25 @@ public sealed class ProjectionMetrics : IDisposable
 
     public event Action<ProjectionMetricsSnapshot>? SnapshotUpdated;
 
-    public void MeasureChange(Func<bool> change, Window? publicWindow, Window? stageWindow)
+    public void MeasureChange(Func<bool> change)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(change);
 
-        CancelPendingMeasurements();
-        _publicChangeMilliseconds = null;
-        _stageChangeMilliseconds = null;
+        CancelPendingMeasurement();
+        _uiChangeMilliseconds = null;
         var started = Stopwatch.GetTimestamp();
         if (!change())
         {
             return;
         }
 
-        _pendingPublicMeasurement = PendingRenderingMeasurement.Start(
-            publicWindow,
+        _pendingMeasurement = new PendingRenderingMeasurement(
             started,
             elapsed =>
             {
-                _publicChangeMilliseconds = elapsed;
-                _pendingPublicMeasurement = null;
-            });
-        _pendingStageMeasurement = PendingRenderingMeasurement.Start(
-            stageWindow,
-            started,
-            elapsed =>
-            {
-                _stageChangeMilliseconds = elapsed;
-                _pendingStageMeasurement = null;
+                _uiChangeMilliseconds = elapsed;
+                _pendingMeasurement = null;
             });
     }
 
@@ -143,8 +128,7 @@ public sealed class ProjectionMetrics : IDisposable
             ProjectionMetricMath.FramesPerSecond(
                 _frames,
                 Stopwatch.GetElapsedTime(_lastSnapshotTimestamp, now)),
-            _publicChangeMilliseconds,
-            _stageChangeMilliseconds,
+            _uiChangeMilliseconds,
             _maxDispatcherDelayMilliseconds,
             _startupMilliseconds);
         _frames = 0;
@@ -158,12 +142,10 @@ public sealed class ProjectionMetrics : IDisposable
     private static double ElapsedMilliseconds(long started, long finished) =>
         (finished - started) * 1000d / Stopwatch.Frequency;
 
-    private void CancelPendingMeasurements()
+    private void CancelPendingMeasurement()
     {
-        _pendingPublicMeasurement?.Dispose();
-        _pendingPublicMeasurement = null;
-        _pendingStageMeasurement?.Dispose();
-        _pendingStageMeasurement = null;
+        _pendingMeasurement?.Dispose();
+        _pendingMeasurement = null;
     }
 
     public void Dispose()
@@ -174,7 +156,7 @@ public sealed class ProjectionMetrics : IDisposable
         }
 
         _disposed = true;
-        CancelPendingMeasurements();
+        CancelPendingMeasurement();
         CompositionTarget.Rendering -= OnRendering;
         _gapTimer.Stop();
         _gapTimer.Tick -= OnGapTimerTick;
@@ -186,51 +168,30 @@ public sealed class ProjectionMetrics : IDisposable
     private sealed class PendingRenderingMeasurement : IDisposable
     {
         private readonly long _started;
-        private Window? _window;
         private Action<double>? _record;
 
-        private PendingRenderingMeasurement(Window window, long started, Action<double> record)
+        public PendingRenderingMeasurement(long started, Action<double> record)
         {
-            _window = window;
             _started = started;
             _record = record;
             CompositionTarget.Rendering += OnRendering;
-            window.Closed += OnWindowClosed;
         }
-
-        public static PendingRenderingMeasurement? Start(
-            Window? window,
-            long started,
-            Action<double> record) =>
-            window is { IsLoaded: true }
-                ? new PendingRenderingMeasurement(window, started, record)
-                : null;
 
         private void OnRendering(object? sender, EventArgs e)
         {
-            var window = _window;
             var record = _record;
-            var shouldRecord = window is { IsLoaded: true };
             Dispose();
-
-            if (shouldRecord)
-            {
-                record!(ElapsedMilliseconds(_started, Stopwatch.GetTimestamp()));
-            }
+            record!(ElapsedMilliseconds(_started, Stopwatch.GetTimestamp()));
         }
-
-        private void OnWindowClosed(object? sender, EventArgs e) => Dispose();
 
         public void Dispose()
         {
-            if (_window is not { } window)
+            if (_record is null)
             {
                 return;
             }
 
             CompositionTarget.Rendering -= OnRendering;
-            window.Closed -= OnWindowClosed;
-            _window = null;
             _record = null;
         }
     }

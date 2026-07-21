@@ -26,6 +26,7 @@ public sealed class BackgroundSlot : IDisposable
     public MediaPlayer Player { get; }
     public VideoDrawing Drawing { get; }
     public DrawingBrush Brush { get; }
+    internal event EventHandler<ExceptionEventArgs>? PlaybackFailed;
     internal bool IsOpen { get; private set; }
     internal bool IsPlaying { get; private set; }
     internal Uri? Source { get; private set; }
@@ -52,25 +53,48 @@ public sealed class BackgroundSlot : IDisposable
             cancellationToken,
             _lifetimeCancellation.Token);
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        EventHandler onOpened = (sender, eventArgs) => completion.TrySetResult();
+        var completionLock = new object();
+        EventHandler onOpened = (sender, eventArgs) =>
+        {
+            lock (completionLock)
+            {
+                if (completion.Task.IsCompleted)
+                {
+                    return;
+                }
+
+                Source = source;
+                IsOpen = true;
+                completion.TrySetResult();
+            }
+        };
         EventHandler<ExceptionEventArgs> onFailed = (sender, eventArgs) =>
-            completion.TrySetException(eventArgs.ErrorException);
+        {
+            lock (completionLock)
+            {
+                completion.TrySetException(eventArgs.ErrorException);
+            }
+        };
 
         _openingCancellation = openingCancellation;
         _openingMediaOpened = onOpened;
         _openingMediaFailed = onFailed;
         Player.MediaOpened += onOpened;
         Player.MediaFailed += onFailed;
-        var registration = openingCancellation.Token.Register(
-            () => completion.TrySetCanceled(openingCancellation.Token));
+        Player.MediaFailed += OnPlaybackMediaFailed;
+        var registration = openingCancellation.Token.Register(() =>
+        {
+            lock (completionLock)
+            {
+                completion.TrySetCanceled(openingCancellation.Token);
+            }
+        });
 
         try
         {
             Player.Open(source);
             await completion.Task;
             openingCancellation.Token.ThrowIfCancellationRequested();
-            Source = source;
-            IsOpen = true;
         }
         catch
         {
@@ -138,8 +162,22 @@ public sealed class BackgroundSlot : IDisposable
         IsPlaying = false;
         Source = null;
         CancelOpening();
+        Player.MediaFailed -= OnPlaybackMediaFailed;
         Player.Stop();
         Player.Close();
+    }
+
+    private void OnPlaybackMediaFailed(object? sender, ExceptionEventArgs eventArgs)
+    {
+        if (_disposed || !IsOpen)
+        {
+            return;
+        }
+
+        IsOpen = false;
+        IsPlaying = false;
+        Source = null;
+        PlaybackFailed?.Invoke(this, eventArgs);
     }
 
     private void OnMediaEnded(object? sender, EventArgs eventArgs)
@@ -188,6 +226,8 @@ public sealed class BackgroundSlot : IDisposable
         Source = null;
         Player.MediaEnded -= OnMediaEnded;
         CancelOpening();
+        Player.MediaFailed -= OnPlaybackMediaFailed;
+        PlaybackFailed = null;
         _lifetimeCancellation.Cancel();
         Player.Stop();
         Player.Close();

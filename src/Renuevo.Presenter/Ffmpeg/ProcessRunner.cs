@@ -20,7 +20,9 @@ public static class ProcessRunner
 
         process.Start();
 
-        var stdoutDrainTask = process.StandardOutput.ReadToEndAsync();
+        // Drained to Stream.Null: stdout content is never consumed, only read to keep the
+        // pipe from filling up and stalling the process.
+        var stdoutDrainTask = process.StandardOutput.BaseStream.CopyToAsync(Stream.Null);
         var stderrDrainTask = DrainStandardErrorTailAsync(process.StandardError, standardErrorTail);
 
         using var timeoutCts = new CancellationTokenSource(timeout);
@@ -35,10 +37,29 @@ public static class ProcessRunner
         {
             throw new TimeoutException($"Process '{executablePath}' did not exit within {timeout}.");
         }
-
-        await Task.WhenAll(stdoutDrainTask, stderrDrainTask);
+        finally
+        {
+            // Always await the drain tasks before the enclosing `using var process` disposes
+            // the process and tears down its standard streams out from under them. Exceptions
+            // here (e.g. ObjectDisposedException on a stream read that lost the race) are
+            // swallowed: the tail buffer is discarded anyway on a failed/cancelled/timed-out
+            // run, and they must not mask the real exception being propagated from this block.
+            await AwaitDrainTasksIgnoringExceptionsAsync(stdoutDrainTask, stderrDrainTask);
+        }
 
         return new ProcessResult(process.ExitCode, string.Join(Environment.NewLine, standardErrorTail));
+    }
+
+    private static async Task AwaitDrainTasksIgnoringExceptionsAsync(params Task[] drainTasks)
+    {
+        try
+        {
+            await Task.WhenAll(drainTasks);
+        }
+        catch
+        {
+            // Best-effort drain; see caller for rationale.
+        }
     }
 
     private static void TryKill(Process process)

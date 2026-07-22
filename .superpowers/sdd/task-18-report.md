@@ -213,3 +213,126 @@ Local only, no `git push`:
 ```
 f657692 fix: keep the normalization queue loop alive after a job processing failure
 ```
+
+## Fix: backoff on the exceptional retry path (post-review)
+
+### Finding
+
+Reviewer (Important): the `catch (Exception) when (!shutdownToken.IsCancellationRequested)` block added around `await ProcessJobAsync(job, shutdownToken)` (see fix above) swallows the exception and falls straight through to the top of the `while` loop with no delay — the same "loop again immediately, no gap" fast-path comment that legitimately governs the normal one-job-after-another case now also silently governs this exceptional path. That's safe for the case the existing test exercises (`FailJob` throwing from inside the generic `catch` in `ProcessJobAsync`, after the job's `state` already left `'queued'` via the first, successful `FailJob` call), so `NextQueuedJob()` won't re-select it. But if the DB write that throws is `MarkJobRunning` instead — the *first* write in `ProcessJobAsync`, called before anything else — under the already-documented, still-open concern about the shared unlocked `SqliteConnection` being used from this background thread (Concern #1 in this report's original "Concerns" section), the job's row never leaves `'queued'`. `NextQueuedJob()` would then return the exact same job again immediately, hit the same throw, get swallowed again, with zero backoff: an unthrottled busy-spin pegging a CPU core and hammering the DB for as long as the underlying contention/failure lasts.
+
+### Fix
+
+One-line addition inside the existing catch block in `RunLoopAsync`: `await DelayOrExit(shutdownToken);` right before the loop falls through to `while`'s next iteration — the same private static helper already used for the idle-poll paths (`anyOutputOpen` and "no job / not a master job"), reusing the existing `PollInterval` (50 ms). No new backoff constant, no exponential backoff, no restructuring — matches how the rest of the file already throttles its polling.
+
+### Tests
+
+No new test added. The existing `KeepsProcessingSubsequentJobsAfterAJobsFailureHandlingItselfThrows` already exercises this exact catch path (via the SQL `TRIGGER`-forced `FailJob` throw) and was re-run as the primary check that the added ~50 ms delay doesn't break its timing assumptions — it uses the same bounded `WaitUntilAsync`/`TestGuardDuration` (5 s) polling pattern as every other test in the file, so one extra ~50 ms delay per retry has ample margin. A dedicated "proves it backs off instead of spinning" test was considered but skipped: reliably observing a CPU-spin-vs-backoff difference from outside the loop (without either a flaky wall-clock iteration-count assertion or reaching into private timing internals) isn't a good fit for this file's existing black-box, state-polling test style, and the fix itself is a minimal, low-risk one-liner reusing an already-tested helper (`DelayOrExit` has its own coverage via every idle-poll path in the file).
+
+### Verification (fresh, this session)
+
+```
+dotnet build RenuevoPresenter.slnx --configuration Release --disable-build-servers -m:1 -nodeReuse:false -p:UseSharedCompilation=false
+  → Compilación correcta. 0 Advertencias, 0 Errores.
+
+dotnet test tests/Renuevo.Presenter.Tests/Renuevo.Presenter.Tests.csproj --configuration Release --no-build --no-restore --disable-build-servers -m:1 -nodeReuse:false --filter FullyQualifiedName~MediaNormalizationQueueTests
+  → Correctas! - Con error: 0, Superado: 7, Omitido: 0, Total: 7. (repeated 5x in a row for the filtered run: 5/5 clean)
+```
+
+Full suite (fresh, this session), run twice after the fix: both `Correctas! - Con error: 0, Superado: 87, Omitido: 0, Total: 87.`
+
+One earlier full-suite run (before the extra repeats above) hit a single unrelated failure — `ProcessesQueuedJobWhenNoOutputIsOpen`, a `NullReferenceException` inside `SqliteConnection.Close()` during test teardown — and a separate solo `--filter` run once hit `MarksJobFailedWhenFfmpegExitsWithError` failing an `Assert.False(Directory.Exists(...))` (a pre-delete-vs-state-flip race: `FailAndCleanUp` sets `state = 'failed'` via `FailJob` *before* calling `TryDeleteDirectory`, so a test's `WaitUntilAsync` polling on `state == "failed"` can observe the state flip a moment before the temp directory is actually gone). Neither of these tests touches the exceptional catch path this fix targets (no `ForceFailJobToThrow`/trigger involved in either). I isolated the variable by stashing this fix, rebuilding, and running the full suite 4x on the unmodified (pre-fix) code: it failed identically on run 4 with the same `SqliteConnection.Close()` `NullReferenceException` at the same call site. Confirmed pre-existing, environment-timing flakiness (consistent with Concern #1, already on record, and not introduced or worsened by this change) — not a regression from this fix. Restored the fix (`git stash pop`) and reconfirmed clean before committing.
+
+```
+git diff --check
+  → clean, exit code 0.
+
+git status --short (before commit)
+  →  M src/Renuevo.Presenter/Ffmpeg/MediaNormalizationQueue.cs
+```
+
+### Files touched
+
+- `src/Renuevo.Presenter/Ffmpeg/MediaNormalizationQueue.cs` — added `await DelayOrExit(shutdownToken);` plus an explanatory comment inside the existing catch block in `RunLoopAsync` (8 lines added, all comment/one statement).
+
+### Commit
+
+Local only, no `git push`:
+
+```
+d6984ad fix: back off after a swallowed job-processing exception instead of spinning
+```
+
+## Fix: two flaky-test races (post-review)
+
+Investigated two flakes the previous session found by repeatedly running the full suite, confirmed to reproduce even on the unmodified pre-fix code (worktree `renuevo-presenter-stage3`, branch `stage3-media-library`).
+
+### Flake 1 (fixed): state/cleanup ordering race — genuine bug
+
+**Root cause.** `FailAndCleanUp` called `_library.FailJob(...)` (flips `ffmpeg_jobs.state`/`media.status` to `'failed'`) *before* `TryDeleteDirectory(tmpDirectory)`. These two steps are not atomic, so a poller watching for `state == 'failed'` could observe the DB flip a moment before the temp directory was actually gone — exactly what `MarksJobFailedWhenFfmpegExitsWithError`'s `Assert.False(Directory.Exists(...))` caught intermittently. `RequeueAndCleanUp` already did cleanup-then-DB-update (`TryDeleteDirectory` before `RequeueInterruptedJob`) — it was already correct, and I did not touch it (per the task's "make both consistent" instruction, `FailAndCleanUp` was the outlier, `RequeueAndCleanUp` was the reference).
+
+While re-running the targeted test file repeatedly to verify, I found the **identical pattern also in `ProcessJobAsync`'s success path**: `_library.CompleteMasterJob(...)` (flips state to `'done'`) ran *before* `TryDeleteDirectory(tmpDirectory)`, causing the same class of intermittent `Assert.False(Directory.Exists(...))` failure in `ProcessesQueuedJobWhenNoOutputIsOpen` (reproduced twice in a 10-run batch on the code with only the `FailAndCleanUp` fix applied). This wasn't named in the task brief but is the same root cause at the same kind of shared point (CLAUDE.md: fix a bug at its root and at the correct shared point), so I fixed it too: `TryDeleteDirectory(tmpDirectory)` now runs before `_library.CompleteMasterJob(...)`. `outputPath` (`master.mp4`) is already moved out of `tmpDirectory` to `finalMasterPath` via `File.Move` earlier in the same block, so deleting `tmpDirectory` first does not touch the file being recorded.
+
+**Fix.** Reordered both call sites in `src/Renuevo.Presenter/Ffmpeg/MediaNormalizationQueue.cs` to delete the temp directory before writing the terminal DB state:
+- `FailAndCleanUp`: `TryDeleteDirectory` then `_library.FailJob(...)`.
+- `ProcessJobAsync` success path: `TryDeleteDirectory` then `_library.CompleteMasterJob(...)`.
+
+`RequeueAndCleanUp` was left unchanged (already correct).
+
+**Evidence.**
+- Pre-fix: reproduced `MarksJobFailedWhenFfmpegExitsWithError`-class failures as described in the task brief (confirmed present on unmodified code, matching the previous session's notes).
+- After fixing only `FailAndCleanUp` (10x `--filter FullyQualifiedName~MediaNormalizationQueueTests` runs): 8/10 clean; 2 failures, both `ProcessesQueuedJobWhenNoOutputIsOpen` on the *same* `Assert.False(Directory.Exists(...))` assertion — this is what surfaced the second, unnamed instance of the same bug in the success path.
+- After fixing both call sites, re-ran `--filter FullyQualifiedName~MediaNormalizationQueueTests` **15x**: 0 failures of the directory/state ordering kind (13/15 clean overall — the 2 remaining failures in that batch, plus 1 more in a 5x full-suite batch, are `SqliteConnection`-internal exceptions/timeouts unrelated to directory-vs-state ordering; see Flake 2 below). The specific race this fix targets (`Assert.False(Directory.Exists(...))` failing because state flipped before cleanup finished) did not recur once across all post-fix runs.
+- Full suite (5x, `dotnet test ... --configuration Release --no-build --no-restore ...` with no filter): 4/5 clean at 87/87; the 1 failure was a `WaitUntilAsync` timeout on `ProcessesQueuedJobWhenNoOutputIsOpen` (Flake 2's family, not this race — no `Assert.False` involved, the state never reached `"done"` at all within 5s).
+
+### Flake 2 (NOT fixed — NEEDS_CONTEXT): `SqliteConnection` internal-state corruption from concurrent unsynchronized access
+
+**The task's hypothesis does not hold in this codebase.** The task described the likely cause as: the test's `Dispose()` disposing `_database`/`LibraryDatabase` *without first* disposing every `MediaNormalizationQueue` created via `CreateQueue(...)`, and suggested tracking/disposing all created queues before the shared database as the fix.
+
+I read `tests/Renuevo.Presenter.Tests/Ffmpeg/MediaNormalizationQueueTests.cs` in full and confirmed this is **already correctly implemented, and has been since the very first commit that created this file** (`50d4859`, verified via `git log --follow -p`): every `MediaNormalizationQueue` in the file is created exclusively through the private `CreateQueue(...)` helper, which appends it to a tracked `_queues` field; the test class's own `Dispose()` iterates `_queues` and calls `queue.Dispose()` (which stops the background loop and `Wait()`s on `_loopTask`) *before* calling `_database.Dispose()`. There is no code path in this file that creates an untracked queue. So there is no missing-tracking bug to fix here.
+
+**Empirical proof the ordering fix wouldn't help, and what the real cause is.** I reproduced the exact symptom from the task brief on the *current, already-correctly-ordered* code (6 runs of the filtered suite before touching anything): run 4 failed `ProcessesQueuedJobWhenNoOutputIsOpen` with `NullReferenceException` inside `Microsoft.Data.Sqlite.SqliteConnection.Close()`, called from `MediaNormalizationQueueTests.Dispose()` line 39 (`_database.Dispose()`) — i.e. *after* the queue-disposal loop at lines 34–37 already ran to completion. Since the queue was already fully disposed (its loop task already joined) by the time `Close()` ran and still crashed, the crash cannot be explained by "queue wasn't disposed before the database."
+
+Continued repeated runs (15x filtered + 5x full suite, done while verifying Flake 1's fix) surfaced the *same underlying bug* manifesting in multiple different ways across different tests:
+- `NullReferenceException` in `SqliteConnection.Close()` at teardown (`ProcessesQueuedJobWhenNoOutputIsOpen`, then later `CancelsRunningJobImmediatelyWhenAnOutputOpens`) — the symptom named in the task.
+- `System.ArgumentOutOfRangeException` inside `Microsoft.Data.Sqlite.SqliteConnection.RemoveCommand`, thrown from `SqliteCommand.Dispose()` inside the test's own `ReadJobState` helper — this one happened **mid-test**, on the test/foreground thread's own polling call, not at teardown at all (`KeepsProcessingSubsequentJobsAfterAJobsFailureHandlingItselfThrows`).
+- A plain `WaitUntilAsync` 5-second timeout with no exception at all — the job's DB state simply never reached `"done"` in time (`ProcessesQueuedJobWhenNoOutputIsOpen`, full-suite run 3).
+
+This spread of symptoms (an ADO.NET-internal `List<T>` index exception, a null reference deep in `Close()`, and silent apparent-hangs, across three different tests) is the classic signature of **unsynchronized concurrent mutation of one `Microsoft.Data.Sqlite.SqliteConnection` object's internal bookkeeping** (its tracked-command list, prepared-statement cache, etc.), not a disposal-ordering bug. `src/Renuevo.Presenter/Library/LibraryDatabase.cs` opens exactly one `SqliteConnection` (`Connection = new SqliteConnection(...)`) and every `MediaLibrary` method (`MarkJobRunning`, `CompleteMasterJob`, `FailJob`, `NextQueuedJob`, `Find`, …) calls `_database.Connection.CreateCommand()` directly on that shared instance with **no lock anywhere**. In these tests, the background loop thread (running inside `MediaNormalizationQueue`) and the test/foreground thread (`WaitUntilAsync` → `ReadJobState`, `_library.Find(...)`) both call into that same `SqliteConnection` concurrently for the full duration of the test, not just at teardown. Microsoft's own docs are explicit that no member of `SqliteConnection`/`SqliteCommand` is guaranteed thread-safe for concurrent use from multiple threads on the same instance — this matches exactly.
+
+This is also **not a new observation**: it is already on record as "Concern #1" in this report's original (Task 6) section — "no hay ningún lock explícito alrededor de `MediaLibrary`/`LibraryDatabase.Connection`... vale la pena una revisión puntual de ese patrón en algún momento" — flagged then as a concern without confirmed corruption evidence; this session supplies that confirmed evidence.
+
+**Why I stopped instead of guessing a fix.** A real fix means adding synchronization around every `LibraryDatabase.Connection`/`MediaLibrary` access (a lock, or giving the background loop its own connection) — production code in a class shared by `MediaImporter` today and intended for `MainWindow` (Task 8, not yet built) to read from the UI thread concurrently with this same background loop, per this file's own design notes. That is a concurrency-architecture decision with a blast radius well beyond "test infrastructure disposal ordering," and CLAUDE.md is explicit that new-stage/ambiguous-design work needs an approved design first ("Para cualquier etapa nueva, el diseño y plan correspondientes deben existir y estar aprobados... Si no existen o hay ambigüedad real, parar y preguntar en vez de decidir solo"). The task itself gave an explicit escape hatch for exactly this situation ("if you find such a reason, stop and report NEEDS_CONTEXT... instead of guessing"). I did not touch `MediaLibrary.cs` or `LibraryDatabase.cs`.
+
+**Recommendation for a follow-up task:** decide (a) whether `MediaLibrary`/`LibraryDatabase` should serialize all `Connection` access behind a lock (simplest, matches "reuse existing patterns, no new layers/DI"), or (b) whether the background queue should use its own `SqliteConnection` to the same file (avoids lock contention but changes `LibraryDatabase`'s single-connection assumption and needs to account for `journal_mode=WAL` multi-connection semantics already noted in this report's "back off" section). Once decided, the test suite's existing flakiness under repeated runs is itself a ready-made stress test for verifying the fix — no new test scaffolding needed, just repeat the runs above and confirm 0 failures.
+
+### Files touched
+
+- `src/Renuevo.Presenter/Ffmpeg/MediaNormalizationQueue.cs` — reordered `FailAndCleanUp` (cleanup before `FailJob`) and the success path in `ProcessJobAsync` (cleanup before `CompleteMasterJob`), plus explanatory comments. No test files changed (Flake 2's assumed test-infrastructure gap does not exist in this codebase).
+
+### Verification (fresh, this session)
+
+```
+dotnet build RenuevoPresenter.slnx --configuration Release --disable-build-servers -m:1 -nodeReuse:false -p:UseSharedCompilation=false
+  → Compilación correcta. 0 Advertencias, 0 Errores.
+```
+
+Filtered suite (`--filter FullyQualifiedName~MediaNormalizationQueueTests`), run 15x after both ordering fixes: 13/15 clean at 7/7; 2 failures, both `SqliteConnection`-internal (Flake 2 family, see above), zero directory/state-ordering failures.
+
+Full suite, run 5x after both ordering fixes: 4/5 clean at 87/87; 1 failure, a `WaitUntilAsync` timeout (Flake 2 family), zero directory/state-ordering failures.
+
+```
+git diff --check
+  → only the pre-existing LF→CRLF notice on .superpowers/sdd/task-18-report.md (gitignored, controller-managed, not part of this commit). Exit code 0.
+
+git status --short (before commit)
+  →  M .superpowers/sdd/task-18-report.md   (this report, controller-managed, not committed by me)
+     M src/Renuevo.Presenter/Ffmpeg/MediaNormalizationQueue.cs
+```
+
+### Commit
+
+Local only, no `git push`:
+
+```
+840b978 fix: delete temp files before marking a job's terminal state
+```

@@ -23,7 +23,10 @@ public partial class MainWindow : Window
     private readonly ProjectionMetrics _metrics;
     private readonly PresentationSession _session;
     private readonly SongLibrary _songLibrary;
+    private readonly PlaylistLibrary _playlistLibrary;
+    private readonly BibleLibrary _bibleLibrary;
     private readonly DispatcherTimer _songSearchTimer;
+    private PlaylistRecord? _playlist;
     private PublicOutputWindow? _publicOutput;
     private StageOutputWindow? _stageOutput;
     private string? _publicOutputDeviceName;
@@ -43,10 +46,13 @@ public partial class MainWindow : Window
         var app = (App)System.Windows.Application.Current;
         _session = app.Session;
         _songLibrary = app.SongLibrary;
+        _playlistLibrary = app.PlaylistLibrary;
+        _bibleLibrary = app.BibleLibrary;
         _songSearchTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
         _songSearchTimer.Tick += OnSongSearchTimerTick;
         DataContext = _session;
         SearchSongs();
+        RefreshPlaylists();
         RefreshDisplays();
         SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
     }
@@ -67,6 +73,212 @@ public partial class MainWindow : Window
     }
 
     private void SearchSongs() => SongResultsListBox.ItemsSource = _songLibrary.Search(SongSearchTextBox.Text);
+
+    private void RefreshPlaylists(Guid? selectedPlaylistId = null)
+    {
+        var playlists = _playlistLibrary.List();
+        var id = selectedPlaylistId ?? _playlist?.Id;
+        var selected = id is Guid
+            ? playlists.FirstOrDefault(playlist => playlist.Id == id)
+            : playlists.FirstOrDefault();
+
+        PlaylistComboBox.ItemsSource = playlists;
+        PlaylistComboBox.SelectedItem = selected;
+        if (selected is null)
+        {
+            ClearPlaylist();
+        }
+    }
+
+    private void OnPlaylistSelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    {
+        if (PlaylistComboBox.SelectedItem is PlaylistSummary selected)
+        {
+            OpenPlaylist(selected.Id);
+        }
+        else
+        {
+            ClearPlaylist();
+        }
+    }
+
+    private void OnCreatePlaylist(object sender, RoutedEventArgs e)
+    {
+        var name = PlaylistNameTextBox.Text.Trim();
+        if (name.Length == 0)
+        {
+            PlaylistNameTextBox.Focus();
+            return;
+        }
+
+        var playlist = _playlistLibrary.Create(name);
+        PlaylistNameTextBox.Clear();
+        RefreshPlaylists(playlist.Id);
+        FocusOperatorSurface();
+    }
+
+    private void OnAddSongToPlaylist(object sender, RoutedEventArgs e)
+    {
+        if (_playlist is { } playlist && SongResultsListBox.SelectedItem is SongSummary song)
+        {
+            var item = _playlistLibrary.AddItem(
+                playlist.Id,
+                new PlaylistItemDraft("song", song.Id.ToString()));
+            OpenPlaylist(playlist.Id, item.Id);
+        }
+
+        FocusOperatorSurface();
+    }
+
+    private void OpenPlaylist(Guid playlistId, Guid? selectedItemId = null)
+    {
+        if (_playlistLibrary.Find(playlistId) is not { } playlist)
+        {
+            ClearPlaylist();
+            return;
+        }
+
+        _playlist = playlist;
+        var items = playlist.Items
+            .Select(item => new PlaylistItemDisplay(item, ResolvePlaylistItemTitle(item)))
+            .ToArray();
+        PlaylistItemsListBox.ItemsSource = items;
+        PlaylistItemsListBox.SelectedItem = selectedItemId is Guid id
+            ? items.FirstOrDefault(item => item.Item.Id == id)
+            : null;
+        SongAddToPlaylistButton.IsEnabled = true;
+    }
+
+    private void ClearPlaylist()
+    {
+        _playlist = null;
+        PlaylistItemsListBox.ItemsSource = Array.Empty<PlaylistItemDisplay>();
+        SongAddToPlaylistButton.IsEnabled = false;
+    }
+
+    private string ResolvePlaylistItemTitle(PlaylistItemRecord item)
+    {
+        if (item.ItemType == "song" &&
+            Guid.TryParse(item.ItemRef, out var songId) &&
+            _songLibrary.Find(songId) is { } song)
+        {
+            return song.Title;
+        }
+
+        if (item.ItemType == "bible_verse" && FindVerse(item.ItemRef) is { } verse)
+        {
+            var abbreviation = _bibleLibrary.ListVersions()
+                .FirstOrDefault(version => version.Id == verse.VersionId)?.Abbreviation;
+            return $"{abbreviation} {verse.Book} {verse.Chapter}:{verse.Verse}".TrimStart();
+        }
+
+        return $"Elemento no disponible · {item.ItemRef}";
+    }
+
+    private BibleVerseRecord? FindVerse(string itemRef)
+    {
+        var parts = itemRef.Split('/');
+        if (parts.Length != 4 ||
+            !Guid.TryParse(parts[0], out var versionId) ||
+            !int.TryParse(parts[2], out var chapter) ||
+            !int.TryParse(parts[3], out var verseNumber))
+        {
+            return null;
+        }
+
+        return _bibleLibrary.FindVerses(versionId, parts[1], chapter)
+            .FirstOrDefault(verse => verse.Verse == verseNumber);
+    }
+
+    private void OnMovePlaylistItemUp(object sender, RoutedEventArgs e)
+    {
+        MovePlaylistItem(-1);
+        FocusOperatorSurface();
+    }
+
+    private void OnMovePlaylistItemDown(object sender, RoutedEventArgs e)
+    {
+        MovePlaylistItem(1);
+        FocusOperatorSurface();
+    }
+
+    private void MovePlaylistItem(int offset)
+    {
+        if (_playlist is not { } playlist ||
+            PlaylistItemsListBox.SelectedItem is not PlaylistItemDisplay selected)
+        {
+            return;
+        }
+
+        var itemIds = playlist.Items.Select(item => item.Id).ToList();
+        var index = itemIds.IndexOf(selected.Item.Id);
+        var target = index + offset;
+        if (index < 0 || target < 0 || target >= itemIds.Count)
+        {
+            return;
+        }
+
+        (itemIds[index], itemIds[target]) = (itemIds[target], itemIds[index]);
+        _playlistLibrary.Reorder(playlist.Id, itemIds);
+        OpenPlaylist(playlist.Id, selected.Item.Id);
+    }
+
+    private void OnRemovePlaylistItem(object sender, RoutedEventArgs e)
+    {
+        if (_playlist is { } playlist &&
+            PlaylistItemsListBox.SelectedItem is PlaylistItemDisplay selected)
+        {
+            _playlistLibrary.RemoveItem(playlist.Id, selected.Item.Id);
+            OpenPlaylist(playlist.Id);
+        }
+
+        FocusOperatorSurface();
+    }
+
+    private void OnLoadPlaylistItem(object sender, RoutedEventArgs e) => LoadSelectedPlaylistItem();
+
+    private void OnPlaylistItemDoubleClick(object sender, MouseButtonEventArgs e) => LoadSelectedPlaylistItem();
+
+    private void LoadSelectedPlaylistItem()
+    {
+        if (PlaylistItemsListBox.SelectedItem is not PlaylistItemDisplay selected)
+        {
+            return;
+        }
+
+        try
+        {
+            if (selected.Item.ItemType == "song" &&
+                Guid.TryParse(selected.Item.ItemRef, out var songId) &&
+                _songLibrary.Find(songId) is { } song)
+            {
+                _session.Load(PresentationSnapshotBuilder.FromSong(song));
+            }
+            else if (selected.Item.ItemType == "bible_verse" &&
+                     FindVerse(selected.Item.ItemRef) is { } verse)
+            {
+                _session.Load(PresentationSnapshotBuilder.FromVerse(verse));
+            }
+            else
+            {
+                ShowPlaylistItemError("La referencia guardada ya no es válida.");
+            }
+        }
+        catch (Exception exception)
+        {
+            ShowPlaylistItemError(exception.Message);
+        }
+
+        FocusOperatorSurface();
+    }
+
+    private void ShowPlaylistItemError(string message) =>
+        System.Windows.MessageBox.Show(
+            this,
+            message,
+            "No se pudo cargar el elemento",
+            MessageBoxButton.OK,
+            MessageBoxImage.Warning);
 
     private void OnLoadSongNow(object sender, RoutedEventArgs e)
     {
@@ -513,4 +725,6 @@ public partial class MainWindow : Window
         CloseStageOutput("Cerrada");
         base.OnClosed(e);
     }
+
+    private sealed record PlaylistItemDisplay(PlaylistItemRecord Item, string Title);
 }

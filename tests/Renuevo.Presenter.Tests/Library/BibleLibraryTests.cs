@@ -69,4 +69,57 @@ public sealed class BibleLibraryTests : IDisposable
         Assert.Equal(0L, CountRows("bible_versions"));
         Assert.Equal(0L, CountRows("bible_verses"));
     }
+
+    [Fact]
+    public void ListVersionsReturnsImportedVersions()
+    {
+        var imported = _library.Import(
+            "Versión de prueba",
+            "VP",
+            [new BibleVerseDraft("Juan", 0, 1, 1, "En el principio.")]);
+
+        var versions = _library.ListVersions();
+
+        Assert.Contains(imported, versions);
+    }
+
+    [Fact]
+    public void ListBooksPreservesImportedBookOrder()
+    {
+        var version = _library.Import(
+            "Versión de prueba",
+            "VP",
+            [
+                new BibleVerseDraft("Juan", 1, 1, 1, "En el principio."),
+                new BibleVerseDraft("Génesis", 0, 1, 1, "En el principio creó Dios."),
+                new BibleVerseDraft("Juan", 1, 2, 1, "Hubo una boda.")
+            ]);
+
+        var books = _library.ListBooks(version.Id);
+
+        Assert.Equal(new[] { "Génesis", "Juan" }, books);
+    }
+
+    [Fact]
+    public void FindVersesReturnsRequestedChapterInVerseOrder()
+    {
+        var version = _library.Import(
+            "Versión de prueba",
+            "VP",
+            [
+                new BibleVerseDraft("Juan", 0, 3, 2, "Este vino a Jesús de noche."),
+                new BibleVerseDraft("Juan", 0, 4, 1, "Cuando Jesús supo."),
+                new BibleVerseDraft("Juan", 0, 3, 1, "Había un hombre de los fariseos.")
+            ]);
+
+        var verses = _library.FindVerses(version.Id, "Juan", 3);
+
+        Assert.Equal(new[] { 1, 2 }, verses.Select(verse => verse.Verse));
+        Assert.All(verses, verse =>
+        {
+            Assert.Equal(version.Id, verse.VersionId);
+            Assert.Equal("Juan", verse.Book);
+            Assert.Equal(3, verse.Chapter);
+        });
+    }
 }

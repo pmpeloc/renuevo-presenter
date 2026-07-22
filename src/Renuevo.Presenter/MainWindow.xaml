@@ -60,7 +60,8 @@
                 <TabItem Header="Canciones">
                     <DockPanel Margin="12">
                         <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,12,0,0">
-                            <Button Content="Agregar a la lista" IsEnabled="False" Padding="12,6" />
+                            <Button x:Name="SongAddToPlaylistButton" Content="Agregar a la lista"
+                                    IsEnabled="False" Padding="12,6" Click="OnAddSongToPlaylist" />
                             <Button Content="Cargar ahora" Padding="12,6" Margin="8,0,0,0" Click="OnLoadSongNow" />
                         </StackPanel>
                         <TextBox x:Name="SongSearchTextBox" DockPanel.Dock="Top"
@@ -69,8 +70,32 @@
                     </DockPanel>
                 </TabItem>
             </TabControl>
-            <TextBlock Grid.Column="1" Text="Lista de presentación (etapa 2)" Foreground="#666666"
-                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+            <Grid Grid.Column="1">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <TextBlock Text="Lista de presentación" FontWeight="SemiBold" />
+                <ComboBox x:Name="PlaylistComboBox" Grid.Row="1" Margin="0,8,0,0"
+                          DisplayMemberPath="Name" SelectionChanged="OnPlaylistSelectionChanged" />
+                <DockPanel Grid.Row="2" Margin="0,8,0,0">
+                    <Button DockPanel.Dock="Right" Content="Nueva lista" Padding="12,6"
+                            Margin="8,0,0,0" Click="OnCreatePlaylist" />
+                    <TextBox x:Name="PlaylistNameTextBox" />
+                </DockPanel>
+                <ListBox x:Name="PlaylistItemsListBox" Grid.Row="3" Margin="0,8,0,0"
+                         DisplayMemberPath="Title" MouseDoubleClick="OnPlaylistItemDoubleClick" />
+                <WrapPanel Grid.Row="4" Margin="0,12,0,0">
+                    <Button Content="Subir" Padding="12,6" Click="OnMovePlaylistItemUp" />
+                    <Button Content="Bajar" Padding="12,6" Margin="8,0,0,0" Click="OnMovePlaylistItemDown" />
+                    <Button Content="Quitar" Padding="12,6" Margin="8,0,0,0" Click="OnRemovePlaylistItem" />
+                    <Button Content="Cargar" Padding="12,6" Margin="8,0,0,0" Click="OnLoadPlaylistItem" />
+                </WrapPanel>
+            </Grid>
 
             <StackPanel Grid.Column="2" Margin="24,0,0,0">
                 <TextBlock Text="Actual" FontWeight="SemiBold" />

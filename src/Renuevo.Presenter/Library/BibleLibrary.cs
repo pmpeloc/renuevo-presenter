@@ -60,4 +60,73 @@ public sealed class BibleLibrary
 
         return new BibleVersionRecord(id, versionName, versionAbbreviation);
     }
+
+    public IReadOnlyList<BibleVersionRecord> ListVersions()
+    {
+        using var command = _database.Connection.CreateCommand();
+        command.CommandText = "SELECT id, name, abbreviation FROM bible_versions ORDER BY name COLLATE NOCASE;";
+
+        using var reader = command.ExecuteReader();
+        var results = new List<BibleVersionRecord>();
+        while (reader.Read())
+        {
+            results.Add(new BibleVersionRecord(
+                Guid.Parse(reader.GetString(0)),
+                reader.GetString(1),
+                reader.GetString(2)));
+        }
+
+        return results;
+    }
+
+    public IReadOnlyList<string> ListBooks(Guid versionId)
+    {
+        using var command = _database.Connection.CreateCommand();
+        command.CommandText = """
+            SELECT book
+            FROM bible_verses
+            WHERE version_id = $versionId
+            GROUP BY book
+            ORDER BY MIN(book_order);
+            """;
+        command.Parameters.AddWithValue("$versionId", versionId.ToString());
+
+        using var reader = command.ExecuteReader();
+        var results = new List<string>();
+        while (reader.Read())
+        {
+            results.Add(reader.GetString(0));
+        }
+
+        return results;
+    }
+
+    public IReadOnlyList<BibleVerseRecord> FindVerses(Guid versionId, string book, int chapter)
+    {
+        using var command = _database.Connection.CreateCommand();
+        command.CommandText = """
+            SELECT book_order, verse, text
+            FROM bible_verses
+            WHERE version_id = $versionId AND book = $book AND chapter = $chapter
+            ORDER BY verse;
+            """;
+        command.Parameters.AddWithValue("$versionId", versionId.ToString());
+        command.Parameters.AddWithValue("$book", book);
+        command.Parameters.AddWithValue("$chapter", chapter);
+
+        using var reader = command.ExecuteReader();
+        var results = new List<BibleVerseRecord>();
+        while (reader.Read())
+        {
+            results.Add(new BibleVerseRecord(
+                versionId,
+                book,
+                reader.GetInt32(0),
+                chapter,
+                reader.GetInt32(1),
+                reader.GetString(2)));
+        }
+
+        return results;
+    }
 }

@@ -71,7 +71,7 @@ Directory.Packages.props gana una única entrada nueva: `Microsoft.Data.Sqlite`.
 **Archivos:** crear `Library/LibraryDatabase.cs`; modificar `Directory.Packages.props`, `src/Renuevo.Presenter/Renuevo.Presenter.csproj`.
 
 - [ ] Agregar `Microsoft.Data.Sqlite` a `Directory.Packages.props` y `<PackageReference>` sin versión al `.csproj` (versión centralizada, mismo patrón que xunit).
-- [ ] Escribir test que falle: `LibraryDatabaseTests.CreatesSchemaOnFirstOpen` — abrir `LibraryDatabase` sobre un archivo temporal y verificar que las seis tablas de la sección 3 del diseño existen (`sqlite_master`).
+- [ ] Escribir test que falle: `LibraryDatabaseTests.CreatesSchemaOnFirstOpen` — abrir `LibraryDatabase` sobre un archivo temporal y verificar que las cinco tablas de la sección 3 del diseño existen (`sqlite_master`).
 - [ ] Implementar `LibraryDatabase`: constructor recibe ruta de archivo, abre `SqliteConnection`, ejecuta `PRAGMA journal_mode=WAL` y el DDL completo con `CREATE TABLE IF NOT EXISTS`. Expone `SqliteConnection Connection` de solo lectura para las clases de `Library/*`. Implementa `IDisposable`.
 - [ ] Verde + suite completa + commit local (`build: add SQLite library database`).
 

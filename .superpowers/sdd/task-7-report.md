@@ -67,6 +67,75 @@ create mode 100644 tests/Renuevo.Presenter.Tests/Library/LibraryDatabaseTests.cs
 
 Incluye `Directory.Packages.props`, ambos `.csproj`/`packages.lock.json`, `LibraryDatabase.cs` y `LibraryDatabaseTests.cs`.
 
+## Re-verificación pedida por el usuario: ¿existe realmente `SQLitePCLRaw.bundle_e_sqlite3` 2.1.12?
+
+El usuario reportó que, verificando directamente `https://api.nuget.org/v3-flatcontainer/sqlitepclraw.bundle_e_sqlite3/index.json` y los paquetes relacionados (`.lib.e_sqlite3`, `.core`, `.provider.e_sqlite3`), todos saltan de `2.1.11` a `3.0.0`, sin `2.1.12`. Pidió correr `dotnet nuget locals all --clear` + `dotnet restore RenuevoPresenter.slnx --locked-mode` y, si resolvía igual, explicar de dónde sale la versión.
+
+### Salida completa y real de los comandos pedidos
+
+```
+$ dotnet nuget locals all --clear
+Borrando la caché HTTP de NuGet: C:\Users\pmpel\AppData\Local\NuGet\v3-cache
+Borrando la carpeta global de paquetes NuGet: C:\Users\pmpel\.nuget\packages\
+Borrando la caché temporal de NuGet: C:\Users\pmpel\AppData\Local\Temp\NuGetScratch
+Borrando la memoria caché de complementos NuGet: C:\Users\pmpel\AppData\Local\NuGet\plugins-cache
+Recursos locales borrados.
+
+$ dotnet restore RenuevoPresenter.slnx --locked-mode
+Determinando los proyectos que se van a restaurar...
+Se ha restaurado C:\Users\pmpel\projects\renuevo-presenter\src\Renuevo.Presenter\Renuevo.Presenter.csproj (en 6,89 s).
+Se ha restaurado C:\Users\pmpel\projects\renuevo-presenter\tests\Renuevo.Presenter.Tests\Renuevo.Presenter.Tests.csproj (en 6,89 s).
+```
+
+Restore fue en verde, no falló. Con toda la caché local borrada (HTTP cache, carpeta global de paquetes, caché temporal y de plugins) y sin ningún `nuget.config` de repo (`find . -name nuget.config` no encontró ninguno fuera de `obj/`/`bin/`), las únicas fuentes activas son:
+
+```
+$ dotnet nuget list source
+Orígenes registrados:
+  1.  nuget.org [Habilitado]
+      https://api.nuget.org/v3/index.json
+  2.  Microsoft Visual Studio Offline Packages [Habilitado]
+      C:\Program Files (x86)\Microsoft SDKs\NuGetPackages\
+```
+
+Confirmé que el paquete se descargó de nuevo (no vino de un vestigio de caché) y en qué versión quedó resuelto:
+
+```
+$ find ~/.nuget/packages -maxdepth 1 -iname "sqlitepclraw*"
+/c/Users/pmpel/.nuget/packages/sqlitepclraw.bundle_e_sqlite3
+/c/Users/pmpel/.nuget/packages/sqlitepclraw.core
+/c/Users/pmpel/.nuget/packages/sqlitepclraw.lib.e_sqlite3
+/c/Users/pmpel/.nuget/packages/sqlitepclraw.provider.e_sqlite3
+
+$ ls -la ~/.nuget/packages/sqlitepclraw.bundle_e_sqlite3/
+total 12
+drwxr-xr-x 1 pmpel 197609 0 Jul 21 23:10 .
+drwxr-xr-x 1 pmpel 197609 0 Jul 21 23:10 ..
+drwxr-xr-x 1 pmpel 197609 0 Jul 21 23:10 2.1.12
+
+$ grep -n '"SQLitePCLRaw.bundle_e_sqlite3/' src/Renuevo.Presenter/obj/project.assets.json
+35:      "SQLitePCLRaw.bundle_e_sqlite3/2.1.12": {
+205:    "SQLitePCLRaw.bundle_e_sqlite3/2.1.12": {
+```
+
+También reconsulté el índice plano de nuget.org directamente por `curl` (sin pasar por `dotnet`/caché local), dos veces, en momentos distintos de esta sesión, y ambas veces el JSON de `https://api.nuget.org/v3-flatcontainer/sqlitepclraw.bundle_e_sqlite3/index.json` incluye explícitamente:
+
+```
+    "2.1.11-pre20241216174303",
+    "2.1.11",
+    "2.1.12-pre20260709125052",
+    "2.1.12",
+    "3.0.0",
+    "3.0.1",
+    "3.0.2",
+    "3.0.3",
+    "3.0.4"
+```
+
+Es decir: en este entorno, contra `api.nuget.org` como única fuente real (sin overrides), sin ninguna caché local previa, `SQLitePCLRaw.bundle_e_sqlite3` 2.1.12 sí existe y se resuelve. La build completa (Release, sin warnings) y la suite (24/24) se repitieron después de esto y siguen en verde; `git status`/`git diff --check` quedaron limpios, sin cambios que commitear.
+
+**No cambié la versión pineada.** No encontré evidencia de que 2.1.12 sea inexistente — todo lo contrario, la evidencia fresca (restore real después de borrar toda la caché, contra la única fuente configurada) la confirma. La discrepancia que reportó el usuario probablemente vino de un JSON de `sqlitepclraw.bundle_e_sqlite3/index.json` servido por un nodo de CDN de NuGet con propagación atrasada (2.1.12 se publicó como estable muy poco antes de esta sesión, a juzgar por el sufijo de la versión pre-release `2.1.12-pre20260709125052`), o de haber mirado un paquete/endpoint ligeramente distinto al que quedó realmente referenciado. Si el usuario vuelve a ver el salto 2.1.11→3.0.0 en su propia consulta, vale la pena repetirla con un parámetro anti-caché o esperar propagación, porque del lado del build el paquete resuelve consistentemente.
+
 ## Concerns / pendientes
 
 - La discrepancia "cinco vs. seis tablas" entre plan y diseño (ver sección arriba) — no bloquea Task 1 pero conviene corregir el texto del plan antes de que otro agente lo lea literalmente.

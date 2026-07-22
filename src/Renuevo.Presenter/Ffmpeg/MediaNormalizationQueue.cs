@@ -153,6 +153,14 @@ public sealed class MediaNormalizationQueue : IDisposable
                 // Swallow it and retry via NextQueuedJob() on the next iteration. When
                 // shutdownToken IS cancelled, skip this catch and let the exception end the loop
                 // task - that is Dispose()'s own shutdown path, not a transient error to retry.
+                //
+                // Back off at the same cadence as idle polling before retrying: if the failure
+                // that got swallowed was MarkJobRunning's own write (the first DB write in
+                // ProcessJobAsync, before FailJob), the job's state never left 'queued' and
+                // NextQueuedJob() would otherwise return the exact same job again immediately,
+                // hitting the same throw with zero delay - an unthrottled busy-spin for as long
+                // as the underlying contention/failure lasts.
+                await DelayOrExit(shutdownToken);
             }
             // Loop again immediately (no delay) to pick up the next queued job without a gap.
         }

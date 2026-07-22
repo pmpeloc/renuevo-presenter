@@ -7,6 +7,15 @@ namespace Renuevo.Presenter.Outputs;
 
 public partial class PublicOutputWindow : Window
 {
+    // Deben coincidir con PublicOutputWindow.xaml (Grid 1920x1080, filas/columnas 8*/84*/8*,
+    // TextBlock FontSize/MaxHeight). Compartidas con PresentationSnapshotBuilder para medir
+    // si un versículo entra en una diapositiva sin duplicar estos valores a mano.
+    internal const double CanvasWidth = 1920;
+    internal const double SafeAreaMarginRatio = 0.08;
+    internal const double SafeAreaWidth = CanvasWidth * (1 - (2 * SafeAreaMarginRatio));
+    internal const double SlideFontSize = 80;
+    internal const double SlideMaxTextHeight = 384;
+
     private readonly PresentationSession _session;
 
     public PublicOutputWindow(PresentationSession session)

@@ -1,0 +1,88 @@
+[
+  "showCuanGrande",
+  {
+    "name": "Cuán Grande Es Él",
+    "category": null,
+    "settings": { "activeLayout": "layout1", "template": null },
+    "timestamps": { "created": 1700000000000, "modified": 1700000000000, "used": null },
+    "meta": {
+      "title": "Cuán Grande Es Él",
+      "artist": "",
+      "author": "Stuart K. Hine",
+      "composer": "",
+      "publisher": "Manna Music",
+      "copyright": "1949, 1953",
+      "CCLI": "14181",
+      "year": "1949",
+      "key": "G"
+    },
+    "slides": {
+      "slideVerse1": {
+        "group": "Verso 1",
+        "color": null,
+        "settings": { "background": true },
+        "children": [],
+        "notes": "",
+        "items": [
+          {
+            "type": "text",
+            "style": "top:0px;left:0px;",
+            "align": "text-align:center;",
+            "lines": [
+              { "align": "", "text": [ { "value": "Señor mi Dios, al contemplar los cielos", "style": "color:#FFFFFF;" } ] },
+              { "align": "", "text": [ { "value": "El firmamento y las estrellas mil", "style": "color:#FFFFFF;" } ] }
+            ]
+          }
+        ]
+      },
+      "slideChorus": {
+        "group": "Coro",
+        "color": null,
+        "settings": {},
+        "children": [],
+        "notes": "",
+        "items": [
+          {
+            "type": "text",
+            "style": "top:0px;left:0px;",
+            "lines": [
+              { "align": "", "text": [ { "value": "Mi corazón entona la canción:", "style": "" } ] },
+              { "align": "", "text": [ { "value": "Cuán grande es Él, cuán grande es Él", "style": "" } ] }
+            ]
+          }
+        ]
+      },
+      "slideVerse2": {
+        "group": "Verso 2",
+        "color": null,
+        "settings": {},
+        "children": [],
+        "notes": "",
+        "items": [
+          {
+            "type": "text",
+            "style": "top:0px;left:0px;",
+            "lines": [
+              { "align": "", "text": [ { "value": "Al recorrer los bosques y escuchar", "style": "" } ] }
+            ]
+          }
+        ]
+      }
+    },
+    "layouts": {
+      "layout1": {
+        "name": "Layout por defecto",
+        "notes": "",
+        "slides": [
+          { "id": "slideVerse1", "background": "media1", "transition": { "type": "fade", "duration": 500 } },
+          { "id": "slideChorus" },
+          { "id": "slideVerse2" },
+          { "id": "slideChorus" }
+        ]
+      }
+    },
+    "media": {
+      "media1": { "name": "fondo.mp4", "path": "C:/fondos/fondo.mp4" }
+    }
+  }
+]

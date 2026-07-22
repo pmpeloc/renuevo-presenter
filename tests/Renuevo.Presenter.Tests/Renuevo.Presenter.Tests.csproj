@@ -13,4 +13,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Renuevo.Presenter\Renuevo.Presenter.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <None Include="Import\fixtures\**\*" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

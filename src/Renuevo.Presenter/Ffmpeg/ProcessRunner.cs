@@ -15,7 +15,10 @@ public static class ProcessRunner
 
     // Defensive cap only: ffprobe's JSON output is normally a few KB. This guards against a
     // pathological/misbehaving child process filling memory, it is not a normal operating limit.
-    private const int StandardOutputMaxBytes = 4 * 1024 * 1024;
+    // Counts UTF-16 characters retained in the StringBuilder/string, not bytes: .NET strings use
+    // ~2 bytes per char, so the worst-case retained managed memory is roughly twice this number
+    // of bytes (~8 MB), not 4 MB.
+    private const int StandardOutputMaxChars = 4 * 1024 * 1024;
 
     public static async Task<ProcessResult> RunAsync(
         string executablePath,
@@ -28,7 +31,7 @@ public static class ProcessRunner
 
         process.Start();
 
-        var stdoutDrainTask = DrainStandardOutputAsync(process.StandardOutput, StandardOutputMaxBytes);
+        var stdoutDrainTask = DrainStandardOutputAsync(process.StandardOutput, StandardOutputMaxChars);
         var stderrDrainTask = DrainStandardErrorTailAsync(process.StandardError, standardErrorTail);
 
         using var timeoutCts = new CancellationTokenSource(timeout);

@@ -249,9 +249,14 @@ public sealed class MediaNormalizationQueue : IDisposable
             var finalMasterPath = Path.Combine(masterDirectory, $"{job.MediaId}.mp4");
             File.Move(outputPath, finalMasterPath);
 
-            _library.CompleteMasterJob(job.Id, job.MediaId, finalMasterPath, probeResult.HasAudio, probeResult.DurationSeconds);
-
+            // Same ordering rationale as FailAndCleanUp/RequeueAndCleanUp: outputPath has already
+            // been moved out of tmpDirectory above, so it's safe to delete tmpDirectory before
+            // recording the terminal 'done' state - closing the same observable-ordering window
+            // (a poller on state == "done" must never see the DB flip before tmpDirectory is
+            // actually gone).
             TryDeleteDirectory(tmpDirectory);
+
+            _library.CompleteMasterJob(job.Id, job.MediaId, finalMasterPath, probeResult.HasAudio, probeResult.DurationSeconds);
         }
         catch (OperationCanceledException) when (jobCts.IsCancellationRequested)
         {
@@ -280,8 +285,13 @@ public sealed class MediaNormalizationQueue : IDisposable
 
     private void FailAndCleanUp(MediaJobRecord job, string tmpDirectory, string errorMessage)
     {
-        _library.FailJob(job.Id, job.MediaId, errorMessage);
+        // Clean up before recording the terminal state (same order as RequeueAndCleanUp below):
+        // a test (or any other observer) polling on "has state become 'failed' yet?" must never
+        // be able to see the DB flip before tmpDirectory is actually gone - these two steps are
+        // not atomic, and FailJob running first leaves an observable window where the job reads
+        // as terminally failed while its tmp directory still exists on disk.
         TryDeleteDirectory(tmpDirectory);
+        _library.FailJob(job.Id, job.MediaId, errorMessage);
     }
 
     private void RequeueAndCleanUp(MediaJobRecord job, string tmpDirectory)

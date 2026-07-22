@@ -1,0 +1,302 @@
+using Microsoft.Data.Sqlite;
+using Renuevo.Presenter.Ffmpeg;
+using Renuevo.Presenter.Library;
+using Xunit;
+
+namespace Renuevo.Presenter.Tests.Ffmpeg;
+
+public sealed class MediaNormalizationQueueTests : IDisposable
+{
+    private static readonly TimeSpan ShortWait = TimeSpan.FromMilliseconds(400);
+    private static readonly TimeSpan PollStep = TimeSpan.FromMilliseconds(25);
+    private static readonly TimeSpan TestGuardDuration = TimeSpan.FromSeconds(5);
+
+    private readonly string _dbPath;
+    private readonly LibraryDatabase _database;
+    private readonly MediaLibrary _library;
+    private readonly string _mediaRoot;
+    private readonly List<string> _tempStubs = [];
+    private readonly List<MediaNormalizationQueue> _queues = [];
+
+    public MediaNormalizationQueueTests()
+    {
+        _dbPath = Path.Combine(Path.GetTempPath(), $"renuevo-presenter-tests-{Guid.NewGuid():N}.db");
+        _database = new LibraryDatabase(_dbPath);
+        _library = new MediaLibrary(_database);
+        _mediaRoot = Path.Combine(Path.GetTempPath(), $"renuevo-presenter-media-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(_mediaRoot);
+    }
+
+    public void Dispose()
+    {
+        // Stop every queue's background loop before tearing down the database it reads from -
+        // otherwise the loop can race Dispose() and observe a closed SqliteConnection.
+        foreach (var queue in _queues)
+        {
+            queue.Dispose();
+        }
+
+        _database.Dispose();
+        SqliteConnection.ClearAllPools();
+        File.Delete(_dbPath);
+        if (Directory.Exists(_mediaRoot))
+        {
+            Directory.Delete(_mediaRoot, recursive: true);
+        }
+
+        foreach (var stub in _tempStubs)
+        {
+            if (File.Exists(stub))
+            {
+                File.Delete(stub);
+            }
+        }
+    }
+
+    private MediaNormalizationQueue CreateQueue(string ffmpegExecutablePath, string ffprobeExecutablePath)
+    {
+        var queue = new MediaNormalizationQueue(_library, _mediaRoot, ffmpegExecutablePath, ffprobeExecutablePath);
+        _queues.Add(queue);
+        return queue;
+    }
+
+    private static string FixturePath(string name) =>
+        Path.Combine(AppContext.BaseDirectory, "Import", "fixtures", name);
+
+    // Same technique as MediaImporterTests/MediaProbeTests: a throwaway .cmd stub that ignores
+    // whatever arguments MediaNormalizationQueue builds for it and always types a fixture, so
+    // ffprobe's real flags never need to reach a real ffprobe.
+    private string CreateFfprobeStub(string fixtureName)
+    {
+        var fixturePath = FixturePath(fixtureName);
+        var stubPath = Path.Combine(Path.GetTempPath(), $"fake-ffprobe-{Guid.NewGuid():N}.cmd");
+        File.WriteAllText(stubPath, $"@type \"{fixturePath}\"{Environment.NewLine}");
+        _tempStubs.Add(stubPath);
+        return stubPath;
+    }
+
+    private string TmpDirectory(Guid mediaId) => Path.Combine(_mediaRoot, "tmp", mediaId.ToString());
+
+    // Enqueues a "master" job the way MediaImporter (Task 5) leaves things: a pending media row,
+    // a queued ffmpeg_jobs row, and the copied source sitting at tmp\{mediaId}\original.mp4. This
+    // test suite exercises MediaNormalizationQueue's own contract directly, without depending on
+    // MediaImporter, so the fixture is reproduced by hand.
+    private (MediaRecord Media, MediaJobRecord Job) EnqueueMasterJob(bool createInputFile = true)
+    {
+        var media = _library.Create(@"C:\videos\fake-original.mp4");
+        var job = _library.EnqueueJob(media.Id, "master");
+
+        if (createInputFile)
+        {
+            var tmpDir = TmpDirectory(media.Id);
+            Directory.CreateDirectory(tmpDir);
+            File.WriteAllBytes(Path.Combine(tmpDir, "original.mp4"), "pretend-source-bytes"u8.ToArray());
+        }
+
+        return (media, job);
+    }
+
+    // The fake ffmpeg does not need to understand any of the real ffmpeg flags
+    // MediaNormalizationQueue passes it (it ignores its argument list entirely, same technique as
+    // the ffprobe stub above) - it just needs to leave a file at the exact output path the queue
+    // expects (tmp\{mediaId}\master.mp4), so "copy" from the known input path stands in for a
+    // successful normalization without invoking real FFmpeg.
+    private string CreateFfmpegCopyStub(Guid mediaId)
+    {
+        var tmpDir = TmpDirectory(mediaId);
+        var inputPath = Path.Combine(tmpDir, "original.mp4");
+        var outputPath = Path.Combine(tmpDir, "master.mp4");
+        var stubPath = Path.Combine(Path.GetTempPath(), $"fake-ffmpeg-copy-{Guid.NewGuid():N}.cmd");
+        File.WriteAllText(stubPath, $"@copy \"{inputPath}\" \"{outputPath}\" >nul{Environment.NewLine}");
+        _tempStubs.Add(stubPath);
+        return stubPath;
+    }
+
+    // Ignores its arguments and just runs long enough for a test to observe the job mid-flight
+    // and cancel it, same "ping" technique ProcessRunnerTests uses instead of "timeout" (which
+    // errors immediately without a real console attached to redirected standard input).
+    private string CreateSlowFfmpegStub()
+    {
+        var stubPath = Path.Combine(Path.GetTempPath(), $"fake-ffmpeg-slow-{Guid.NewGuid():N}.cmd");
+        File.WriteAllText(stubPath, $"@ping -n 31 127.0.0.1 >nul{Environment.NewLine}");
+        _tempStubs.Add(stubPath);
+        return stubPath;
+    }
+
+    // Ignores its arguments and exits with a non-zero code, simulating an FFmpeg failure.
+    private string CreateFailingFfmpegStub()
+    {
+        var stubPath = Path.Combine(Path.GetTempPath(), $"fake-ffmpeg-fail-{Guid.NewGuid():N}.cmd");
+        File.WriteAllText(stubPath, $"@exit /b 1{Environment.NewLine}");
+        _tempStubs.Add(stubPath);
+        return stubPath;
+    }
+
+    private string ReadJobState(Guid jobId)
+    {
+        using var command = _database.Connection.CreateCommand();
+        command.CommandText = "SELECT state FROM ffmpeg_jobs WHERE id = $id;";
+        command.Parameters.AddWithValue("$id", jobId.ToString());
+        return (string)command.ExecuteScalar()!;
+    }
+
+    private int ReadJobAttempts(Guid jobId)
+    {
+        using var command = _database.Connection.CreateCommand();
+        command.CommandText = "SELECT attempts FROM ffmpeg_jobs WHERE id = $id;";
+        command.Parameters.AddWithValue("$id", jobId.ToString());
+        return Convert.ToInt32(command.ExecuteScalar());
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> condition, TimeSpan timeout)
+    {
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        while (!condition())
+        {
+            if (stopwatch.Elapsed > timeout)
+            {
+                Assert.Fail($"Condition was not met within {timeout}.");
+            }
+
+            await Task.Delay(PollStep);
+        }
+    }
+
+    [Fact]
+    public async Task DoesNotStartAnyJobWhileAnOutputIsOpen()
+    {
+        var (media, job) = EnqueueMasterJob(createInputFile: false);
+        var stubPath = CreateFfmpegCopyStub(media.Id);
+        var probeStub = CreateFfprobeStub("sample-probe-valid.json");
+        var queue = CreateQueue(stubPath, probeStub);
+
+        queue.NotifyOutputsChanged(true);
+        await Task.Delay(ShortWait);
+
+        Assert.Equal("queued", ReadJobState(job.Id));
+        Assert.False(Directory.Exists(TmpDirectory(media.Id)));
+    }
+
+    [Fact]
+    public async Task ProcessesQueuedJobWhenNoOutputIsOpen()
+    {
+        var (media, job) = EnqueueMasterJob();
+        var ffmpegStub = CreateFfmpegCopyStub(media.Id);
+        var ffprobeStub = CreateFfprobeStub("sample-probe-valid.json");
+        var queue = CreateQueue(ffmpegStub, ffprobeStub);
+
+        queue.NotifyOutputsChanged(false);
+        await WaitUntilAsync(() => ReadJobState(job.Id) == "done", TestGuardDuration);
+
+        var updated = _library.Find(media.Id)!;
+        Assert.Equal("ready", updated.Status);
+        Assert.NotNull(updated.MasterPath);
+        Assert.True(File.Exists(updated.MasterPath));
+        Assert.Equal(Path.Combine(_mediaRoot, "master", $"{media.Id}.mp4"), updated.MasterPath);
+        Assert.False(Directory.Exists(TmpDirectory(media.Id)));
+    }
+
+    [Fact]
+    public async Task CancelsRunningJobImmediatelyWhenAnOutputOpens()
+    {
+        var (media, job) = EnqueueMasterJob();
+        var ffmpegStub = CreateSlowFfmpegStub();
+        var ffprobeStub = CreateFfprobeStub("sample-probe-valid.json");
+        var queue = CreateQueue(ffmpegStub, ffprobeStub);
+
+        queue.NotifyOutputsChanged(false);
+        await WaitUntilAsync(() => ReadJobState(job.Id) == "running", TestGuardDuration);
+
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        queue.NotifyOutputsChanged(true);
+
+        await WaitUntilAsync(() => ReadJobState(job.Id) == "queued", TestGuardDuration);
+        stopwatch.Stop();
+
+        Assert.True(
+            stopwatch.Elapsed < TimeSpan.FromSeconds(2),
+            $"Cancellation took too long: {stopwatch.Elapsed}.");
+        Assert.Equal(0, ReadJobAttempts(job.Id));
+        Assert.Equal("pending", _library.Find(media.Id)!.Status);
+        Assert.False(Directory.Exists(TmpDirectory(media.Id)));
+    }
+
+    [Fact]
+    public async Task MarksJobFailedWhenFfmpegExitsWithError()
+    {
+        var (media, job) = EnqueueMasterJob();
+        var ffmpegStub = CreateFailingFfmpegStub();
+        var ffprobeStub = CreateFfprobeStub("sample-probe-valid.json");
+        var queue = CreateQueue(ffmpegStub, ffprobeStub);
+
+        queue.NotifyOutputsChanged(false);
+        await WaitUntilAsync(() => ReadJobState(job.Id) == "failed", TestGuardDuration);
+
+        var updated = _library.Find(media.Id)!;
+        Assert.Equal("failed", updated.Status);
+        Assert.False(string.IsNullOrWhiteSpace(updated.ErrorMessage));
+        Assert.False(Directory.Exists(TmpDirectory(media.Id)));
+    }
+
+    // Task 5's review gap: MediaImporter's DB writes and its final Directory.Move to
+    // tmp\{mediaId}\ are not perfectly atomic, so in a rare failure window a queued/master job
+    // could exist with no corresponding tmp\{mediaId}\original.mp4 on disk. The queue must fail
+    // that job cleanly instead of crashing or hanging on it.
+    [Fact]
+    public async Task FailsJobCleanlyWhenExpectedInputFileIsMissing()
+    {
+        var (media, job) = EnqueueMasterJob(createInputFile: false);
+        var ffmpegStub = CreateFfmpegCopyStub(media.Id);
+        var ffprobeStub = CreateFfprobeStub("sample-probe-valid.json");
+        var queue = CreateQueue(ffmpegStub, ffprobeStub);
+
+        queue.NotifyOutputsChanged(false);
+        await WaitUntilAsync(() => ReadJobState(job.Id) == "failed", TestGuardDuration);
+
+        var updated = _library.Find(media.Id)!;
+        Assert.Equal("failed", updated.Status);
+        Assert.False(string.IsNullOrWhiteSpace(updated.ErrorMessage));
+        Assert.False(Directory.Exists(TmpDirectory(media.Id)));
+    }
+
+    [Fact]
+    public async Task ProcessesNextJobAfterAPreviousJobEvenWhenAnotherWasSkippedWhileOutputOpen()
+    {
+        // Confirms jobs are never processed in parallel and none are lost: enqueue two jobs while
+        // an output is open, then close it and confirm both finish, one after the other.
+        var (mediaA, jobA) = EnqueueMasterJob();
+        var (mediaB, jobB) = EnqueueMasterJob();
+        var ffprobeStub = CreateFfprobeStub("sample-probe-valid.json");
+
+        // A single fake ffmpeg cannot know which media id it's being invoked for (the stub
+        // ignores its arguments, same technique as every other stub in this file), so this one
+        // just copies both jobs' input to output unconditionally on every invocation. That is
+        // harmless: each job's own tmp\{mediaId}\ directory only exists for that job, and by the
+        // time either job runs, both original.mp4 files are already in place (created up front by
+        // EnqueueMasterJob), so both copies always succeed regardless of invocation order.
+        var stubPath = Path.Combine(Path.GetTempPath(), $"fake-ffmpeg-multi-{Guid.NewGuid():N}.cmd");
+        var tmpA = TmpDirectory(mediaA.Id);
+        var tmpB = TmpDirectory(mediaB.Id);
+        File.WriteAllText(
+            stubPath,
+            $"""
+            @copy "{Path.Combine(tmpA, "original.mp4")}" "{Path.Combine(tmpA, "master.mp4")}" >nul 2>nul
+            @copy "{Path.Combine(tmpB, "original.mp4")}" "{Path.Combine(tmpB, "master.mp4")}" >nul 2>nul
+            @exit /b 0
+            """);
+        _tempStubs.Add(stubPath);
+
+        var queue = CreateQueue(stubPath, ffprobeStub);
+
+        queue.NotifyOutputsChanged(true);
+        await Task.Delay(ShortWait);
+        Assert.Equal("queued", ReadJobState(jobA.Id));
+        Assert.Equal("queued", ReadJobState(jobB.Id));
+
+        queue.NotifyOutputsChanged(false);
+        await WaitUntilAsync(() => ReadJobState(jobA.Id) == "done" && ReadJobState(jobB.Id) == "done", TestGuardDuration);
+
+        Assert.Equal("ready", _library.Find(mediaA.Id)!.Status);
+        Assert.Equal("ready", _library.Find(mediaB.Id)!.Status);
+    }
+}

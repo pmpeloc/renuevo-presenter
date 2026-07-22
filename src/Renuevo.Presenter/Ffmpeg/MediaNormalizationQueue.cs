@@ -1,0 +1,321 @@
+using System.IO;
+using Renuevo.Presenter.Library;
+
+namespace Renuevo.Presenter.Ffmpeg;
+
+/// <summary>
+/// Drives the "master" FFmpeg normalization job queue for <see cref="MediaLibrary"/>: while no
+/// projection output is open, it takes the oldest <c>queued</c> job, runs FFmpeg on it (design
+/// section 8), validates the result with <see cref="MediaProbe"/>, and moves the result into
+/// place. Never runs FFmpeg while an output is open, and never runs two jobs at once — see
+/// <see cref="NotifyOutputsChanged"/>.
+///
+/// No WPF/Dispatcher dependency: this class only touches <see cref="MediaLibrary"/>, the file
+/// system, and external processes via <see cref="ProcessRunner"/>, so it is safe to run its loop
+/// on a background thread with no UI thread involved at all.
+/// </summary>
+public sealed class MediaNormalizationQueue : IDisposable
+{
+    // How long the background loop waits between polls when idle (no output-open flag flipped,
+    // no job to pick up). Short enough that a job starts almost immediately once outputs close,
+    // long enough not to spin the CPU.
+    private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(50);
+
+    // Design section 8: 15-minute timeout per FFmpeg job.
+    private static readonly TimeSpan JobTimeout = TimeSpan.FromMinutes(15);
+
+    private readonly MediaLibrary _library;
+    private readonly string _mediaRootDirectory;
+    private readonly string _ffmpegExecutablePath;
+    private readonly string _ffprobeExecutablePath;
+    private readonly object _lock = new();
+    private readonly CancellationTokenSource _shutdownCts = new();
+    private readonly Task _loopTask;
+
+    // Conservative by design: until MainWindow (or a test) explicitly reports the current output
+    // state via NotifyOutputsChanged, this class assumes an output *might* be open and never
+    // starts FFmpeg. This also avoids a startup race where the background loop could pick up a
+    // freshly queued job before the caller gets a chance to make its first NotifyOutputsChanged
+    // call. MainWindow reports the real (initially closed) state during its own startup/display
+    // refresh, at the same points it already tracks _publicOutput/_stageOutput (design section
+    // 12), so this default never blocks real processing in practice.
+    private bool _anyOutputOpen = true;
+
+    // Set only while a job's FFmpeg process is in flight, guarded by _lock so
+    // NotifyOutputsChanged can cancel it without racing the job's own completion/cleanup.
+    private CancellationTokenSource? _currentJobCts;
+
+    public MediaNormalizationQueue(
+        MediaLibrary library,
+        string mediaRootDirectory,
+        string ffmpegExecutablePath,
+        string ffprobeExecutablePath)
+    {
+        _library = library;
+        _mediaRootDirectory = mediaRootDirectory;
+        _ffmpegExecutablePath = ffmpegExecutablePath;
+        _ffprobeExecutablePath = ffprobeExecutablePath;
+        _loopTask = Task.Run(() => RunLoopAsync(_shutdownCts.Token));
+    }
+
+    public void NotifyOutputsChanged(bool anyOutputOpen)
+    {
+        CancellationTokenSource? jobToCancel = null;
+        lock (_lock)
+        {
+            _anyOutputOpen = anyOutputOpen;
+            if (anyOutputOpen)
+            {
+                jobToCancel = _currentJobCts;
+            }
+        }
+
+        // Cancelled outside the lock: ProcessRunner's cancellation registration runs
+        // Process.Kill(entireProcessTree: true) synchronously on this call, and it must not be
+        // able to block/reenter while _lock is held.
+        jobToCancel?.Cancel();
+    }
+
+    public void Dispose()
+    {
+        _shutdownCts.Cancel();
+        lock (_lock)
+        {
+            _currentJobCts?.Cancel();
+        }
+
+        try
+        {
+            _loopTask.Wait(TimeSpan.FromSeconds(5));
+        }
+        catch (AggregateException)
+        {
+            // The loop task only ever ends via cancellation/handled exceptions; nothing to
+            // surface here.
+        }
+
+        _shutdownCts.Dispose();
+    }
+
+    private async Task RunLoopAsync(CancellationToken shutdownToken)
+    {
+        while (!shutdownToken.IsCancellationRequested)
+        {
+            bool anyOutputOpen;
+            lock (_lock)
+            {
+                anyOutputOpen = _anyOutputOpen;
+            }
+
+            if (anyOutputOpen)
+            {
+                await DelayOrExit(shutdownToken);
+                continue;
+            }
+
+            MediaJobRecord? job;
+            try
+            {
+                job = _library.NextQueuedJob();
+            }
+            catch
+            {
+                // Most likely the owning LibraryDatabase was disposed (e.g. app shutdown, or a
+                // test's Dispose racing this background loop). There is nothing more this loop
+                // can safely do without a working library, so it stops quietly instead of
+                // spinning on the same failure forever.
+                return;
+            }
+
+            // Only "master" jobs are handled here; other kinds (e.g. a future variant_720p job)
+            // are left queued rather than risking mishandling a kind this class does not
+            // implement yet.
+            if (job is null || job.Kind != "master")
+            {
+                await DelayOrExit(shutdownToken);
+                continue;
+            }
+
+            await ProcessJobAsync(job, shutdownToken);
+            // Loop again immediately (no delay) to pick up the next queued job without a gap.
+        }
+    }
+
+    private static async Task DelayOrExit(CancellationToken shutdownToken)
+    {
+        try
+        {
+            await Task.Delay(PollInterval, shutdownToken);
+        }
+        catch (OperationCanceledException)
+        {
+            // Shutting down; the loop's own while-condition will exit next iteration.
+        }
+    }
+
+    private async Task ProcessJobAsync(MediaJobRecord job, CancellationToken shutdownToken)
+    {
+        var jobCts = CancellationTokenSource.CreateLinkedTokenSource(shutdownToken);
+        lock (_lock)
+        {
+            // Re-check under the lock: an output may have opened between the loop's own check
+            // and NextQueuedJob() returning. If so, leave the job queued untouched and bail
+            // without ever marking it running - it will be picked up again once outputs close.
+            if (_anyOutputOpen)
+            {
+                jobCts.Dispose();
+                return;
+            }
+
+            _currentJobCts = jobCts;
+        }
+
+        var tmpDirectory = Path.Combine(_mediaRootDirectory, "tmp", job.MediaId.ToString());
+        var inputPath = Path.Combine(tmpDirectory, "original.mp4");
+        var outputPath = Path.Combine(tmpDirectory, "master.mp4");
+
+        try
+        {
+            _library.MarkJobRunning(job.Id, job.MediaId, job.Kind);
+
+            // Defensive: MediaImporter's DB writes and its final Directory.Move to
+            // tmp\{mediaId}\ are not perfectly atomic (Task 5 review). A queued/master job can
+            // in rare cases exist with no corresponding input file on disk. Treat that as a
+            // normal job failure rather than crashing or hanging on a missing file.
+            if (!File.Exists(inputPath))
+            {
+                FailAndCleanUp(job, tmpDirectory, $"No se encontró el archivo de entrada '{inputPath}' para el trabajo '{job.Id}'.");
+                return;
+            }
+
+            var arguments = BuildMasterArguments(inputPath, outputPath);
+            var result = await ProcessRunner.RunAsync(_ffmpegExecutablePath, arguments, JobTimeout, jobCts.Token);
+
+            // ProcessRunner.RunAsync can occasionally return a normal (non-throwing) result with
+            // a meaningless exit code instead of throwing OperationCanceledException, when the
+            // process is killed by our own cancellation-triggered callback right as
+            // Process.WaitForExitAsync is completing (a benign race between the "process exited"
+            // and "cancellation requested" completion paths). Treat a cancellation that was
+            // actually requested as authoritative over whatever exit code came back, whether or
+            // not RunAsync happened to throw for it: either way this was a preemption, not a real
+            // FFmpeg failure, and must not be reported as one.
+            if (jobCts.IsCancellationRequested)
+            {
+                RequeueAndCleanUp(job, tmpDirectory);
+                return;
+            }
+
+            if (result.ExitCode != 0)
+            {
+                FailAndCleanUp(job, tmpDirectory, $"FFmpeg terminó con código {result.ExitCode}. {result.StandardErrorTail}");
+                return;
+            }
+
+            var probeResult = await MediaProbe.InspectAsync(_ffprobeExecutablePath, outputPath, jobCts.Token);
+
+            if (jobCts.IsCancellationRequested)
+            {
+                RequeueAndCleanUp(job, tmpDirectory);
+                return;
+            }
+
+            var masterDirectory = Path.Combine(_mediaRootDirectory, "master");
+            Directory.CreateDirectory(masterDirectory);
+            var finalMasterPath = Path.Combine(masterDirectory, $"{job.MediaId}.mp4");
+            File.Move(outputPath, finalMasterPath);
+
+            _library.CompleteMasterJob(job.Id, job.MediaId, finalMasterPath, probeResult.HasAudio, probeResult.DurationSeconds);
+
+            TryDeleteDirectory(tmpDirectory);
+        }
+        catch (OperationCanceledException) when (jobCts.IsCancellationRequested)
+        {
+            // Preempted by an output opening (or app shutdown) - not a real failure: delete the
+            // partial temp output and put the job back exactly where it was (queued, attempts
+            // unchanged), same as MediaLibrary.ResetRunningJobsToQueued's crash-recovery outcome.
+            RequeueAndCleanUp(job, tmpDirectory);
+        }
+        catch (Exception ex)
+        {
+            FailAndCleanUp(job, tmpDirectory, ex.Message);
+        }
+        finally
+        {
+            lock (_lock)
+            {
+                if (ReferenceEquals(_currentJobCts, jobCts))
+                {
+                    _currentJobCts = null;
+                }
+            }
+
+            jobCts.Dispose();
+        }
+    }
+
+    private void FailAndCleanUp(MediaJobRecord job, string tmpDirectory, string errorMessage)
+    {
+        _library.FailJob(job.Id, job.MediaId, errorMessage);
+        TryDeleteDirectory(tmpDirectory);
+    }
+
+    private void RequeueAndCleanUp(MediaJobRecord job, string tmpDirectory)
+    {
+        TryDeleteDirectory(tmpDirectory);
+        _library.RequeueInterruptedJob(job.Id, job.MediaId);
+    }
+
+    // Design section 8, "FFmpeg — normalización a máster". ArgumentList (via ProcessRunner)
+    // always - never a shell-interpolated string.
+    private static IReadOnlyList<string> BuildMasterArguments(string inputPath, string outputPath) =>
+    [
+        "-y",
+        "-i", inputPath,
+        "-map", "0:v:0",
+        "-map", "0:a:0?",
+        "-vf", "scale=w=min(iw\\,1920):h=min(ih\\,1080):force_original_aspect_ratio=decrease",
+        "-r", "30",
+        "-c:v", "h264_mf",
+        "-pix_fmt", "yuv420p",
+        "-c:a", "aac",
+        "-ar", "48000",
+        "-ac", "2",
+        "-movflags", "+faststart",
+        outputPath,
+    ];
+
+    // Same rationale/pattern as MediaImporter.TryDeleteDirectory: clears ReadOnly attributes
+    // before deleting (defensive; FFmpeg output isn't expected to be ReadOnly, but this mirrors
+    // the established local pattern) and swallows IO/UnauthorizedAccess failures so best-effort
+    // cleanup never masks the real outcome already recorded via FailJob/CompleteMasterJob/
+    // RequeueInterruptedJob.
+    private static void TryDeleteDirectory(string path)
+    {
+        try
+        {
+            if (!Directory.Exists(path))
+            {
+                return;
+            }
+
+            foreach (var filePath in Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories))
+            {
+                var attributes = File.GetAttributes(filePath);
+                if ((attributes & FileAttributes.ReadOnly) != 0)
+                {
+                    File.SetAttributes(filePath, attributes & ~FileAttributes.ReadOnly);
+                }
+            }
+
+            Directory.Delete(path, recursive: true);
+        }
+        catch (IOException)
+        {
+            // Best-effort cleanup only.
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // Best-effort cleanup only.
+        }
+    }
+}

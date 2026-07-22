@@ -107,12 +107,14 @@ public partial class MainWindow : Window
         if (BibleVersionComboBox.SelectedItem is not BibleVersionRecord version ||
             BibleBookComboBox.SelectedItem is not string book)
         {
+            ClearBibleVerses();
             ShowBibleError("Seleccione una versión y un libro.");
             return;
         }
 
         if (!int.TryParse(BibleChapterTextBox.Text, out var chapter) || chapter <= 0)
         {
+            ClearBibleVerses();
             ShowBibleError("Ingrese un capítulo entero positivo.");
             return;
         }

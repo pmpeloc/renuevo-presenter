@@ -134,7 +134,10 @@
                 </WrapPanel>
             </Grid>
 
-            <StackPanel Grid.Column="2" Margin="24,0,0,0">
+            <ScrollViewer Grid.Column="2" Margin="24,0,0,0"
+                          VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled">
+                <StackPanel>
                 <TextBlock Text="Actual" FontWeight="SemiBold" />
                 <TextBlock Text="{Binding Current.Text}" TextWrapping="Wrap" FontSize="28" Margin="0,8,0,0" />
                 <TextBlock Text="Siguiente" FontWeight="SemiBold" Margin="0,20,0,0" />
@@ -165,7 +168,8 @@
                                TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
                                ToolTip="FPS: eventos CompositionTarget.Rendering. Cambio UI WPF: próximo evento global de composición tras navegar; no mide cada salida ni el scan-out físico." />
                 </DockPanel>
-            </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
         </Grid>
 
         <DockPanel Grid.Row="2">

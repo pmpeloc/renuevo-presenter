@@ -169,3 +169,93 @@ git add src/Renuevo.Presenter/Ffmpeg/MediaImporter.cs tests/Renuevo.Presenter.Te
 git commit -m "feat: import media without touching the original file"
 ```
 (local commit only, not pushed — see exact SHA in the reply to the controller)
+
+## Fix: ReadOnly cleanup bug (post-review)
+
+**Finding (Critical):** `TryDeleteDirectory` only caught `IOException`. `File.Copy` preserves the
+source file's attributes onto the copy, so a ReadOnly source `.mp4` (routine on Windows for files
+from USB drives, DVDs, network shares, or extracted archives) produced a ReadOnly staged copy
+under `tmp\{scratchId}\original.mp4`. When the import then failed on invalid media,
+`Directory.Delete(scratchDirectory, recursive: true)` threw `UnauthorizedAccessException`, which
+escaped `TryDeleteDirectory` uncaught, replaced the real `FormatException` being propagated out of
+`ImportAsync`, and left the scratch directory orphaned in `tmp\`.
+
+**Fix applied** (`src/Renuevo.Presenter/Ffmpeg/MediaImporter.cs`, `TryDeleteDirectory`): before
+calling `Directory.Delete`, enumerate every file under the scratch directory
+(`Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories)`) and clear the `ReadOnly`
+attribute on any that have it, via `File.GetAttributes`/`File.SetAttributes`. `Directory.Delete`
+then succeeds normally. Kept `catch (IOException)` as before, and added `catch
+(UnauthorizedAccessException)` alongside it for the residual case where cleanup still can't
+complete after clearing attributes (e.g. genuinely locked by another process) — same "must not
+mask the real exception" contract as the existing `IOException` catch, just no longer relying on
+attribute-clearing alone to guarantee success.
+
+### TDD evidence
+
+**New test:** `ImportAsyncCleansUpTempWhenSourceIsReadOnlyAndMediaIsInvalid` in
+`tests/Renuevo.Presenter.Tests/Ffmpeg/MediaImporterTests.cs`. Sets `FileAttributes.ReadOnly` on
+the source file created via the existing `CreateSourceFile` helper, then runs the same
+invalid-media path as `ImportAsyncRejectsInvalidMediaAndCleansUpTemp` (ffprobe stub types
+`sample-probe-invalid.json`). Asserts the real `FormatException` still propagates and `tmp\` has
+no orphaned entries afterward (same assertion style as the existing test). Clears the ReadOnly
+attribute back off in a `finally` so the test fixture's own `Dispose()` can delete the source file.
+
+**RED (against the pre-fix code, this session):**
+```
+dotnet test tests\Renuevo.Presenter.Tests\Renuevo.Presenter.Tests.csproj --configuration Release --no-build --no-restore --disable-build-servers -m:1 -nodeReuse:false --filter FullyQualifiedName~MediaImporterTests
+
+[FAIL] Renuevo.Presenter.Tests.Ffmpeg.MediaImporterTests.ImportAsyncCleansUpTempWhenSourceIsReadOnlyAndMediaIsInvalid
+System.AggregateException : One or more errors occurred. (Assert.Throws() Failure: Exception type was not an exact match
+Expected: typeof(System.FormatException)
+Actual:   typeof(System.UnauthorizedAccessException)) (Access to the path 'original.mp4' is denied.)
+  at System.IO.FileSystem.RemoveDirectoryRecursive(...)
+  at Renuevo.Presenter.Ffmpeg.MediaImporter.TryDeleteDirectory(String path) in ...MediaImporter.cs:line 73
+  at Renuevo.Presenter.Ffmpeg.MediaImporter.ImportAsync(...) in ...MediaImporter.cs:line 62
+Con error! - Con error:     1, Superado:     4, Omitido:     0, Total:     5, Duración: 567 ms
+```
+Confirms the predicted failure exactly: `UnauthorizedAccessException` from `Directory.Delete`
+inside `TryDeleteDirectory` replaces the expected `FormatException`. (The orphaned, still-ReadOnly
+scratch directory also then broke the test fixture's own `Dispose()` cleanup on that run — further
+evidence of the "no orphaned files" violation.)
+
+**GREEN (after the fix):**
+```
+dotnet test tests\Renuevo.Presenter.Tests\Renuevo.Presenter.Tests.csproj --configuration Release --no-build --no-restore --disable-build-servers -m:1 -nodeReuse:false --filter FullyQualifiedName~MediaImporterTests
+
+Correctas! - Con error:     0, Superado:     5, Omitido:     0, Total:     5, Duración: 547 ms
+```
+All 4 pre-existing `MediaImporterTests` plus the new one pass.
+
+### Full-suite verification (this session, fresh)
+
+```
+dotnet build RenuevoPresenter.slnx --configuration Release --disable-build-servers -m:1 -nodeReuse:false -p:UseSharedCompilation=false
+  Compilación correcta. 0 Advertencia(s) 0 Errores
+
+dotnet test tests\Renuevo.Presenter.Tests\Renuevo.Presenter.Tests.csproj --configuration Release --no-build --no-restore --disable-build-servers -m:1 -nodeReuse:false
+  Correctas! - Con error:     0, Superado:    80, Omitido:     0, Total:    80, Duración: 994 ms
+```
+
+`git diff --check`: only the pre-existing repo-wide "LF will be replaced by CRLF" autocrlf notice
+(confirmed identical on an untouched file, `Library/MediaLibrary.cs` — `core.autocrlf=true`, all
+`.cs` files are stored LF-on-disk in this worktree); no actual trailing-whitespace or
+mixed-line-ending errors reported.
+
+`git status --short` (pre-commit): only the two modified files —
+```
+ M src/Renuevo.Presenter/Ffmpeg/MediaImporter.cs
+ M tests/Renuevo.Presenter.Tests/Ffmpeg/MediaImporterTests.cs
+```
+
+### Commit
+
+```
+git add src/Renuevo.Presenter/Ffmpeg/MediaImporter.cs tests/Renuevo.Presenter.Tests/Ffmpeg/MediaImporterTests.cs
+git commit -m "fix: clean up ReadOnly temp files after a failed import"
+```
+Commit `179a992` (local only, not pushed).
+
+### Concerns
+
+- None. The fix is scoped to the single helper method; no new dependencies, no interface changes,
+  behavior for the non-ReadOnly / already-passing paths is unchanged.

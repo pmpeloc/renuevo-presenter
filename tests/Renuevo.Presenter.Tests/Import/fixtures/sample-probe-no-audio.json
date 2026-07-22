@@ -1,0 +1,30 @@
+{
+    "streams": [
+        {
+            "index": 0,
+            "codec_name": "h264",
+            "codec_long_name": "H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10",
+            "codec_type": "video",
+            "codec_tag_string": "avc1",
+            "width": 1280,
+            "height": 720,
+            "pix_fmt": "yuv420p",
+            "r_frame_rate": "25/1",
+            "avg_frame_rate": "25/1",
+            "time_base": "1/12800",
+            "duration": "7.600000",
+            "bit_rate": "2500000"
+        }
+    ],
+    "format": {
+        "filename": "sample-no-audio.mp4",
+        "nb_streams": 1,
+        "format_name": "mov,mp4,m4a,3gp,3g2,mj2",
+        "format_long_name": "QuickTime / MOV",
+        "start_time": "0.000000",
+        "duration": "7.600000",
+        "size": "2375000",
+        "bit_rate": "2500000",
+        "probe_score": 100
+    }
+}

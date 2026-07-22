@@ -1,13 +1,10 @@
-﻿<Window x:Class="Renuevo.Presenter.MainWindow"
+<Window x:Class="Renuevo.Presenter.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Renuevo Presenter" Height="650" Width="900"
         PreviewKeyDown="OnPreviewKeyDown">
     <Grid x:Name="OperatorSurface" Margin="24" Focusable="True">
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
@@ -17,81 +14,94 @@
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-
             <StackPanel Margin="0,0,12,0">
                 <TextBlock Text="Pantalla pública" FontWeight="SemiBold" />
                 <ComboBox x:Name="PublicDisplayCombo"
                           DisplayMemberPath="DeviceName"
                           SelectionChanged="OnDisplaySelectionChanged"
-                          Margin="0,6,0,6" />
-                <TextBlock x:Name="PublicStatusText" Text="Cerrada" />
+                          Margin="0,6,0,0" />
+                <TextBlock x:Name="PublicStatusText" Text="Cerrada" Margin="0,4,0,0" />
             </StackPanel>
-
-            <StackPanel Grid.Column="1" Margin="12,0,0,0">
+            <StackPanel Grid.Column="1" Margin="12,0">
                 <TextBlock Text="Pantalla de escenario" FontWeight="SemiBold" />
                 <ComboBox x:Name="StageDisplayCombo"
                           DisplayMemberPath="DeviceName"
                           SelectionChanged="OnDisplaySelectionChanged"
-                          Margin="0,6,0,6" />
-                <TextBlock x:Name="StageStatusText" Text="Cerrada" />
+                          Margin="0,6,0,0" />
+                <TextBlock x:Name="StageStatusText" Text="Cerrada" Margin="0,4,0,0" />
+            </StackPanel>
+            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0">
+                <Button x:Name="OpenOutputsButton" Content="Abrir salidas"
+                        IsEnabled="False" Padding="18,8" Click="OnOpenOutputs" />
+                <Button Content="Blackout" Padding="18,8" Margin="8,0,0,0" Click="OnBlackout" />
+            </StackPanel>
+            <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                <CheckBox x:Name="MuteCheckBox" Content="Mute" IsChecked="True"
+                          VerticalAlignment="Center"
+                          Checked="OnBackgroundAudioChanged" Unchecked="OnBackgroundAudioChanged" />
+                <TextBlock Text="Volumen" VerticalAlignment="Center" Margin="12,0,8,0" />
+                <Slider x:Name="VolumeSlider" Minimum="0" Maximum="100" Value="100"
+                        Width="100" VerticalAlignment="Center"
+                        ValueChanged="OnBackgroundAudioChanged" />
             </StackPanel>
         </Grid>
 
-        <Button x:Name="OpenOutputsButton" Grid.Row="1" Content="Abrir salidas"
-                IsEnabled="False" HorizontalAlignment="Left" Margin="0,20,0,0"
-                Padding="18,8" Click="OnOpenOutputs" />
-
-        <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,20,0,0">
-            <Button Content="Anterior" Padding="18,8" Click="OnPrevious" />
-            <Button Content="Siguiente" Padding="18,8" Margin="8,0,0,0" Click="OnNext" />
-            <Button Content="Blackout" Padding="18,8" Margin="8,0,0,0" Click="OnBlackout" />
-        </StackPanel>
-
-        <StackPanel Grid.Row="3" Margin="0,20,0,0">
-            <TextBlock Text="Fondo de video" FontWeight="SemiBold" />
-            <WrapPanel Margin="0,8,0,0" VerticalAlignment="Center">
-                <Button Content="Elegir MP4…" Padding="18,8" Click="OnSelectBackground" />
-                <CheckBox x:Name="SmoothTransitionCheckBox"
-                          Content="Suave (desmarcado: compatible)"
-                          VerticalAlignment="Center" Margin="16,0,0,0" />
-                <CheckBox x:Name="MuteCheckBox" Content="Mute" IsChecked="True"
-                          VerticalAlignment="Center" Margin="16,0,0,0"
-                          Checked="OnBackgroundAudioChanged" Unchecked="OnBackgroundAudioChanged" />
-                <TextBlock Text="Volumen" VerticalAlignment="Center" Margin="16,0,8,0" />
-                <Slider x:Name="VolumeSlider" Minimum="0" Maximum="100" Value="100"
-                        Width="140" VerticalAlignment="Center"
-                        ValueChanged="OnBackgroundAudioChanged" />
-            </WrapPanel>
-            <TextBlock x:Name="BackgroundFileText" Text="Sin MP4 seleccionado"
-                       Foreground="#666666" Margin="0,6,0,0" />
-        </StackPanel>
-
-        <Grid Grid.Row="4" Margin="0,24,0,0">
+        <Grid Grid.Row="1" Margin="0,24,0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
-            <StackPanel Margin="0,0,12,0">
+
+            <TextBlock Text="Biblioteca (etapa 2)" Foreground="#666666"
+                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="1" Text="Lista de presentación (etapa 2)" Foreground="#666666"
+                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+
+            <StackPanel Grid.Column="2" Margin="24,0,0,0">
                 <TextBlock Text="Actual" FontWeight="SemiBold" />
                 <TextBlock Text="{Binding Current.Text}" TextWrapping="Wrap" FontSize="28" Margin="0,8,0,0" />
-            </StackPanel>
-            <StackPanel Grid.Column="1" Margin="12,0,0,0">
-                <TextBlock Text="Siguiente" FontWeight="SemiBold" />
+                <TextBlock Text="Siguiente" FontWeight="SemiBold" Margin="0,20,0,0" />
                 <TextBlock Text="{Binding Next.Text}" TextWrapping="Wrap" FontSize="22" Margin="0,8,0,0" />
+
+                <TextBlock Text="Fondo de video" FontWeight="SemiBold" Margin="0,24,0,0" />
+                <WrapPanel Margin="0,8,0,0" VerticalAlignment="Center">
+                    <Button Content="Elegir MP4…" Padding="18,8" Click="OnSelectBackground" />
+                    <CheckBox x:Name="SmoothTransitionCheckBox"
+                              Content="Suave (desmarcado: compatible)"
+                              VerticalAlignment="Center" Margin="12,0,0,0" />
+                </WrapPanel>
+                <TextBlock x:Name="BackgroundFileText" Text="Sin MP4 seleccionado"
+                           Foreground="#666666" Margin="0,6,0,0" />
+
+                <TextBlock Text="Cola multimedia (etapa 3)" Foreground="#666666" Margin="0,24,0,0" />
+
+                <TextBlock Text="Salidas" FontWeight="SemiBold" Margin="0,24,0,0" />
+                <TextBlock Text="Pantalla pública" FontWeight="SemiBold" Margin="0,8,0,0" />
+                <TextBlock Text="{Binding ElementName=PublicStatusText, Path=Text}" />
+                <TextBlock Text="Pantalla de escenario" FontWeight="SemiBold" Margin="0,8,0,0" />
+                <TextBlock Text="{Binding ElementName=StageStatusText, Path=Text}" />
+
+                <DockPanel Margin="0,24,0,0">
+                    <Button x:Name="CopyMetricsButton" DockPanel.Dock="Right" Content="Copiar"
+                            Padding="12,4" Margin="12,0,0,0" Click="OnCopyMetrics" />
+                    <TextBlock x:Name="MetricsText" VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
+                               ToolTip="FPS: eventos CompositionTarget.Rendering. Cambio UI WPF: próximo evento global de composición tras navegar; no mide cada salida ni el scan-out físico." />
+                </DockPanel>
             </StackPanel>
         </Grid>
 
-        <StackPanel Grid.Row="5" Margin="0,24,0,0">
+        <DockPanel Grid.Row="2">
+            <StackPanel Orientation="Horizontal">
+                <Button Content="Anterior" Padding="18,8" Click="OnPrevious" />
+                <Button Content="Siguiente" Padding="18,8" Margin="8,0,0,0" Click="OnNext" />
+            </StackPanel>
             <TextBlock Text="Atajos: ← anterior · → o Espacio siguiente · B blackout"
-                       Foreground="#666666" />
-            <DockPanel Margin="0,8,0,0">
-                <Button x:Name="CopyMetricsButton" DockPanel.Dock="Right" Content="Copiar"
-                        Padding="12,4" Margin="12,0,0,0" Click="OnCopyMetrics" />
-                <TextBlock x:Name="MetricsText" VerticalAlignment="Center"
-                           TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
-                           ToolTip="FPS: eventos CompositionTarget.Rendering. Cambio UI WPF: próximo evento global de composición tras navegar; no mide cada salida ni el scan-out físico." />
-            </DockPanel>
-        </StackPanel>
+                       Foreground="#666666" VerticalAlignment="Center" Margin="24,0,0,0" />
+        </DockPanel>
     </Grid>
 </Window>

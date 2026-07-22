@@ -105,3 +105,111 @@ Local únicamente, sin `git push`:
 ```
 
 `git status --short` después del commit: sólo queda `.superpowers/sdd/task-17-report.md` modificado (preexistente, no tocado por esta tarea) más este reporte sin trackear — ambos gitignored/manejados por el controlador, no por mí.
+
+## Fix: loop resilience to job-processing failures (post-review)
+
+### Finding
+
+Reviewer (Important): `RunLoopAsync` wrapped only `NextQueuedJob()` in try/catch; `await ProcessJobAsync(job, …)` was unguarded. Inside `ProcessJobAsync`'s generic `catch (Exception ex)`, `FailAndCleanUp` calls `_library.FailJob(...)`, itself a DB write. If that write throws (e.g. transient SQLite contention now that a later task shares the connection between the background loop and the WPF UI thread), the exception escapes `ProcessJobAsync`, escapes `RunLoopAsync`, faults the background loop `Task`, and the queue silently stops processing all future jobs for the lifetime of the process — the opposite of design section 5's "cero jobs mientras alguna salida está activa... de forma literal, no aproximada" (a permanently dead loop cannot process zero *or* any jobs correctly, ever again).
+
+### Deterministic failure trigger used (and why the lock-contention approach was avoided)
+
+The prior interrupted attempt tried to force `MarkJobRunning`/`FailJob` to throw via real cross-connection SQLite write-lock contention (`BEGIN IMMEDIATE` + short `busy_timeout` on a second raw connection). That test passed unexpectedly even against the unfixed code, i.e. it never actually forced the throw — most likely because `LibraryDatabase` opens its connection with `PRAGMA journal_mode=WAL;`, and WAL mode allows a writer and readers to proceed concurrently without the same exclusive-lock blocking behavior rollback-journal mode has; a second connection's `BEGIN IMMEDIATE` does not reliably block/timeout a first connection's ordinary `UPDATE` the way it would under the default journal mode. Rather than fight WAL's concurrency semantics for a flaky timing-dependent repro, I used a still-fully-real, deterministic SQLite mechanism: a `TRIGGER` on `ffmpeg_jobs`, scoped to one specific job id, that does `RAISE(ABORT, 'test-forced-db-failure')` whenever that row's `state` is set to `'failed'`:
+
+```sql
+CREATE TRIGGER force_fail_job_error_{jobId:N}
+BEFORE UPDATE OF state ON ffmpeg_jobs
+WHEN NEW.id = '{jobId}' AND NEW.state = 'failed'
+BEGIN
+    SELECT RAISE(ABORT, 'test-forced-db-failure');
+END;
+```
+
+This makes `MediaLibrary.FailJob(jobId, ...)` throw a genuine `Microsoft.Data.Sqlite.SqliteException` — no mocking, no timing dependency, no flakiness — exactly at the point the finding is about, and only for the targeted job, leaving a second job's `FailJob` call unaffected so it can serve as the "did the loop survive?" signal.
+
+### Test added
+
+`MediaNormalizationQueueTests.KeepsProcessingSubsequentJobsAfterAJobsFailureHandlingItselfThrows`: enqueues two master jobs (`jobA`, `jobB`) sharing one always-failing FFmpeg stub (`exit /b 1`, the existing `CreateFailingFfmpegStub` helper), installs the trigger above scoped to `jobA.Id`, starts the queue, and asserts `jobB` reaches `'failed'` within the usual 5 s guard.
+
+- `jobA` processing: FFmpeg exits 1 → `FailAndCleanUp(jobA, ...)` → `_library.FailJob(jobA.Id, ...)` hits the trigger → throws. On unfixed code this is *not* inside a nested try, so it lands in `ProcessJobAsync`'s own `catch (Exception ex)`, which calls `FailAndCleanUp` a second time for the same job → `FailJob` throws again, this time *inside* the catch block itself, with nothing left to catch it → escapes `ProcessJobAsync` → escapes the unguarded `await` in `RunLoopAsync` → faults `_loopTask`.
+- `jobB` never gets touched afterward on unfixed code (loop is dead), so it stays `'queued'` forever.
+
+### RED (before the fix)
+
+```
+dotnet test tests/Renuevo.Presenter.Tests/Renuevo.Presenter.Tests.csproj --configuration Release --no-build --no-restore --disable-build-servers -m:1 -nodeReuse:false --filter FullyQualifiedName~KeepsProcessingSubsequentJobsAfterAJobsFailureHandlingItselfThrows
+```
+
+Failed exactly as predicted, by timeout (not a crash/assert-mismatch — the loop task died silently, so `jobB` simply never left `'queued'`):
+
+```
+[FAIL] Renuevo.Presenter.Tests.Ffmpeg.MediaNormalizationQueueTests.KeepsProcessingSubsequentJobsAfterAJobsFailureHandlingItselfThrows [5 s]
+  Mensaje de error:
+   Condition was not met within 00:00:05.
+  Seguimiento de la pila:
+     at ...WaitUntilAsync(Func`1 condition, TimeSpan timeout) in MediaNormalizationQueueTests.cs:line 179
+     at ...KeepsProcessingSubsequentJobsAfterAJobsFailureHandlingItselfThrows() in MediaNormalizationQueueTests.cs:line 346
+```
+
+### Fix
+
+In `RunLoopAsync`, wrapped the `await ProcessJobAsync(job, shutdownToken);` call (previously bare) in:
+
+```csharp
+try
+{
+    await ProcessJobAsync(job, shutdownToken);
+}
+catch (Exception) when (!shutdownToken.IsCancellationRequested)
+{
+    // ... comment explaining the rationale (see source) ...
+}
+```
+
+The `when (!shutdownToken.IsCancellationRequested)` guard is what distinguishes "a job's processing (or its own failure-handling) blew up unexpectedly — swallow and retry" from "we're in `Dispose()`'s intentional shutdown and an exception happened to come out of that same await" — in the latter case the exception is left to propagate and end the loop task, which is already the existing, tolerated shutdown path (`Dispose()`'s `_loopTask.Wait(...)` already wraps its wait in `catch (AggregateException)` and treats it as an unremarkable shutdown outcome). No logging framework was added, per project constraints; the reasoning lives entirely in a code comment.
+
+### GREEN (after the fix)
+
+```
+dotnet build RenuevoPresenter.slnx --configuration Release --disable-build-servers -m:1 -nodeReuse:false -p:UseSharedCompilation=false
+  → Compilación correcta. 0 Advertencias, 0 Errores.
+
+dotnet test tests/Renuevo.Presenter.Tests/Renuevo.Presenter.Tests.csproj --configuration Release --no-build --no-restore --disable-build-servers -m:1 -nodeReuse:false --filter FullyQualifiedName~MediaNormalizationQueueTests
+  → Correctas! - Con error: 0, Superado: 7, Omitido: 0, Total: 7.
+```
+
+### Full suite (fresh, this session)
+
+```
+dotnet test tests/Renuevo.Presenter.Tests/Renuevo.Presenter.Tests.csproj --configuration Release --no-build --no-restore --disable-build-servers -m:1 -nodeReuse:false
+  → Correctas! - Con error: 0, Superado: 87, Omitido: 0, Total: 87.
+```
+
+(86 pre-existing + 1 new test = 87.)
+
+```
+git diff --check
+  → warning: in the working copy of 'src/Renuevo.Presenter/Ffmpeg/MediaNormalizationQueue.cs', LF will be replaced by CRLF the next time Git touches it
+  → exit code 0 (no actual whitespace-error lines, just the benign autocrlf notice)
+
+git status --short (before commit)
+  →  M src/Renuevo.Presenter/Ffmpeg/MediaNormalizationQueue.cs
+     M tests/Renuevo.Presenter.Tests/Ffmpeg/MediaNormalizationQueueTests.cs
+```
+
+### Files touched
+
+- `src/Renuevo.Presenter/Ffmpeg/MediaNormalizationQueue.cs` — wrapped the `ProcessJobAsync` call in `RunLoopAsync` in a try/catch (13 lines added, 1 removed).
+- `tests/Renuevo.Presenter.Tests/Ffmpeg/MediaNormalizationQueueTests.cs` — added `ForceFailJobToThrow` helper and the new test (53 lines added).
+
+### Note on a related, out-of-scope observation
+
+Concern #2 in this report's original "Concerns" section already flagged that `NextQueuedJob()`'s own catch unconditionally `return`s (stops the loop) on *any* exception, including a hypothetical transient one unrelated to DB disposal — that pre-existing behavior was explicitly out of scope for this finding (which was about the unguarded `ProcessJobAsync` call specifically) and was left untouched.
+
+### Commit
+
+Local only, no `git push`:
+
+```
+f657692 fix: keep the normalization queue loop alive after a job processing failure
+```

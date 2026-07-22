@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bible translation="Reina Valera 1960" status="Copyrighted">
+  <testament name="Antiguo">
+    <book number="1" name="Génesis">
+      <chapter number="1">
+        <verse number="1">En el principio creó Dios los cielos y la tierra.</verse>
+        <verse number="2">Y la tierra estaba desordenada y vacía, y las tinieblas estaban sobre la faz del abismo, y el Espíritu de Dios se movía sobre la faz de las aguas.</verse>
+      </chapter>
+    </book>
+  </testament>
+</bible>

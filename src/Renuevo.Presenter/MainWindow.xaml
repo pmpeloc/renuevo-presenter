@@ -70,6 +70,42 @@
                                  SelectionChanged="OnSongSelectionChanged" />
                     </DockPanel>
                 </TabItem>
+                <TabItem Header="Biblia">
+                    <DockPanel Margin="12">
+                        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,12,0,0">
+                            <Button x:Name="BibleAddToPlaylistButton" Content="Agregar a la lista"
+                                    IsEnabled="False" Padding="12,6" Click="OnAddBibleVerseToPlaylist" />
+                            <Button Content="Cargar ahora" Padding="12,6" Margin="8,0,0,0"
+                                    Click="OnLoadBibleVerseNow" />
+                        </StackPanel>
+                        <StackPanel DockPanel.Dock="Top">
+                            <TextBlock Text="Versión" />
+                            <ComboBox x:Name="BibleVersionComboBox" DisplayMemberPath="Name" Margin="0,4,0,0"
+                                      SelectionChanged="OnBibleVersionSelectionChanged" />
+                            <TextBlock Text="Libro" Margin="0,8,0,0" />
+                            <ComboBox x:Name="BibleBookComboBox" Margin="0,4,0,0"
+                                      SelectionChanged="OnBibleBookSelectionChanged" />
+                            <TextBlock Text="Capítulo" Margin="0,8,0,0" />
+                            <DockPanel Margin="0,4,0,0">
+                                <Button DockPanel.Dock="Right" Content="Buscar capítulo" Padding="12,6"
+                                        Margin="8,0,0,0" Click="OnSearchBibleChapter" />
+                                <TextBox x:Name="BibleChapterTextBox" Text="1" VerticalContentAlignment="Center" />
+                            </DockPanel>
+                        </StackPanel>
+                        <ListBox x:Name="BibleVersesListBox" Margin="0,8,0,0"
+                                 SelectionChanged="OnBibleVerseSelectionChanged">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <DockPanel>
+                                        <TextBlock DockPanel.Dock="Left" Text="{Binding Verse}"
+                                                   FontWeight="SemiBold" Margin="0,0,6,0" />
+                                        <TextBlock Text="{Binding Text}" TextWrapping="Wrap" />
+                                    </DockPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </DockPanel>
+                </TabItem>
             </TabControl>
             <Grid Grid.Column="1">
                 <Grid.RowDefinitions>

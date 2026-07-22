@@ -52,6 +52,7 @@ public partial class MainWindow : Window
         _songSearchTimer.Tick += OnSongSearchTimerTick;
         DataContext = _session;
         SearchSongs();
+        RefreshBibleVersions();
         RefreshPlaylists();
         RefreshDisplays();
         SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
@@ -80,6 +81,121 @@ public partial class MainWindow : Window
     private void UpdateSongAddToPlaylistButton() =>
         SongAddToPlaylistButton.IsEnabled = _playlist is not null &&
                                             SongResultsListBox.SelectedItem is SongSummary;
+
+    private void RefreshBibleVersions()
+    {
+        var versions = _bibleLibrary.ListVersions();
+        BibleVersionComboBox.ItemsSource = versions;
+        BibleVersionComboBox.SelectedItem = versions.FirstOrDefault();
+    }
+
+    private void OnBibleVersionSelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    {
+        var books = BibleVersionComboBox.SelectedItem is BibleVersionRecord version
+            ? _bibleLibrary.ListBooks(version.Id)
+            : Array.Empty<string>();
+        BibleBookComboBox.ItemsSource = books;
+        BibleBookComboBox.SelectedItem = books.FirstOrDefault();
+        ClearBibleVerses();
+    }
+
+    private void OnBibleBookSelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e) =>
+        ClearBibleVerses();
+
+    private void OnSearchBibleChapter(object sender, RoutedEventArgs e)
+    {
+        if (BibleVersionComboBox.SelectedItem is not BibleVersionRecord version ||
+            BibleBookComboBox.SelectedItem is not string book)
+        {
+            ShowBibleError("Seleccione una versión y un libro.");
+            return;
+        }
+
+        if (!int.TryParse(BibleChapterTextBox.Text, out var chapter) || chapter <= 0)
+        {
+            ShowBibleError("Ingrese un capítulo entero positivo.");
+            return;
+        }
+
+        try
+        {
+            var verses = _bibleLibrary.FindVerses(version.Id, book, chapter);
+            BibleVersesListBox.ItemsSource = verses;
+            UpdateBibleAddToPlaylistButton();
+            if (verses.Count == 0)
+            {
+                ShowBibleError("No se encontraron versículos para esa referencia.");
+            }
+        }
+        catch (Exception exception)
+        {
+            ClearBibleVerses();
+            ShowBibleError(exception.Message);
+        }
+    }
+
+    private void OnBibleVerseSelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e) =>
+        UpdateBibleAddToPlaylistButton();
+
+    private void UpdateBibleAddToPlaylistButton() =>
+        BibleAddToPlaylistButton.IsEnabled = _playlist is not null &&
+                                              BibleVersesListBox.SelectedItem is BibleVerseRecord;
+
+    private void ClearBibleVerses()
+    {
+        BibleVersesListBox.ItemsSource = Array.Empty<BibleVerseRecord>();
+        UpdateBibleAddToPlaylistButton();
+    }
+
+    private void OnAddBibleVerseToPlaylist(object sender, RoutedEventArgs e)
+    {
+        if (_playlist is { } playlist && BibleVersesListBox.SelectedItem is BibleVerseRecord verse)
+        {
+            try
+            {
+                var item = _playlistLibrary.AddItem(
+                    playlist.Id,
+                    new PlaylistItemDraft(
+                        "bible_verse",
+                        $"{verse.VersionId}/{verse.Book}/{verse.Chapter}/{verse.Verse}"));
+                OpenPlaylist(playlist.Id, item.Id);
+            }
+            catch (Exception exception)
+            {
+                ShowBibleError(exception.Message);
+            }
+        }
+
+        FocusOperatorSurface();
+    }
+
+    private void OnLoadBibleVerseNow(object sender, RoutedEventArgs e)
+    {
+        if (BibleVersesListBox.SelectedItem is not BibleVerseRecord verse)
+        {
+            ShowBibleError("Seleccione un versículo.");
+            return;
+        }
+
+        try
+        {
+            _session.Load(PresentationSnapshotBuilder.FromVerse(verse));
+        }
+        catch (Exception exception)
+        {
+            ShowBibleError(exception.Message);
+        }
+
+        FocusOperatorSurface();
+    }
+
+    private void ShowBibleError(string message) =>
+        System.Windows.MessageBox.Show(
+            this,
+            message,
+            "Biblia",
+            MessageBoxButton.OK,
+            MessageBoxImage.Warning);
 
     private void RefreshPlaylists(Guid? selectedPlaylistId = null)
     {
@@ -154,6 +270,7 @@ public partial class MainWindow : Window
             ? items.FirstOrDefault(item => item.Item.Id == id)
             : null;
         UpdateSongAddToPlaylistButton();
+        UpdateBibleAddToPlaylistButton();
     }
 
     private void ClearPlaylist()
@@ -161,6 +278,7 @@ public partial class MainWindow : Window
         _playlist = null;
         PlaylistItemsListBox.ItemsSource = Array.Empty<PlaylistItemDisplay>();
         UpdateSongAddToPlaylistButton();
+        UpdateBibleAddToPlaylistButton();
     }
 
     private string ResolvePlaylistItemTitle(PlaylistItemRecord item)

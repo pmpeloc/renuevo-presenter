@@ -85,10 +85,12 @@ Directory.Packages.props gana una única entrada nueva: `Microsoft.Data.Sqlite`.
 
 ## Task 3: listas de presentación ordenadas
 
-**Archivos:** crear `Library/PlaylistRecord.cs`, `PlaylistLibrary.cs`, `tests/.../PlaylistLibraryTests.cs`.
+**Archivos:** crear `Library/PlaylistRecord.cs`, `PlaylistSummary.cs`, `PlaylistItemRecord.cs`, `PlaylistItemDraft.cs`, `PlaylistLibrary.cs`, `tests/.../PlaylistLibraryTests.cs`.
 
-- [ ] RED: crear lista, agregar referencias (a una canción y a un versículo) en orden, `Reorder` cambia el orden sin duplicar filas, `Delete` es recuperable igual que canciones, listar una lista devuelve las referencias en `position` ascendente.
-- [ ] GREEN: implementar `PlaylistLibrary`. `item_ref` para canciones es el `Guid` de la canción; para versículos, `"{versionId}/{book}/{chapter}/{verse}"`. No se resuelve el contenido referenciado aquí (eso es `PresentationSnapshotBuilder`, Task 6).
+`PlaylistLibrary` expone `Create(string name)`, `List()` (excluye `deleted_at`, orden `updated_at` desc), `Find(Guid id)` (incluye `Items` ordenados por `position`), `AddItem(Guid playlistId, PlaylistItemDraft item)` (agrega al final), `RemoveItem(Guid playlistId, Guid itemId)`, `Reorder(Guid playlistId, IReadOnlyList<Guid> itemIdsInOrder)`, `Delete(Guid id)` (recuperable, igual que canciones) — ver sección 4 del diseño para las firmas completas.
+
+- [ ] RED: `Create` asigna `Id`; `List` excluye borradas; `AddItem` agrega al final y devuelve `Position` correcto; agregar dos ítems (uno tipo `song`, uno tipo `bible_verse`) y confirmar que `Find` los devuelve en `position` ascendente con su `ItemType`/`ItemRef` intactos; `Reorder` cambia el orden sin duplicar ni perder filas; `RemoveItem` saca un ítem sin tocar la posición relativa de los demás; `Delete` es recuperable (no borra la fila, `List` ya no la lista pero `Find` sigue devolviéndola).
+- [ ] GREEN: implementar `PlaylistLibrary` sobre `LibraryDatabase` (mismo patrón que `SongLibrary`: reutilizar `Connection`, sin segunda conexión). `item_ref` para canciones es el `Guid` de la canción como texto; para versículos, `"{versionId}/{book}/{chapter}/{verse}"`. No se resuelve el contenido referenciado aquí (eso es `PresentationSnapshotBuilder`, Task 6) — `PlaylistLibrary` sólo persiste y ordena referencias opacas.
 - [ ] Suite completa + commit (`feat: add ordered presentation playlists`).
 
 ## Task 4: importador FreeShow

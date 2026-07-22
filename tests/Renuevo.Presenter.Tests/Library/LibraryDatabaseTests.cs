@@ -26,7 +26,7 @@ public sealed class LibraryDatabaseTests
             }
 
             Assert.Equal(
-                new[] { "bible_verses", "bible_versions", "playlist_items", "playlists", "songs" },
+                new[] { "bible_verses", "bible_versions", "ffmpeg_jobs", "media", "playlist_items", "playlists", "songs" },
                 tables);
         }
         finally

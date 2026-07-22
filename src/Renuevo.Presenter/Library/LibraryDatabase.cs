@@ -48,6 +48,32 @@ public sealed class LibraryDatabase : IDisposable
             text TEXT NOT NULL,
             PRIMARY KEY (version_id, book, chapter, verse)
         );
+
+        CREATE TABLE IF NOT EXISTS media (
+            id TEXT PRIMARY KEY,
+            original_path TEXT NOT NULL,
+            master_path TEXT NULL,
+            variant_720p_path TEXT NULL,
+            has_audio INTEGER NOT NULL DEFAULT 0,
+            duration_seconds REAL NULL,
+            status TEXT NOT NULL DEFAULT 'pending',
+            error_message TEXT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            deleted_at TEXT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS ffmpeg_jobs (
+            id TEXT PRIMARY KEY,
+            media_id TEXT NOT NULL REFERENCES media(id),
+            kind TEXT NOT NULL,
+            state TEXT NOT NULL DEFAULT 'queued',
+            attempts INTEGER NOT NULL DEFAULT 0,
+            error_message TEXT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_ffmpeg_jobs_state ON ffmpeg_jobs(state);
         """;
 
     public LibraryDatabase(string path)

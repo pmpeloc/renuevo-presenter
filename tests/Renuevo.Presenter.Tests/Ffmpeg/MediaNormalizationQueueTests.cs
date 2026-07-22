@@ -140,6 +140,27 @@ public sealed class MediaNormalizationQueueTests : IDisposable
         return (string)command.ExecuteScalar()!;
     }
 
+    // Forces MediaLibrary.FailJob's own DB write to throw a real SqliteException the instant it
+    // tries to move the given job to 'failed' - a genuine SQLite failure (RAISE(ABORT, ...) from
+    // a trigger), not a mock, and deterministic (no lock-contention timing to get right). This
+    // reproduces the review finding: FailAndCleanUp -> _library.FailJob(...) is itself a DB write
+    // that can throw, and that throw must not be able to escape ProcessJobAsync/RunLoopAsync and
+    // permanently kill the background loop. Scoped to a single job id so other jobs' FailJob
+    // calls are unaffected and can be used as the "did the loop keep going?" signal.
+    private void ForceFailJobToThrow(Guid jobId)
+    {
+        using var command = _database.Connection.CreateCommand();
+        command.CommandText = $"""
+            CREATE TRIGGER force_fail_job_error_{jobId:N}
+            BEFORE UPDATE OF state ON ffmpeg_jobs
+            WHEN NEW.id = '{jobId}' AND NEW.state = 'failed'
+            BEGIN
+                SELECT RAISE(ABORT, 'test-forced-db-failure');
+            END;
+            """;
+        command.ExecuteNonQuery();
+    }
+
     private int ReadJobAttempts(Guid jobId)
     {
         using var command = _database.Connection.CreateCommand();
@@ -298,5 +319,32 @@ public sealed class MediaNormalizationQueueTests : IDisposable
 
         Assert.Equal("ready", _library.Find(mediaA.Id)!.Status);
         Assert.Equal("ready", _library.Find(mediaB.Id)!.Status);
+    }
+
+    // Review finding on RunLoopAsync: it wraps only NextQueuedJob() in try/catch, so an
+    // unexpected exception from ProcessJobAsync (including from its own failure-handling path,
+    // e.g. FailJob's DB write throwing) escapes, faults the loop task, and silently stops the
+    // queue from processing ANY future job for the rest of the process's lifetime. This test
+    // forces jobA's FailJob call to throw a real SqliteException, then asserts a second,
+    // unrelated job still gets processed afterwards - proving the loop survived.
+    [Fact]
+    public async Task KeepsProcessingSubsequentJobsAfterAJobsFailureHandlingItselfThrows()
+    {
+        var (mediaA, jobA) = EnqueueMasterJob();
+        var (mediaB, jobB) = EnqueueMasterJob();
+        ForceFailJobToThrow(jobA.Id);
+
+        var ffmpegStub = CreateFailingFfmpegStub();
+        var ffprobeStub = CreateFfprobeStub("sample-probe-valid.json");
+        var queue = CreateQueue(ffmpegStub, ffprobeStub);
+
+        queue.NotifyOutputsChanged(false);
+
+        // jobA's own FailJob call is forced to throw (via the trigger above); jobB shares the
+        // same failing ffmpeg stub but is not covered by the trigger, so it can reach a normal
+        // terminal 'failed' state only if the loop kept running after jobA's DB write threw.
+        await WaitUntilAsync(() => ReadJobState(jobB.Id) == "failed", TestGuardDuration);
+
+        Assert.Equal("failed", _library.Find(mediaB.Id)!.Status);
     }
 }

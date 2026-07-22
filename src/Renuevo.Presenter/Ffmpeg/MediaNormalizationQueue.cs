@@ -136,7 +136,24 @@ public sealed class MediaNormalizationQueue : IDisposable
                 continue;
             }
 
-            await ProcessJobAsync(job, shutdownToken);
+            try
+            {
+                await ProcessJobAsync(job, shutdownToken);
+            }
+            catch (Exception) when (!shutdownToken.IsCancellationRequested)
+            {
+                // ProcessJobAsync already handles ordinary job failures internally (FFmpeg
+                // errors, cancellation, missing input) by recording them via FailJob/
+                // RequeueInterruptedJob and returning normally. This catches the case where one
+                // of those recording calls is itself what throws (e.g. transient SQLite
+                // contention on the shared connection) - an exception that escapes
+                // ProcessJobAsync entirely. One job's processing (or failure-handling) blowing up
+                // must never permanently kill this loop: design section 5's "cero jobs mientras
+                // alguna salida está activa" guarantee is meaningless if the loop itself is dead.
+                // Swallow it and retry via NextQueuedJob() on the next iteration. When
+                // shutdownToken IS cancelled, skip this catch and let the exception end the loop
+                // task - that is Dispose()'s own shutdown path, not a transient error to retry.
+            }
             // Loop again immediately (no delay) to pick up the next queued job without a gap.
         }
     }

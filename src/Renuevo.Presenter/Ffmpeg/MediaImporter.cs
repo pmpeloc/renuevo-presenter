@@ -68,15 +68,36 @@ public static class MediaImporter
     {
         try
         {
-            if (Directory.Exists(path))
+            if (!Directory.Exists(path))
             {
-                Directory.Delete(path, recursive: true);
+                return;
             }
+
+            // File.Copy preserves the source file's attributes onto the copy, so a ReadOnly
+            // operator file (routine on Windows for files from USB drives, DVDs, network shares,
+            // or extracted archives) yields a ReadOnly staged copy. Directory.Delete throws
+            // UnauthorizedAccessException on a ReadOnly file, so clear the attribute on every
+            // file under the scratch directory before deleting it.
+            foreach (var filePath in Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories))
+            {
+                var attributes = File.GetAttributes(filePath);
+                if ((attributes & FileAttributes.ReadOnly) != 0)
+                {
+                    File.SetAttributes(filePath, attributes & ~FileAttributes.ReadOnly);
+                }
+            }
+
+            Directory.Delete(path, recursive: true);
         }
         catch (IOException)
         {
             // Best-effort cleanup: a failed import must surface its original exception, not a
             // secondary one from a locked/already-removed temp directory.
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // Same rationale as above: e.g. genuinely locked by another process even after
+            // clearing ReadOnly attributes.
         }
     }
 }

@@ -122,6 +122,32 @@ public sealed class MediaImporterTests : IDisposable
     }
 
     [Fact]
+    public async Task ImportAsyncCleansUpTempWhenSourceIsReadOnlyAndMediaIsInvalid()
+    {
+        // File.Copy preserves the source file's attributes onto the copy, so a ReadOnly source
+        // (routine on Windows for files coming from USB drives, DVDs, network shares, or
+        // extracted archives) yields a ReadOnly staged copy under tmp\{scratchId}\original.mp4.
+        // Directory.Delete(recursive: true) must still be able to remove it.
+        var sourcePath = CreateSourceFile("this is plain text, not a real video"u8.ToArray());
+        File.SetAttributes(sourcePath, File.GetAttributes(sourcePath) | FileAttributes.ReadOnly);
+        try
+        {
+            var stubPath = CreateFfprobeStub("sample-probe-invalid.json");
+
+            await Assert.ThrowsAsync<FormatException>(() => MediaImporter.ImportAsync(
+                _library, sourcePath, _mediaRoot, stubPath, CancellationToken.None));
+
+            Assert.Empty(_library.List());
+            Assert.False(TmpRootHasOrphans());
+        }
+        finally
+        {
+            // Clear ReadOnly so the test's own temp-file cleanup (Dispose) can delete it.
+            File.SetAttributes(sourcePath, File.GetAttributes(sourcePath) & ~FileAttributes.ReadOnly);
+        }
+    }
+
+    [Fact]
     public async Task ImportAsyncCreatesPendingMediaAndQueuedJobOnSuccess()
     {
         var sourcePath = CreateSourceFile("pretend-video-bytes"u8.ToArray());

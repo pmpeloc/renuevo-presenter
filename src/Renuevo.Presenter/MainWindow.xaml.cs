@@ -3,8 +3,10 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Renuevo.Presenter.Diagnostics;
 using Renuevo.Presenter.Displays;
+using Renuevo.Presenter.Library;
 using Renuevo.Presenter.Media;
 using Renuevo.Presenter.Outputs;
 using Renuevo.Presenter.Presentation;
@@ -20,6 +22,8 @@ public partial class MainWindow : Window
     private readonly MonitorService _monitorService = new();
     private readonly ProjectionMetrics _metrics;
     private readonly PresentationSession _session;
+    private readonly SongLibrary _songLibrary;
+    private readonly DispatcherTimer _songSearchTimer;
     private PublicOutputWindow? _publicOutput;
     private StageOutputWindow? _stageOutput;
     private string? _publicOutputDeviceName;
@@ -36,14 +40,43 @@ public partial class MainWindow : Window
         _metrics.SnapshotUpdated += OnMetricsUpdated;
         MetricsText.Text = _metrics.Snapshot.Summary;
         ContentRendered += OnContentRendered;
-        _session = ((App)System.Windows.Application.Current).Session;
+        var app = (App)System.Windows.Application.Current;
+        _session = app.Session;
+        _songLibrary = app.SongLibrary;
+        _songSearchTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+        _songSearchTimer.Tick += OnSongSearchTimerTick;
         DataContext = _session;
+        SearchSongs();
         RefreshDisplays();
         SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
     }
 
     private void OnDisplaySelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e) =>
         UpdateOpenOutputsButton();
+
+    private void OnSongSearchTextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
+    {
+        _songSearchTimer.Stop();
+        _songSearchTimer.Start();
+    }
+
+    private void OnSongSearchTimerTick(object? sender, EventArgs e)
+    {
+        _songSearchTimer.Stop();
+        SearchSongs();
+    }
+
+    private void SearchSongs() => SongResultsListBox.ItemsSource = _songLibrary.Search(SongSearchTextBox.Text);
+
+    private void OnLoadSongNow(object sender, RoutedEventArgs e)
+    {
+        if (SongResultsListBox.SelectedItem is SongSummary selected && _songLibrary.Find(selected.Id) is SongRecord song)
+        {
+            _session.Load(PresentationSnapshotBuilder.FromSong(song));
+        }
+
+        FocusOperatorSurface();
+    }
 
     private void UpdateOpenOutputsButton() =>
         OpenOutputsButton.IsEnabled = DisplaySelection.CanOpenOutputs(
@@ -470,6 +503,8 @@ public partial class MainWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
+        _songSearchTimer.Stop();
+        _songSearchTimer.Tick -= OnSongSearchTimerTick;
         ContentRendered -= OnContentRendered;
         _metrics.SnapshotUpdated -= OnMetricsUpdated;
         _metrics.Dispose();

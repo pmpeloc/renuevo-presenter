@@ -74,6 +74,13 @@ public partial class MainWindow : Window
 
     private void SearchSongs() => SongResultsListBox.ItemsSource = _songLibrary.Search(SongSearchTextBox.Text);
 
+    private void OnSongSelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e) =>
+        UpdateSongAddToPlaylistButton();
+
+    private void UpdateSongAddToPlaylistButton() =>
+        SongAddToPlaylistButton.IsEnabled = _playlist is not null &&
+                                            SongResultsListBox.SelectedItem is SongSummary;
+
     private void RefreshPlaylists(Guid? selectedPlaylistId = null)
     {
         var playlists = _playlistLibrary.List();
@@ -146,21 +153,21 @@ public partial class MainWindow : Window
         PlaylistItemsListBox.SelectedItem = selectedItemId is Guid id
             ? items.FirstOrDefault(item => item.Item.Id == id)
             : null;
-        SongAddToPlaylistButton.IsEnabled = true;
+        UpdateSongAddToPlaylistButton();
     }
 
     private void ClearPlaylist()
     {
         _playlist = null;
         PlaylistItemsListBox.ItemsSource = Array.Empty<PlaylistItemDisplay>();
-        SongAddToPlaylistButton.IsEnabled = false;
+        UpdateSongAddToPlaylistButton();
     }
 
     private string ResolvePlaylistItemTitle(PlaylistItemRecord item)
     {
         if (item.ItemType == "song" &&
             Guid.TryParse(item.ItemRef, out var songId) &&
-            _songLibrary.Find(songId) is { } song)
+            _songLibrary.Find(songId) is { DeletedAt: null } song)
         {
             return song.Title;
         }
@@ -250,7 +257,7 @@ public partial class MainWindow : Window
         {
             if (selected.Item.ItemType == "song" &&
                 Guid.TryParse(selected.Item.ItemRef, out var songId) &&
-                _songLibrary.Find(songId) is { } song)
+                _songLibrary.Find(songId) is { DeletedAt: null } song)
             {
                 _session.Load(PresentationSnapshotBuilder.FromSong(song));
             }

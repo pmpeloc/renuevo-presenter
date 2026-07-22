@@ -1,13 +1,21 @@
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.CompilerServices;
+using System.Text;
+
+[assembly: InternalsVisibleTo("Renuevo.Presenter.Tests")]
 
 namespace Renuevo.Presenter.Ffmpeg;
 
-public sealed record ProcessResult(int ExitCode, string StandardErrorTail);
+public sealed record ProcessResult(int ExitCode, string StandardOutput, string StandardErrorTail);
 
 public static class ProcessRunner
 {
     private const int StandardErrorTailLines = 50;
+
+    // Defensive cap only: ffprobe's JSON output is normally a few KB. This guards against a
+    // pathological/misbehaving child process filling memory, it is not a normal operating limit.
+    private const int StandardOutputMaxBytes = 4 * 1024 * 1024;
 
     public static async Task<ProcessResult> RunAsync(
         string executablePath,
@@ -20,9 +28,7 @@ public static class ProcessRunner
 
         process.Start();
 
-        // Drained to Stream.Null: stdout content is never consumed, only read to keep the
-        // pipe from filling up and stalling the process.
-        var stdoutDrainTask = process.StandardOutput.BaseStream.CopyToAsync(Stream.Null);
+        var stdoutDrainTask = DrainStandardOutputAsync(process.StandardOutput, StandardOutputMaxBytes);
         var stderrDrainTask = DrainStandardErrorTailAsync(process.StandardError, standardErrorTail);
 
         using var timeoutCts = new CancellationTokenSource(timeout);
@@ -47,7 +53,12 @@ public static class ProcessRunner
             await AwaitDrainTasksIgnoringExceptionsAsync(stdoutDrainTask, stderrDrainTask);
         }
 
-        return new ProcessResult(process.ExitCode, string.Join(Environment.NewLine, standardErrorTail));
+        // Mirrors the drain tasks' best-effort swallowing above: on the success path a faulted
+        // stdout drain (e.g. a stream read that lost a race) should not surface as an exception
+        // here, it should simply yield whatever was captured (or nothing).
+        var standardOutput = stdoutDrainTask.IsCompletedSuccessfully ? stdoutDrainTask.Result : string.Empty;
+
+        return new ProcessResult(process.ExitCode, standardOutput, string.Join(Environment.NewLine, standardErrorTail));
     }
 
     private static async Task AwaitDrainTasksIgnoringExceptionsAsync(params Task[] drainTasks)
@@ -95,6 +106,27 @@ public static class ProcessRunner
         }
 
         return process;
+    }
+
+    // Reads the whole stream, but only keeps the first `maxLength` characters; anything beyond
+    // that is still read (and discarded) so the pipe never fills up and stalls the process, even
+    // when the cap is hit. `internal` so the capping behavior can be exercised directly with a
+    // small threshold, without spawning a process that emits megabytes of output.
+    internal static async Task<string> DrainStandardOutputAsync(StreamReader reader, int maxLength)
+    {
+        var buffer = new char[8192];
+        var builder = new StringBuilder(Math.Min(maxLength, buffer.Length));
+        int read;
+        while ((read = await reader.ReadAsync(buffer, 0, buffer.Length)) > 0)
+        {
+            if (builder.Length < maxLength)
+            {
+                var charsToKeep = Math.Min(read, maxLength - builder.Length);
+                builder.Append(buffer, 0, charsToKeep);
+            }
+        }
+
+        return builder.ToString();
     }
 
     private static async Task DrainStandardErrorTailAsync(StreamReader reader, Queue<string> tail)

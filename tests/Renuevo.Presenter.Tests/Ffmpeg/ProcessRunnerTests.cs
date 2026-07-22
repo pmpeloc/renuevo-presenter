@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.IO;
+using System.Text;
 using Renuevo.Presenter.Ffmpeg;
 using Xunit;
 
@@ -19,6 +21,31 @@ public sealed class ProcessRunnerTests
 
         Assert.Equal(3, result.ExitCode);
         Assert.Contains("fallo", result.StandardErrorTail);
+    }
+
+    [Fact]
+    public async Task CapturesStandardOutput()
+    {
+        var result = await ProcessRunner.RunAsync(
+            CmdExe,
+            ["/c", "echo hello"],
+            TimeSpan.FromSeconds(10));
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("hello", result.StandardOutput);
+    }
+
+    [Fact]
+    public async Task DrainStandardOutputStopsAccumulatingPastTheLimit()
+    {
+        const int maxLength = 10;
+        var source = new string('a', 1000);
+        using var reader = new StreamReader(new MemoryStream(Encoding.UTF8.GetBytes(source)));
+
+        var captured = await ProcessRunner.DrainStandardOutputAsync(reader, maxLength);
+
+        Assert.Equal(maxLength, captured.Length);
+        Assert.Equal(new string('a', maxLength), captured);
     }
 
     [Fact]

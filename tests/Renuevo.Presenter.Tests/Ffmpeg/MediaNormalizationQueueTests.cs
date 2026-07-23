@@ -356,4 +356,17 @@ public sealed class MediaNormalizationQueueTests : IDisposable
 
         Assert.Equal("failed", _library.Find(mediaB.Id)!.Status);
     }
+
+    [Fact]
+    public void BuildMasterArgumentsIncludesExplicitBitrate()
+    {
+        // Design section 8 (corrected 2026-07-23): h264_mf without an explicit -b:v falls back to
+        // a very low default (~250 kbps measured on a real 1080p30 master), producing visible
+        // macroblocking. -b:v 6M must be present, right after -c:v h264_mf per the corrected spec.
+        var arguments = MediaNormalizationQueue.BuildMasterArguments("input.mp4", "output.mp4");
+
+        var bitrateFlagIndex = arguments.ToList().IndexOf("-b:v");
+        Assert.True(bitrateFlagIndex >= 0, "Expected \"-b:v\" to be present in the FFmpeg master arguments.");
+        Assert.Equal("6M", arguments[bitrateFlagIndex + 1]);
+    }
 }

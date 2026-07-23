@@ -302,7 +302,7 @@ public sealed class MediaNormalizationQueue : IDisposable
 
     // Design section 8, "FFmpeg — normalización a máster". ArgumentList (via ProcessRunner)
     // always - never a shell-interpolated string.
-    private static IReadOnlyList<string> BuildMasterArguments(string inputPath, string outputPath) =>
+    internal static IReadOnlyList<string> BuildMasterArguments(string inputPath, string outputPath) =>
     [
         "-y",
         "-i", inputPath,
@@ -311,6 +311,7 @@ public sealed class MediaNormalizationQueue : IDisposable
         "-vf", "scale=w=min(iw\\,1920):h=min(ih\\,1080):force_original_aspect_ratio=decrease",
         "-r", "30",
         "-c:v", "h264_mf",
+        "-b:v", "6M",
         "-pix_fmt", "yuv420p",
         "-c:a", "aac",
         "-ar", "48000",

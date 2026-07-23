@@ -722,6 +722,7 @@ public partial class MainWindow : Window
         "pending" => "Pendiente",
         "processing" => "Procesando",
         "ready" => "Listo",
+        "optimizing" => "Optimizando",
         "failed" => "Error",
         _ => status,
     };

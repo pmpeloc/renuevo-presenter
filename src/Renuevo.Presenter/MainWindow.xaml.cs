@@ -917,6 +917,7 @@ public partial class MainWindow : Window
         PublicStatusText.Text = _publicCloseStatus;
         _publicCloseStatus = "Cerrada";
         UpdateOpenOutputsButton();
+        NotifyMediaQueueOutputsChanged();
     }
 
     private void OnStageOutputClosed(object? sender, EventArgs e)
@@ -932,6 +933,7 @@ public partial class MainWindow : Window
         StageStatusText.Text = _stageCloseStatus;
         _stageCloseStatus = "Cerrada";
         UpdateOpenOutputsButton();
+        NotifyMediaQueueOutputsChanged();
     }
 
     protected override void OnClosed(EventArgs e)

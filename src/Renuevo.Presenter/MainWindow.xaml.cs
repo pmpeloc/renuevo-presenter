@@ -540,7 +540,7 @@ public partial class MainWindow : Window
     private async void OnPlayMedia(object sender, RoutedEventArgs e)
     {
         if (sender is System.Windows.Controls.Button { Tag: Guid mediaId } &&
-            _mediaLibrary.Find(mediaId) is { Status: "ready" } media)
+            _mediaLibrary.Find(mediaId) is { Status: "ready" or "optimizing" } media)
         {
             var lowPowerProfile = LowPowerProfileRadioButton.IsChecked == true;
             if (ResolvePlaybackPath(media, lowPowerProfile, _mediaLibrary) is { } path)
@@ -715,7 +715,7 @@ public partial class MainWindow : Window
         System.IO.Path.GetFileName(record.OriginalPath),
         MediaStatusLabel(record.Status),
         record.Status == "failed" ? Visibility.Visible : Visibility.Collapsed,
-        record.Status == "ready" ? Visibility.Visible : Visibility.Collapsed);
+        record.Status is "ready" or "optimizing" ? Visibility.Visible : Visibility.Collapsed);
 
     private static string MediaStatusLabel(string status) => status switch
     {

@@ -286,4 +286,41 @@ public sealed class MediaLibraryTests : IDisposable
         Assert.Equal("queued", ReadJobState(jobId));
         Assert.Equal("pending", _library.Find(media.Id)!.Status);
     }
+
+    [Fact]
+    public void ResetRunningJobsToQueuedRecoversOptimizingMediaToReady()
+    {
+        // Simulate an interrupted app close mid-variant-job: insert a "running" variant_720p job
+        // and an "optimizing" media directly via raw SQL, exactly as a crashed process would
+        // leave the database (no code path in this session ran MarkJobRunning for variants).
+        var media = _library.Create(@"C:\videos\intro.mp4");
+        var jobId = Guid.NewGuid();
+        var now = DateTimeOffset.UtcNow;
+
+        using (var insertJob = _database.Connection.CreateCommand())
+        {
+            insertJob.CommandText = """
+                INSERT INTO ffmpeg_jobs (id, media_id, kind, state, attempts, created_at, updated_at)
+                VALUES ($id, $mediaId, 'variant_720p', 'running', 0, $createdAt, $updatedAt);
+                """;
+            insertJob.Parameters.AddWithValue("$id", jobId.ToString());
+            insertJob.Parameters.AddWithValue("$mediaId", media.Id.ToString());
+            insertJob.Parameters.AddWithValue("$createdAt", now.ToString("o"));
+            insertJob.Parameters.AddWithValue("$updatedAt", now.ToString("o"));
+            insertJob.ExecuteNonQuery();
+        }
+
+        using (var markOptimizing = _database.Connection.CreateCommand())
+        {
+            markOptimizing.CommandText = "UPDATE media SET status = 'optimizing', updated_at = $updatedAt WHERE id = $id;";
+            markOptimizing.Parameters.AddWithValue("$updatedAt", now.ToString("o"));
+            markOptimizing.Parameters.AddWithValue("$id", media.Id.ToString());
+            markOptimizing.ExecuteNonQuery();
+        }
+
+        _library.ResetRunningJobsToQueued();
+
+        Assert.Equal("queued", ReadJobState(jobId));
+        Assert.Equal("ready", _library.Find(media.Id)!.Status);
+    }
 }

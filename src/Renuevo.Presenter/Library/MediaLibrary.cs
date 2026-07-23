@@ -301,6 +301,11 @@ public sealed class MediaLibrary
             updateMedia.CommandText = "UPDATE media SET status = 'pending', updated_at = $updatedAt WHERE status = 'processing';";
             updateMedia.Parameters.AddWithValue("$updatedAt", now.ToString("o"));
             updateMedia.ExecuteNonQuery();
+
+            using var updateOptimizingMedia = _database.Connection.CreateCommand();
+            updateOptimizingMedia.CommandText = "UPDATE media SET status = 'ready', updated_at = $updatedAt WHERE status = 'optimizing';";
+            updateOptimizingMedia.Parameters.AddWithValue("$updatedAt", now.ToString("o"));
+            updateOptimizingMedia.ExecuteNonQuery();
         }
     }
 

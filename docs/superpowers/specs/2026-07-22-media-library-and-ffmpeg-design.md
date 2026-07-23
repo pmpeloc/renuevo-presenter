@@ -163,7 +163,7 @@ Se exige al menos un stream `codec_type=video`. Si existe un stream `codec_type=
 ```
 ffmpeg -y -i "<origen>" -map 0:v:0 -map 0:a:0? \
   -vf "scale=w=min(iw\,1920):h=min(ih\,1080):force_original_aspect_ratio=decrease" \
-  -r 30 -c:v h264_mf -pix_fmt yuv420p -c:a aac -ar 48000 -ac 2 \
+  -r 30 -c:v h264_mf -b:v 6M -pix_fmt yuv420p -c:a aac -ar 48000 -ac 2 \
   -movflags +faststart "<destino_temporal>"
 ```
 
@@ -174,9 +174,11 @@ ffmpeg -y -i "<origen>" -map 0:v:0 -map 0:a:0? \
 ```
 ffmpeg -y -i "<master>" \
   -vf "scale=1280:720:force_original_aspect_ratio=decrease" \
-  -r 30 -c:v h264_mf -pix_fmt yuv420p -c:a aac -ar 48000 -ac 2 \
+  -r 30 -c:v h264_mf -b:v 3M -pix_fmt yuv420p -c:a aac -ar 48000 -ac 2 \
   -movflags +faststart "<destino_temporal>"
 ```
+
+**Corrección post-3A (2026-07-23):** la versión original de esta sección no especificaba `-b:v`. `h264_mf` sin un bitrate explícito cayó a un valor por defecto extremadamente bajo (~250 kbps medidos en máster 1080p30 reales, contra ~7 Mbps de un archivo de referencia de buena calidad), produciendo bloques de compresión visibles y una sensación de movimiento "lento" por la pérdida de detalle temporal. Confirmado con `ffprobe`/inspección visual de un frame extraído de dos másters generados en la prueba manual de 3A. `-b:v 6M` (máster) / `-b:v 3M` (variante 720p) son los valores aprobados para corregirlo; `-b:v 3M` de la variante 720p aplica quedar registrado ya en el diseño para cuando 3B implemente esa generación (todavía no existe código para eso). El fix de `-b:v 6M` en el máster sí aplica sobre código ya mergeado a `main` y debe corregirse antes de seguir.
 
 **Encoder:** `h264_mf` (Media Foundation H.264), preferido explícitamente por la especificación general (sección 4) para evitar depender de un componente GPL. Sin flags de aceleración de hardware especulativas (nada de `-hwaccel`, `_nvenc`, `_qsv`): un único codificador fijo y determinístico.
 

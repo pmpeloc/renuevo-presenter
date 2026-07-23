@@ -557,6 +557,12 @@ public partial class MainWindow : Window
     {
         if (_publicOutput is null)
         {
+            System.Windows.MessageBox.Show(
+                this,
+                "Abra las salidas para reproducir.",
+                "Salidas cerradas",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
             FocusOperatorSurface();
             return;
         }

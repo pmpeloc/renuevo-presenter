@@ -537,25 +537,26 @@ public partial class MainWindow : Window
         FocusOperatorSurface();
     }
 
-    private async void OnSelectBackground(object sender, RoutedEventArgs e)
+    private async void OnPlayMedia(object sender, RoutedEventArgs e)
     {
-        var dialog = new Microsoft.Win32.OpenFileDialog
+        if (sender is System.Windows.Controls.Button { Tag: Guid mediaId } &&
+            _mediaLibrary.Find(mediaId) is { Status: "ready" } media)
         {
-            Filter = "Video MP4 (*.mp4)|*.mp4",
-            CheckFileExists = true,
-            Multiselect = false
-        };
-
-        if (dialog.ShowDialog(this) != true)
-        {
-            FocusOperatorSurface();
-            return;
+            var lowPowerProfile = LowPowerProfileRadioButton.IsChecked == true;
+            if (ResolvePlaybackPath(media, lowPowerProfile, _mediaLibrary) is { } path)
+            {
+                await PlayBackgroundMediaAsync(path);
+                return;
+            }
         }
 
-        BackgroundFileText.Text = System.IO.Path.GetFileName(dialog.FileName);
+        FocusOperatorSurface();
+    }
+
+    private async Task PlayBackgroundMediaAsync(string filePath)
+    {
         if (_publicOutput is null)
         {
-            BackgroundFileText.Text += " (abra las salidas para reproducir)";
             FocusOperatorSurface();
             return;
         }
@@ -564,7 +565,7 @@ public partial class MainWindow : Window
         var cancellation = new CancellationTokenSource();
         _backgroundChangeCancellation = cancellation;
         var output = _publicOutput;
-        var source = new Uri(dialog.FileName);
+        var source = new Uri(filePath);
         var mode = SmoothTransitionCheckBox.IsChecked == true
             ? BackgroundTransitionMode.Smooth
             : BackgroundTransitionMode.Compatible;
@@ -707,7 +708,8 @@ public partial class MainWindow : Window
         record,
         System.IO.Path.GetFileName(record.OriginalPath),
         MediaStatusLabel(record.Status),
-        record.Status == "failed" ? Visibility.Visible : Visibility.Collapsed);
+        record.Status == "failed" ? Visibility.Visible : Visibility.Collapsed,
+        record.Status == "ready" ? Visibility.Visible : Visibility.Collapsed);
 
     private static string MediaStatusLabel(string status) => status switch
     {
@@ -980,5 +982,6 @@ public partial class MainWindow : Window
 
     private sealed record PlaylistItemDisplay(PlaylistItemRecord Item, string Title);
 
-    private sealed record MediaListItem(MediaRecord Record, string FileName, string StatusLabel, Visibility RetryVisibility);
+    private sealed record MediaListItem(
+        MediaRecord Record, string FileName, string StatusLabel, Visibility RetryVisibility, Visibility PlayVisibility);
 }

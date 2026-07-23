@@ -173,3 +173,78 @@ el `timeout`.
   `MessageBox` nuevo para este caso porque el brief no lo pidió explícitamente y hubiera sido
   una decisión de UX no solicitada; lo señalo por si se quiere una señal explícita en una
   iteración futura.
+
+## Fix: silent no-op on closed outputs (post-review)
+
+Un reviewer marcó como "Important" el concern señalado arriba: `PlayBackgroundMediaAsync`
+hacía `FocusOperatorSurface(); return;` sin ningún diálogo cuando `_publicOutput is null`,
+dejando al operador sin ninguna señal visible al intentar reproducir con las salidas cerradas
+—inconsistente con el resto del archivo, donde todo camino de fallo (`ShowOutputError`,
+`ShowBibleError`, `ShowPlaylistItemError`, el diálogo de fallo de importación en
+`OnImportMedia`, y el propio `catch` genérico unas líneas más abajo en este mismo método)
+muestra un `MessageBox`.
+
+### Cambio
+
+En `src/Renuevo.Presenter/MainWindow.xaml.cs`, dentro de `PlayBackgroundMediaAsync`, se agregó
+un `MessageBox.Show` antes de `FocusOperatorSurface(); return;` en la rama `_publicOutput is
+null`:
+
+```csharp
+if (_publicOutput is null)
+{
+    System.Windows.MessageBox.Show(
+        this,
+        "Abra las salidas para reproducir.",
+        "Salidas cerradas",
+        MessageBoxButton.OK,
+        MessageBoxImage.Warning);
+    FocusOperatorSurface();
+    return;
+}
+```
+
+Se usó `MessageBoxImage.Warning` (no `.Error`) porque "las salidas no están abiertas" no es un
+error del sistema sino una acción pendiente del operador — mismo criterio que
+`ShowPlaylistItemError`, que también usa `.Warning`. El mensaje sigue el tono corto en español
+del resto del archivo y recupera la idea del texto original que existía antes del refactor de
+Task 4 ("abra las salidas para reproducir"), ahora como diálogo en vez de texto anexado a un
+`TextBlock` que ya no existe.
+
+No se tocó ninguna otra lógica del método (cancelación, `ConfigureBackgroundAudio`,
+`TransitionToAsync`/`PlayAsync`, el `catch` genérico).
+
+### Verificación
+
+```
+dotnet build RenuevoPresenter.slnx --configuration Release --disable-build-servers -m:1 -nodeReuse:false -p:UseSharedCompilation=false
+```
+→ Compilación correcta. 0 Advertencia(s), 0 Errores.
+
+```
+dotnet test tests/Renuevo.Presenter.Tests/Renuevo.Presenter.Tests.csproj --configuration Release --no-build --no-restore --disable-build-servers -m:1 -nodeReuse:false
+```
+→ `Correctas! - Con error: 0, Superado: 101, Omitido: 0, Total: 101, Duración: 3 s` (mismos 101
+de antes; no se agregaron tests automatizados porque este método sigue dependiendo de
+`PublicOutputWindow`/`BackgroundPlayer` reales, no instanciables en test unitario — mismo motivo
+documentado en la sección de verificación de Task 4 arriba; cambio de UI puro, sin lógica nueva
+testeable).
+
+`git diff --check`: sin problemas de whitespace.
+
+`git status --short` antes del commit:
+```
+ M src/Renuevo.Presenter/MainWindow.xaml.cs
+```
+Después del commit: árbol limpio (solo queda este archivo de reporte sin trackear, que el
+controlador agrega/commitea aparte).
+
+### Commit
+
+`6b14888` — `fix: show feedback when playing background media with outputs closed` (rama
+`stage3b-playback-profiles`, worktree `C:\Users\pmpel\projects\renuevo-presenter-stage3b`).
+**Local únicamente, no se hizo `git push`.**
+
+### Concerns / pendientes
+
+Ninguno nuevo. El concern original queda resuelto.

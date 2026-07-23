@@ -131,3 +131,70 @@ Local únicamente, **sin `git push`**:
 ```
 3 archivos modificados: `src/Renuevo.Presenter/App.xaml.cs`, `src/Renuevo.Presenter/MainWindow.xaml`,
 `src/Renuevo.Presenter/MainWindow.xaml.cs`.
+
+## Fix: missing notify call sites on direct window close (post-review)
+
+### Hallazgo (Important)
+
+`OnPublicOutputClosed`/`OnStageOutputClosed` no llamaban a `NotifyMediaQueueOutputsChanged()`. Estos
+handlers se suscriben al evento `Closed` de las ventanas de salida y pueden dispararse de forma
+independiente de `ClosePublicOutput`/`CloseStageOutput` — por ejemplo, un operador que hace Alt+F4
+con el foco de teclado en la ventana de salida la cierra directamente, sin pasar por
+`ClosePublicOutput`/`CloseStageOutput` (ni `PublicOutputWindow` ni `StageOutputWindow` bloquean esto).
+En ese caso, `_publicOutput`/`_stageOutput` quedaban en `null` pero `MediaNormalizationQueue` nunca se
+enteraba: podía seguir creyendo que había una salida abierta (`anyOutputOpen = true`) incluso después
+de que ambas salidas estuvieran genuinamente cerradas, dejando la cola multimedia pausada
+indefinidamente hasta que algún otro cambio de estado no relacionado disparara una llamada al helper
+en otro punto. No es una violación de seguridad (nunca corre FFmpeg con una salida abierta; el fallo
+es sólo "queda pausada más tiempo del debido"), pero es un hueco real y fácil de alcanzar dado que el
+brief original pedía cubrir cada punto donde cambian `_publicOutput`/`_stageOutput`.
+
+### Cambio
+
+**`src/Renuevo.Presenter/MainWindow.xaml.cs`** (aditivo, sin remover nada existente):
+- `OnPublicOutputClosed`: se agregó `NotifyMediaQueueOutputsChanged();` al final del método, después
+  de `_publicOutput = null;` y `UpdateOpenOutputsButton();`, para que `anyOutputOpen` se recalcule con
+  el estado ya actualizado.
+- `OnStageOutputClosed`: mismo cambio, simétrico, después de `_stageOutput = null;` y
+  `UpdateOpenOutputsButton();`.
+- Las llamadas ya existentes en `ClosePublicOutput`/`CloseStageOutput` (rama `Close()`) quedan
+  redundantes-pero-inofensivas, porque `Window.Close()` dispara estos handlers de forma síncrona antes
+  de retornar — se dejaron intactas, sin remover, tal como pedía el brief.
+
+### Verificación
+
+**Build Release** (`dotnet build RenuevoPresenter.slnx --configuration Release --disable-build-servers -m:1 -nodeReuse:false -p:UseSharedCompilation=false`):
+```
+Compilación correcta.
+    0 Advertencia(s)
+    0 Errores
+Tiempo transcurrido 00:00:11.39
+```
+
+**Suite completa** (`dotnet test tests/Renuevo.Presenter.Tests/Renuevo.Presenter.Tests.csproj --configuration Release --no-build --no-restore --disable-build-servers -m:1 -nodeReuse:false`):
+```
+Correctas! - Con error:     0, Superado:    88, Omitido:     0, Total:    88, Duración: 3 s
+```
+Sin tests nuevos (fix de ciclo de vida de UI WPF, el repo no tiene infraestructura de test de UI —
+coincide con el alcance original de Task 8); sin regresiones, los 88 tests siguen en verde.
+
+**`git diff --check`**: sin salida (sin errores de whitespace).
+
+**`git status --short`** tras el commit: árbol limpio salvo este archivo de reporte (sin `git add` de
+mi parte, según instrucción del controlador).
+
+### Concerns
+
+- No se ejecutó prueba manual (mismo motivo que en la sección "Prueba manual" original: entorno de
+  agente CLI no interactivo, sin sesión de escritorio real ni monitor externo). El fix es puramente
+  aditivo y simétrico a los 5 puntos ya cubiertos y verificados por Task 8, así que el riesgo es bajo,
+  pero la confirmación visual del comportamiento (Alt+F4 sobre una salida y ver que la cola retoma)
+  queda pendiente para una sesión interactiva.
+
+### Commit
+
+Local únicamente, **sin `git push`**:
+```
+ca9b308 fix: notify the media queue when an output window closes directly
+```
+1 archivo modificado: `src/Renuevo.Presenter/MainWindow.xaml.cs` (2 inserciones).

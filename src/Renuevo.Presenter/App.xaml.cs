@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
+using Renuevo.Presenter.Ffmpeg;
 using Renuevo.Presenter.Library;
 using Renuevo.Presenter.Presentation;
 
@@ -15,6 +16,8 @@ public partial class App : System.Windows.Application
     public SongLibrary SongLibrary { get; private set; } = null!;
     public PlaylistLibrary PlaylistLibrary { get; private set; } = null!;
     public BibleLibrary BibleLibrary { get; private set; } = null!;
+    public MediaLibrary MediaLibrary { get; private set; } = null!;
+    public MediaNormalizationQueue MediaNormalizationQueue { get; private set; } = null!;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -27,6 +30,19 @@ public partial class App : System.Windows.Application
         SongLibrary = new SongLibrary(LibraryDatabase);
         PlaylistLibrary = new PlaylistLibrary(LibraryDatabase);
         BibleLibrary = new BibleLibrary(LibraryDatabase);
+        MediaLibrary = new MediaLibrary(LibraryDatabase);
+        MediaLibrary.ResetRunningJobsToQueued();
+        var mediaRootDirectory = Path.Combine(libraryDirectory, "media");
+        var mediaTmpDirectory = Path.Combine(mediaRootDirectory, "tmp");
+        if (Directory.Exists(mediaTmpDirectory))
+        {
+            Directory.Delete(mediaTmpDirectory, recursive: true);
+        }
+        MediaNormalizationQueue = new MediaNormalizationQueue(
+            MediaLibrary,
+            mediaRootDirectory,
+            FfmpegTools.FfmpegPath,
+            FfmpegTools.FfprobePath);
         base.OnStartup(e);
         Session.Load(new PresentationItemSnapshot(
             Guid.NewGuid(),
@@ -40,6 +56,7 @@ public partial class App : System.Windows.Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        MediaNormalizationQueue?.Dispose();
         LibraryDatabase?.Dispose();
         base.OnExit(e);
     }

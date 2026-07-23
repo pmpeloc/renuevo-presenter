@@ -17,16 +17,19 @@ public sealed class MediaLibrary
         var id = Guid.NewGuid();
         var now = DateTimeOffset.UtcNow;
 
-        using var command = _database.Connection.CreateCommand();
-        command.CommandText = """
-            INSERT INTO media (id, original_path, status, created_at, updated_at)
-            VALUES ($id, $originalPath, 'pending', $createdAt, $updatedAt);
-            """;
-        command.Parameters.AddWithValue("$id", id.ToString());
-        command.Parameters.AddWithValue("$originalPath", originalPath);
-        command.Parameters.AddWithValue("$createdAt", now.ToString("o"));
-        command.Parameters.AddWithValue("$updatedAt", now.ToString("o"));
-        command.ExecuteNonQuery();
+        lock (_database.ConnectionLock)
+        {
+            using var command = _database.Connection.CreateCommand();
+            command.CommandText = """
+                INSERT INTO media (id, original_path, status, created_at, updated_at)
+                VALUES ($id, $originalPath, 'pending', $createdAt, $updatedAt);
+                """;
+            command.Parameters.AddWithValue("$id", id.ToString());
+            command.Parameters.AddWithValue("$originalPath", originalPath);
+            command.Parameters.AddWithValue("$createdAt", now.ToString("o"));
+            command.Parameters.AddWithValue("$updatedAt", now.ToString("o"));
+            command.ExecuteNonQuery();
+        }
 
         return new MediaRecord(id, originalPath, null, null, false, null, "pending", null, now, now, null);
     }
@@ -36,53 +39,62 @@ public sealed class MediaLibrary
         var id = Guid.NewGuid();
         var now = DateTimeOffset.UtcNow;
 
-        using var command = _database.Connection.CreateCommand();
-        command.CommandText = """
-            INSERT INTO ffmpeg_jobs (id, media_id, kind, state, attempts, created_at, updated_at)
-            VALUES ($id, $mediaId, $kind, 'queued', 0, $createdAt, $updatedAt);
-            """;
-        command.Parameters.AddWithValue("$id", id.ToString());
-        command.Parameters.AddWithValue("$mediaId", mediaId.ToString());
-        command.Parameters.AddWithValue("$kind", kind);
-        command.Parameters.AddWithValue("$createdAt", now.ToString("o"));
-        command.Parameters.AddWithValue("$updatedAt", now.ToString("o"));
-        command.ExecuteNonQuery();
+        lock (_database.ConnectionLock)
+        {
+            using var command = _database.Connection.CreateCommand();
+            command.CommandText = """
+                INSERT INTO ffmpeg_jobs (id, media_id, kind, state, attempts, created_at, updated_at)
+                VALUES ($id, $mediaId, $kind, 'queued', 0, $createdAt, $updatedAt);
+                """;
+            command.Parameters.AddWithValue("$id", id.ToString());
+            command.Parameters.AddWithValue("$mediaId", mediaId.ToString());
+            command.Parameters.AddWithValue("$kind", kind);
+            command.Parameters.AddWithValue("$createdAt", now.ToString("o"));
+            command.Parameters.AddWithValue("$updatedAt", now.ToString("o"));
+            command.ExecuteNonQuery();
+        }
 
         return new MediaJobRecord(id, mediaId, kind, "queued", 0, null, now, now);
     }
 
     public MediaJobRecord? NextQueuedJob()
     {
-        using var command = _database.Connection.CreateCommand();
-        command.CommandText = """
-            SELECT id, media_id, kind, state, attempts, error_message, created_at, updated_at
-            FROM ffmpeg_jobs
-            WHERE state = 'queued'
-            ORDER BY created_at ASC
-            LIMIT 1;
-            """;
+        lock (_database.ConnectionLock)
+        {
+            using var command = _database.Connection.CreateCommand();
+            command.CommandText = """
+                SELECT id, media_id, kind, state, attempts, error_message, created_at, updated_at
+                FROM ffmpeg_jobs
+                WHERE state = 'queued'
+                ORDER BY created_at ASC
+                LIMIT 1;
+                """;
 
-        using var reader = command.ExecuteReader();
-        return reader.Read() ? ReadJob(reader) : null;
+            using var reader = command.ExecuteReader();
+            return reader.Read() ? ReadJob(reader) : null;
+        }
     }
 
     public void MarkJobRunning(Guid jobId, Guid mediaId, string kind)
     {
         var now = DateTimeOffset.UtcNow;
 
-        using var updateJob = _database.Connection.CreateCommand();
-        updateJob.CommandText = "UPDATE ffmpeg_jobs SET state = 'running', updated_at = $updatedAt WHERE id = $id;";
-        updateJob.Parameters.AddWithValue("$updatedAt", now.ToString("o"));
-        updateJob.Parameters.AddWithValue("$id", jobId.ToString());
-        updateJob.ExecuteNonQuery();
-
-        if (kind == "master")
+        lock (_database.ConnectionLock)
         {
-            using var updateMedia = _database.Connection.CreateCommand();
-            updateMedia.CommandText = "UPDATE media SET status = 'processing', updated_at = $updatedAt WHERE id = $id;";
-            updateMedia.Parameters.AddWithValue("$updatedAt", now.ToString("o"));
-            updateMedia.Parameters.AddWithValue("$id", mediaId.ToString());
-            updateMedia.ExecuteNonQuery();
+            using var updateJob = _database.Connection.CreateCommand();
+            updateJob.CommandText = "UPDATE ffmpeg_jobs SET state = 'running', updated_at = $updatedAt WHERE id = $id;";
+            updateJob.Parameters.AddWithValue("$updatedAt", now.ToString("o"));
+            updateJob.Parameters.AddWithValue("$id", jobId.ToString());
+            updateJob.ExecuteNonQuery();
+
+            if (kind == "master")
+            {
+                using var updateMedia = _database.Connection.CreateCommand();
+                updateMedia.CommandText = "UPDATE media SET status = 'processing', updated_at = $updatedAt WHERE id = $id;";
+                updateMedia.Parameters.AddWithValue("$updatedAt", now.ToString("o"));
+                updateMedia.Parameters.AddWithValue("$id", mediaId.ToString());
+                updateMedia.ExecuteNonQuery();
+            }
         }
     }
 
@@ -90,82 +102,94 @@ public sealed class MediaLibrary
     {
         var now = DateTimeOffset.UtcNow;
 
-        using var updateJob = _database.Connection.CreateCommand();
-        updateJob.CommandText = "UPDATE ffmpeg_jobs SET state = 'done', updated_at = $updatedAt WHERE id = $id;";
-        updateJob.Parameters.AddWithValue("$updatedAt", now.ToString("o"));
-        updateJob.Parameters.AddWithValue("$id", jobId.ToString());
-        updateJob.ExecuteNonQuery();
+        lock (_database.ConnectionLock)
+        {
+            using var updateJob = _database.Connection.CreateCommand();
+            updateJob.CommandText = "UPDATE ffmpeg_jobs SET state = 'done', updated_at = $updatedAt WHERE id = $id;";
+            updateJob.Parameters.AddWithValue("$updatedAt", now.ToString("o"));
+            updateJob.Parameters.AddWithValue("$id", jobId.ToString());
+            updateJob.ExecuteNonQuery();
 
-        using var updateMedia = _database.Connection.CreateCommand();
-        updateMedia.CommandText = """
-            UPDATE media
-            SET master_path = $masterPath, has_audio = $hasAudio, duration_seconds = $durationSeconds,
-                status = 'ready', updated_at = $updatedAt
-            WHERE id = $id;
-            """;
-        updateMedia.Parameters.AddWithValue("$masterPath", masterPath);
-        updateMedia.Parameters.AddWithValue("$hasAudio", hasAudio ? 1 : 0);
-        updateMedia.Parameters.AddWithValue("$durationSeconds", durationSeconds);
-        updateMedia.Parameters.AddWithValue("$updatedAt", now.ToString("o"));
-        updateMedia.Parameters.AddWithValue("$id", mediaId.ToString());
-        updateMedia.ExecuteNonQuery();
+            using var updateMedia = _database.Connection.CreateCommand();
+            updateMedia.CommandText = """
+                UPDATE media
+                SET master_path = $masterPath, has_audio = $hasAudio, duration_seconds = $durationSeconds,
+                    status = 'ready', updated_at = $updatedAt
+                WHERE id = $id;
+                """;
+            updateMedia.Parameters.AddWithValue("$masterPath", masterPath);
+            updateMedia.Parameters.AddWithValue("$hasAudio", hasAudio ? 1 : 0);
+            updateMedia.Parameters.AddWithValue("$durationSeconds", durationSeconds);
+            updateMedia.Parameters.AddWithValue("$updatedAt", now.ToString("o"));
+            updateMedia.Parameters.AddWithValue("$id", mediaId.ToString());
+            updateMedia.ExecuteNonQuery();
+        }
     }
 
     public void FailJob(Guid jobId, Guid mediaId, string errorMessage)
     {
         var now = DateTimeOffset.UtcNow;
 
-        using var updateJob = _database.Connection.CreateCommand();
-        updateJob.CommandText = """
-            UPDATE ffmpeg_jobs SET state = 'failed', error_message = $errorMessage, updated_at = $updatedAt
-            WHERE id = $id;
-            """;
-        updateJob.Parameters.AddWithValue("$errorMessage", errorMessage);
-        updateJob.Parameters.AddWithValue("$updatedAt", now.ToString("o"));
-        updateJob.Parameters.AddWithValue("$id", jobId.ToString());
-        updateJob.ExecuteNonQuery();
+        lock (_database.ConnectionLock)
+        {
+            using var updateJob = _database.Connection.CreateCommand();
+            updateJob.CommandText = """
+                UPDATE ffmpeg_jobs SET state = 'failed', error_message = $errorMessage, updated_at = $updatedAt
+                WHERE id = $id;
+                """;
+            updateJob.Parameters.AddWithValue("$errorMessage", errorMessage);
+            updateJob.Parameters.AddWithValue("$updatedAt", now.ToString("o"));
+            updateJob.Parameters.AddWithValue("$id", jobId.ToString());
+            updateJob.ExecuteNonQuery();
 
-        using var updateMedia = _database.Connection.CreateCommand();
-        updateMedia.CommandText = """
-            UPDATE media SET status = 'failed', error_message = $errorMessage, updated_at = $updatedAt
-            WHERE id = $id;
-            """;
-        updateMedia.Parameters.AddWithValue("$errorMessage", errorMessage);
-        updateMedia.Parameters.AddWithValue("$updatedAt", now.ToString("o"));
-        updateMedia.Parameters.AddWithValue("$id", mediaId.ToString());
-        updateMedia.ExecuteNonQuery();
+            using var updateMedia = _database.Connection.CreateCommand();
+            updateMedia.CommandText = """
+                UPDATE media SET status = 'failed', error_message = $errorMessage, updated_at = $updatedAt
+                WHERE id = $id;
+                """;
+            updateMedia.Parameters.AddWithValue("$errorMessage", errorMessage);
+            updateMedia.Parameters.AddWithValue("$updatedAt", now.ToString("o"));
+            updateMedia.Parameters.AddWithValue("$id", mediaId.ToString());
+            updateMedia.ExecuteNonQuery();
+        }
     }
 
     public void RequeueInterruptedJob(Guid jobId, Guid mediaId)
     {
         var now = DateTimeOffset.UtcNow;
 
-        using var updateJob = _database.Connection.CreateCommand();
-        updateJob.CommandText = "UPDATE ffmpeg_jobs SET state = 'queued', updated_at = $updatedAt WHERE id = $id;";
-        updateJob.Parameters.AddWithValue("$updatedAt", now.ToString("o"));
-        updateJob.Parameters.AddWithValue("$id", jobId.ToString());
-        updateJob.ExecuteNonQuery();
+        lock (_database.ConnectionLock)
+        {
+            using var updateJob = _database.Connection.CreateCommand();
+            updateJob.CommandText = "UPDATE ffmpeg_jobs SET state = 'queued', updated_at = $updatedAt WHERE id = $id;";
+            updateJob.Parameters.AddWithValue("$updatedAt", now.ToString("o"));
+            updateJob.Parameters.AddWithValue("$id", jobId.ToString());
+            updateJob.ExecuteNonQuery();
 
-        using var updateMedia = _database.Connection.CreateCommand();
-        updateMedia.CommandText = "UPDATE media SET status = 'pending', updated_at = $updatedAt WHERE id = $id;";
-        updateMedia.Parameters.AddWithValue("$updatedAt", now.ToString("o"));
-        updateMedia.Parameters.AddWithValue("$id", mediaId.ToString());
-        updateMedia.ExecuteNonQuery();
+            using var updateMedia = _database.Connection.CreateCommand();
+            updateMedia.CommandText = "UPDATE media SET status = 'pending', updated_at = $updatedAt WHERE id = $id;";
+            updateMedia.Parameters.AddWithValue("$updatedAt", now.ToString("o"));
+            updateMedia.Parameters.AddWithValue("$id", mediaId.ToString());
+            updateMedia.ExecuteNonQuery();
+        }
     }
 
     public MediaRecord? Find(Guid id)
     {
-        using var command = _database.Connection.CreateCommand();
-        command.CommandText = """
-            SELECT id, original_path, master_path, variant_720p_path, has_audio, duration_seconds,
-                   status, error_message, created_at, updated_at, deleted_at
-            FROM media
-            WHERE id = $id;
-            """;
-        command.Parameters.AddWithValue("$id", id.ToString());
+        lock (_database.ConnectionLock)
+        {
+            using var command = _database.Connection.CreateCommand();
+            command.CommandText = """
+                SELECT id, original_path, master_path, variant_720p_path, has_audio, duration_seconds,
+                       status, error_message, created_at, updated_at, deleted_at
+                FROM media
+                WHERE id = $id;
+                """;
+            command.Parameters.AddWithValue("$id", id.ToString());
 
-        using var reader = command.ExecuteReader();
-        return reader.Read() ? ReadMedia(reader) : null;
+            using var reader = command.ExecuteReader();
+            return reader.Read() ? ReadMedia(reader) : null;
+        }
     }
 
     private static MediaRecord ReadMedia(SqliteDataReader reader) => new(
@@ -183,38 +207,44 @@ public sealed class MediaLibrary
 
     public IReadOnlyList<MediaRecord> List()
     {
-        using var command = _database.Connection.CreateCommand();
-        command.CommandText = """
-            SELECT id, original_path, master_path, variant_720p_path, has_audio, duration_seconds,
-                   status, error_message, created_at, updated_at, deleted_at
-            FROM media
-            WHERE deleted_at IS NULL
-            ORDER BY created_at ASC;
-            """;
-
-        using var reader = command.ExecuteReader();
-        var results = new List<MediaRecord>();
-        while (reader.Read())
+        lock (_database.ConnectionLock)
         {
-            results.Add(ReadMedia(reader));
-        }
+            using var command = _database.Connection.CreateCommand();
+            command.CommandText = """
+                SELECT id, original_path, master_path, variant_720p_path, has_audio, duration_seconds,
+                       status, error_message, created_at, updated_at, deleted_at
+                FROM media
+                WHERE deleted_at IS NULL
+                ORDER BY created_at ASC;
+                """;
 
-        return results;
+            using var reader = command.ExecuteReader();
+            var results = new List<MediaRecord>();
+            while (reader.Read())
+            {
+                results.Add(ReadMedia(reader));
+            }
+
+            return results;
+        }
     }
 
     public void ResetRunningJobsToQueued()
     {
         var now = DateTimeOffset.UtcNow;
 
-        using var updateJobs = _database.Connection.CreateCommand();
-        updateJobs.CommandText = "UPDATE ffmpeg_jobs SET state = 'queued', updated_at = $updatedAt WHERE state = 'running';";
-        updateJobs.Parameters.AddWithValue("$updatedAt", now.ToString("o"));
-        updateJobs.ExecuteNonQuery();
+        lock (_database.ConnectionLock)
+        {
+            using var updateJobs = _database.Connection.CreateCommand();
+            updateJobs.CommandText = "UPDATE ffmpeg_jobs SET state = 'queued', updated_at = $updatedAt WHERE state = 'running';";
+            updateJobs.Parameters.AddWithValue("$updatedAt", now.ToString("o"));
+            updateJobs.ExecuteNonQuery();
 
-        using var updateMedia = _database.Connection.CreateCommand();
-        updateMedia.CommandText = "UPDATE media SET status = 'pending', updated_at = $updatedAt WHERE status = 'processing';";
-        updateMedia.Parameters.AddWithValue("$updatedAt", now.ToString("o"));
-        updateMedia.ExecuteNonQuery();
+            using var updateMedia = _database.Connection.CreateCommand();
+            updateMedia.CommandText = "UPDATE media SET status = 'pending', updated_at = $updatedAt WHERE status = 'processing';";
+            updateMedia.Parameters.AddWithValue("$updatedAt", now.ToString("o"));
+            updateMedia.ExecuteNonQuery();
+        }
     }
 
     private static MediaJobRecord ReadJob(SqliteDataReader reader) => new(

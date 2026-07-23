@@ -20,18 +20,21 @@ public sealed class SongLibrary
         var updatedAt = DateTimeOffset.UtcNow;
         const int revision = 1;
 
-        using var command = _database.Connection.CreateCommand();
-        command.CommandText = """
-            INSERT INTO songs (id, title, search_text, payload, revision, updated_at)
-            VALUES ($id, $title, $searchText, $payload, $revision, $updatedAt);
-            """;
-        command.Parameters.AddWithValue("$id", id.ToString());
-        command.Parameters.AddWithValue("$title", draft.Title);
-        command.Parameters.AddWithValue("$searchText", Normalize(draft.Title));
-        command.Parameters.AddWithValue("$payload", SerializePayload(draft));
-        command.Parameters.AddWithValue("$revision", revision);
-        command.Parameters.AddWithValue("$updatedAt", updatedAt.ToString("o"));
-        command.ExecuteNonQuery();
+        lock (_database.ConnectionLock)
+        {
+            using var command = _database.Connection.CreateCommand();
+            command.CommandText = """
+                INSERT INTO songs (id, title, search_text, payload, revision, updated_at)
+                VALUES ($id, $title, $searchText, $payload, $revision, $updatedAt);
+                """;
+            command.Parameters.AddWithValue("$id", id.ToString());
+            command.Parameters.AddWithValue("$title", draft.Title);
+            command.Parameters.AddWithValue("$searchText", Normalize(draft.Title));
+            command.Parameters.AddWithValue("$payload", SerializePayload(draft));
+            command.Parameters.AddWithValue("$revision", revision);
+            command.Parameters.AddWithValue("$updatedAt", updatedAt.ToString("o"));
+            command.ExecuteNonQuery();
+        }
 
         return new SongRecord(
             id,
@@ -52,44 +55,50 @@ public sealed class SongLibrary
 
     public SongRecord? Find(Guid id)
     {
-        using var command = _database.Connection.CreateCommand();
-        command.CommandText = """
-            SELECT id, title, payload, revision, updated_at, deleted_at
-            FROM songs
-            WHERE id = $id;
-            """;
-        command.Parameters.AddWithValue("$id", id.ToString());
+        lock (_database.ConnectionLock)
+        {
+            using var command = _database.Connection.CreateCommand();
+            command.CommandText = """
+                SELECT id, title, payload, revision, updated_at, deleted_at
+                FROM songs
+                WHERE id = $id;
+                """;
+            command.Parameters.AddWithValue("$id", id.ToString());
 
-        using var reader = command.ExecuteReader();
-        return reader.Read() ? ReadRecord(reader) : null;
+            using var reader = command.ExecuteReader();
+            return reader.Read() ? ReadRecord(reader) : null;
+        }
     }
 
     public IReadOnlyList<SongSummary> Search(string? titleFilter)
     {
-        using var command = _database.Connection.CreateCommand();
-        if (string.IsNullOrWhiteSpace(titleFilter))
+        lock (_database.ConnectionLock)
         {
-            command.CommandText = "SELECT id, title FROM songs WHERE deleted_at IS NULL ORDER BY title COLLATE NOCASE;";
-        }
-        else
-        {
-            command.CommandText = """
-                SELECT id, title
-                FROM songs
-                WHERE deleted_at IS NULL AND search_text LIKE $pattern
-                ORDER BY title COLLATE NOCASE;
-                """;
-            command.Parameters.AddWithValue("$pattern", $"%{Normalize(titleFilter)}%");
-        }
+            using var command = _database.Connection.CreateCommand();
+            if (string.IsNullOrWhiteSpace(titleFilter))
+            {
+                command.CommandText = "SELECT id, title FROM songs WHERE deleted_at IS NULL ORDER BY title COLLATE NOCASE;";
+            }
+            else
+            {
+                command.CommandText = """
+                    SELECT id, title
+                    FROM songs
+                    WHERE deleted_at IS NULL AND search_text LIKE $pattern
+                    ORDER BY title COLLATE NOCASE;
+                    """;
+                command.Parameters.AddWithValue("$pattern", $"%{Normalize(titleFilter)}%");
+            }
 
-        using var reader = command.ExecuteReader();
-        var results = new List<SongSummary>();
-        while (reader.Read())
-        {
-            results.Add(new SongSummary(Guid.Parse(reader.GetString(0)), reader.GetString(1)));
-        }
+            using var reader = command.ExecuteReader();
+            var results = new List<SongSummary>();
+            while (reader.Read())
+            {
+                results.Add(new SongSummary(Guid.Parse(reader.GetString(0)), reader.GetString(1)));
+            }
 
-        return results;
+            return results;
+        }
     }
 
     public SongRecord Update(Guid id, int expectedRevision, SongDraft draft)
@@ -97,29 +106,33 @@ public sealed class SongLibrary
         var revision = expectedRevision + 1;
         var updatedAt = DateTimeOffset.UtcNow;
 
-        using var command = _database.Connection.CreateCommand();
-        command.CommandText = """
-            UPDATE songs
-            SET title = $title, search_text = $searchText, payload = $payload,
-                revision = $revision, updated_at = $updatedAt
-            WHERE id = $id AND revision = $expectedRevision
-            RETURNING deleted_at;
-            """;
-        command.Parameters.AddWithValue("$title", draft.Title);
-        command.Parameters.AddWithValue("$searchText", Normalize(draft.Title));
-        command.Parameters.AddWithValue("$payload", SerializePayload(draft));
-        command.Parameters.AddWithValue("$revision", revision);
-        command.Parameters.AddWithValue("$updatedAt", updatedAt.ToString("o"));
-        command.Parameters.AddWithValue("$id", id.ToString());
-        command.Parameters.AddWithValue("$expectedRevision", expectedRevision);
-
-        using var reader = command.ExecuteReader();
-        if (!reader.Read())
+        DateTimeOffset? deletedAt;
+        lock (_database.ConnectionLock)
         {
-            throw new ConcurrencyException(id);
-        }
+            using var command = _database.Connection.CreateCommand();
+            command.CommandText = """
+                UPDATE songs
+                SET title = $title, search_text = $searchText, payload = $payload,
+                    revision = $revision, updated_at = $updatedAt
+                WHERE id = $id AND revision = $expectedRevision
+                RETURNING deleted_at;
+                """;
+            command.Parameters.AddWithValue("$title", draft.Title);
+            command.Parameters.AddWithValue("$searchText", Normalize(draft.Title));
+            command.Parameters.AddWithValue("$payload", SerializePayload(draft));
+            command.Parameters.AddWithValue("$revision", revision);
+            command.Parameters.AddWithValue("$updatedAt", updatedAt.ToString("o"));
+            command.Parameters.AddWithValue("$id", id.ToString());
+            command.Parameters.AddWithValue("$expectedRevision", expectedRevision);
 
-        var deletedAt = reader.IsDBNull(0) ? (DateTimeOffset?)null : ParseTimestamp(reader.GetString(0));
+            using var reader = command.ExecuteReader();
+            if (!reader.Read())
+            {
+                throw new ConcurrencyException(id);
+            }
+
+            deletedAt = reader.IsDBNull(0) ? (DateTimeOffset?)null : ParseTimestamp(reader.GetString(0));
+        }
 
         return new SongRecord(
             id,
@@ -140,11 +153,14 @@ public sealed class SongLibrary
 
     public void Delete(Guid id)
     {
-        using var command = _database.Connection.CreateCommand();
-        command.CommandText = "UPDATE songs SET deleted_at = $deletedAt WHERE id = $id;";
-        command.Parameters.AddWithValue("$deletedAt", DateTimeOffset.UtcNow.ToString("o"));
-        command.Parameters.AddWithValue("$id", id.ToString());
-        command.ExecuteNonQuery();
+        lock (_database.ConnectionLock)
+        {
+            using var command = _database.Connection.CreateCommand();
+            command.CommandText = "UPDATE songs SET deleted_at = $deletedAt WHERE id = $id;";
+            command.Parameters.AddWithValue("$deletedAt", DateTimeOffset.UtcNow.ToString("o"));
+            command.Parameters.AddWithValue("$id", id.ToString());
+            command.ExecuteNonQuery();
+        }
     }
 
     private static SongRecord ReadRecord(SqliteDataReader reader)

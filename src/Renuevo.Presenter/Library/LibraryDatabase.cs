@@ -96,5 +96,15 @@ public sealed class LibraryDatabase : IDisposable
 
     public SqliteConnection Connection { get; }
 
+    // Microsoft.Data.Sqlite does not guarantee thread-safety for concurrent use of one
+    // SqliteConnection/SqliteCommand instance from multiple threads. LibraryDatabase holds
+    // exactly one shared SqliteConnection, and MediaNormalizationQueue's background thread calls
+    // MediaLibrary concurrently with the UI/test thread calling any of the four library classes
+    // over that same connection - every touch of Connection across SongLibrary, PlaylistLibrary,
+    // BibleLibrary and MediaLibrary must be serialized under this lock (`lock` on Monitor is
+    // reentrant per-thread, so a library method calling another library method on the same
+    // thread while already holding this lock is safe).
+    public object ConnectionLock { get; } = new();
+
     public void Dispose() => Connection.Dispose();
 }

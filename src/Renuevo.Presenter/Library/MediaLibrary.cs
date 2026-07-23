@@ -126,9 +126,63 @@ public sealed class MediaLibrary
         }
     }
 
-    public void FailJob(Guid jobId, Guid mediaId, string errorMessage)
+    public MediaJobRecord EnqueueVariantJob(Guid mediaId)
+    {
+        var id = Guid.NewGuid();
+        var now = DateTimeOffset.UtcNow;
+
+        lock (_database.ConnectionLock)
+        {
+            using var insertJob = _database.Connection.CreateCommand();
+            insertJob.CommandText = """
+                INSERT INTO ffmpeg_jobs (id, media_id, kind, state, attempts, created_at, updated_at)
+                VALUES ($id, $mediaId, 'variant_720p', 'queued', 0, $createdAt, $updatedAt);
+                """;
+            insertJob.Parameters.AddWithValue("$id", id.ToString());
+            insertJob.Parameters.AddWithValue("$mediaId", mediaId.ToString());
+            insertJob.Parameters.AddWithValue("$createdAt", now.ToString("o"));
+            insertJob.Parameters.AddWithValue("$updatedAt", now.ToString("o"));
+            insertJob.ExecuteNonQuery();
+
+            using var updateMedia = _database.Connection.CreateCommand();
+            updateMedia.CommandText = "UPDATE media SET status = 'optimizing', updated_at = $updatedAt WHERE id = $id;";
+            updateMedia.Parameters.AddWithValue("$updatedAt", now.ToString("o"));
+            updateMedia.Parameters.AddWithValue("$id", mediaId.ToString());
+            updateMedia.ExecuteNonQuery();
+        }
+
+        return new MediaJobRecord(id, mediaId, "variant_720p", "queued", 0, null, now, now);
+    }
+
+    public void CompleteVariantJob(Guid jobId, Guid mediaId, string variant720pPath)
     {
         var now = DateTimeOffset.UtcNow;
+
+        lock (_database.ConnectionLock)
+        {
+            using var updateJob = _database.Connection.CreateCommand();
+            updateJob.CommandText = "UPDATE ffmpeg_jobs SET state = 'done', updated_at = $updatedAt WHERE id = $id;";
+            updateJob.Parameters.AddWithValue("$updatedAt", now.ToString("o"));
+            updateJob.Parameters.AddWithValue("$id", jobId.ToString());
+            updateJob.ExecuteNonQuery();
+
+            using var updateMedia = _database.Connection.CreateCommand();
+            updateMedia.CommandText = """
+                UPDATE media
+                SET variant_720p_path = $variant720pPath, status = 'ready', error_message = NULL, updated_at = $updatedAt
+                WHERE id = $id;
+                """;
+            updateMedia.Parameters.AddWithValue("$variant720pPath", variant720pPath);
+            updateMedia.Parameters.AddWithValue("$updatedAt", now.ToString("o"));
+            updateMedia.Parameters.AddWithValue("$id", mediaId.ToString());
+            updateMedia.ExecuteNonQuery();
+        }
+    }
+
+    public void FailJob(Guid jobId, Guid mediaId, string kind, string errorMessage)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var mediaStatus = kind == "master" ? "failed" : "ready";
 
         lock (_database.ConnectionLock)
         {
@@ -144,9 +198,10 @@ public sealed class MediaLibrary
 
             using var updateMedia = _database.Connection.CreateCommand();
             updateMedia.CommandText = """
-                UPDATE media SET status = 'failed', error_message = $errorMessage, updated_at = $updatedAt
+                UPDATE media SET status = $status, error_message = $errorMessage, updated_at = $updatedAt
                 WHERE id = $id;
                 """;
+            updateMedia.Parameters.AddWithValue("$status", mediaStatus);
             updateMedia.Parameters.AddWithValue("$errorMessage", errorMessage);
             updateMedia.Parameters.AddWithValue("$updatedAt", now.ToString("o"));
             updateMedia.Parameters.AddWithValue("$id", mediaId.ToString());
@@ -154,9 +209,10 @@ public sealed class MediaLibrary
         }
     }
 
-    public void RequeueInterruptedJob(Guid jobId, Guid mediaId)
+    public void RequeueInterruptedJob(Guid jobId, Guid mediaId, string kind)
     {
         var now = DateTimeOffset.UtcNow;
+        var mediaStatus = kind == "master" ? "pending" : "ready";
 
         lock (_database.ConnectionLock)
         {
@@ -167,7 +223,8 @@ public sealed class MediaLibrary
             updateJob.ExecuteNonQuery();
 
             using var updateMedia = _database.Connection.CreateCommand();
-            updateMedia.CommandText = "UPDATE media SET status = 'pending', updated_at = $updatedAt WHERE id = $id;";
+            updateMedia.CommandText = "UPDATE media SET status = $status, updated_at = $updatedAt WHERE id = $id;";
+            updateMedia.Parameters.AddWithValue("$status", mediaStatus);
             updateMedia.Parameters.AddWithValue("$updatedAt", now.ToString("o"));
             updateMedia.Parameters.AddWithValue("$id", mediaId.ToString());
             updateMedia.ExecuteNonQuery();

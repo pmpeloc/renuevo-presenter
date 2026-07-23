@@ -291,13 +291,13 @@ public sealed class MediaNormalizationQueue : IDisposable
         // not atomic, and FailJob running first leaves an observable window where the job reads
         // as terminally failed while its tmp directory still exists on disk.
         TryDeleteDirectory(tmpDirectory);
-        _library.FailJob(job.Id, job.MediaId, errorMessage);
+        _library.FailJob(job.Id, job.MediaId, "master", errorMessage);
     }
 
     private void RequeueAndCleanUp(MediaJobRecord job, string tmpDirectory)
     {
         TryDeleteDirectory(tmpDirectory);
-        _library.RequeueInterruptedJob(job.Id, job.MediaId);
+        _library.RequeueInterruptedJob(job.Id, job.MediaId, "master");
     }
 
     // Design section 8, "FFmpeg — normalización a máster". ArgumentList (via ProcessRunner)

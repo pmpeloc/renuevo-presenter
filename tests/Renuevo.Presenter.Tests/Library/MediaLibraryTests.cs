@@ -124,7 +124,7 @@ public sealed class MediaLibraryTests : IDisposable
         var job = _library.EnqueueJob(media.Id, "master");
         _library.MarkJobRunning(job.Id, media.Id, "master");
 
-        _library.FailJob(job.Id, media.Id, "códec de video no soportado");
+        _library.FailJob(job.Id, media.Id, "master", "códec de video no soportado");
 
         var updated = _library.Find(media.Id)!;
         Assert.Equal("failed", updated.Status);
@@ -139,7 +139,7 @@ public sealed class MediaLibraryTests : IDisposable
         var job = _library.EnqueueJob(media.Id, "master");
         _library.MarkJobRunning(job.Id, media.Id, "master");
 
-        _library.RequeueInterruptedJob(job.Id, media.Id);
+        _library.RequeueInterruptedJob(job.Id, media.Id, "master");
 
         Assert.Equal("queued", ReadJobState(job.Id));
         Assert.Equal(0, ReadJobAttempts(job.Id));
@@ -152,6 +152,82 @@ public sealed class MediaLibraryTests : IDisposable
         command.CommandText = "SELECT attempts FROM ffmpeg_jobs WHERE id = $id;";
         command.Parameters.AddWithValue("$id", jobId.ToString());
         return Convert.ToInt32(command.ExecuteScalar());
+    }
+
+    [Fact]
+    public void EnqueueVariantJobSetsOptimizingImmediately()
+    {
+        var media = _library.Create(@"C:\videos\intro.mp4");
+        var masterJob = _library.EnqueueJob(media.Id, "master");
+        _library.MarkJobRunning(masterJob.Id, media.Id, "master");
+        _library.CompleteMasterJob(masterJob.Id, media.Id, @"C:\lib\media\master\intro.mp4", true, 12.5);
+
+        var job = _library.EnqueueVariantJob(media.Id);
+
+        Assert.NotEqual(Guid.Empty, job.Id);
+        Assert.Equal(media.Id, job.MediaId);
+        Assert.Equal("variant_720p", job.Kind);
+        Assert.Equal("queued", job.State);
+        Assert.Equal(0, job.Attempts);
+        Assert.Equal("optimizing", _library.Find(media.Id)!.Status);
+    }
+
+    [Fact]
+    public void CompleteVariantJobSetsVariantPathAndKeepsMediaReady()
+    {
+        var media = _library.Create(@"C:\videos\intro.mp4");
+        var masterJob = _library.EnqueueJob(media.Id, "master");
+        _library.MarkJobRunning(masterJob.Id, media.Id, "master");
+        _library.CompleteMasterJob(masterJob.Id, media.Id, @"C:\lib\media\master\intro.mp4", true, 12.5);
+        var job = _library.EnqueueVariantJob(media.Id);
+        _library.MarkJobRunning(job.Id, media.Id, "variant_720p");
+
+        _library.CompleteVariantJob(job.Id, media.Id, @"C:\lib\media\variant720p\intro.mp4");
+
+        var updated = _library.Find(media.Id)!;
+        Assert.Equal(@"C:\lib\media\variant720p\intro.mp4", updated.Variant720pPath);
+        Assert.Equal("ready", updated.Status);
+        Assert.Null(updated.ErrorMessage);
+        Assert.Equal("done", ReadJobState(job.Id));
+    }
+
+    [Fact]
+    public void FailJobOnVariantRevertsToReadyButKeepsMasterUsable()
+    {
+        var media = _library.Create(@"C:\videos\intro.mp4");
+        var masterJob = _library.EnqueueJob(media.Id, "master");
+        _library.MarkJobRunning(masterJob.Id, media.Id, "master");
+        _library.CompleteMasterJob(masterJob.Id, media.Id, @"C:\lib\media\master\intro.mp4", true, 12.5);
+        var job = _library.EnqueueVariantJob(media.Id);
+        _library.MarkJobRunning(job.Id, media.Id, "variant_720p");
+
+        _library.FailJob(job.Id, media.Id, "variant_720p", "códec de video no soportado");
+
+        var updated = _library.Find(media.Id)!;
+        Assert.Equal("ready", updated.Status);
+        Assert.Equal(@"C:\lib\media\master\intro.mp4", updated.MasterPath);
+        Assert.Null(updated.Variant720pPath);
+        Assert.Equal("códec de video no soportado", updated.ErrorMessage);
+        Assert.Equal("failed", ReadJobState(job.Id));
+    }
+
+    [Fact]
+    public void RequeueInterruptedJobOnVariantRevertsToReadyKeepingMaster()
+    {
+        var media = _library.Create(@"C:\videos\intro.mp4");
+        var masterJob = _library.EnqueueJob(media.Id, "master");
+        _library.MarkJobRunning(masterJob.Id, media.Id, "master");
+        _library.CompleteMasterJob(masterJob.Id, media.Id, @"C:\lib\media\master\intro.mp4", true, 12.5);
+        var job = _library.EnqueueVariantJob(media.Id);
+        _library.MarkJobRunning(job.Id, media.Id, "variant_720p");
+
+        _library.RequeueInterruptedJob(job.Id, media.Id, "variant_720p");
+
+        Assert.Equal("queued", ReadJobState(job.Id));
+        Assert.Equal(0, ReadJobAttempts(job.Id));
+        var updated = _library.Find(media.Id)!;
+        Assert.Equal("ready", updated.Status);
+        Assert.Equal(@"C:\lib\media\master\intro.mp4", updated.MasterPath);
     }
 
     [Fact]

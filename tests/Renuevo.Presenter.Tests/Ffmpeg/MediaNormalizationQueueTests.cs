@@ -134,10 +134,13 @@ public sealed class MediaNormalizationQueueTests : IDisposable
 
     private string ReadJobState(Guid jobId)
     {
-        using var command = _database.Connection.CreateCommand();
-        command.CommandText = "SELECT state FROM ffmpeg_jobs WHERE id = $id;";
-        command.Parameters.AddWithValue("$id", jobId.ToString());
-        return (string)command.ExecuteScalar()!;
+        lock (_database.ConnectionLock)
+        {
+            using var command = _database.Connection.CreateCommand();
+            command.CommandText = "SELECT state FROM ffmpeg_jobs WHERE id = $id;";
+            command.Parameters.AddWithValue("$id", jobId.ToString());
+            return (string)command.ExecuteScalar()!;
+        }
     }
 
     // Forces MediaLibrary.FailJob's own DB write to throw a real SqliteException the instant it
@@ -149,24 +152,30 @@ public sealed class MediaNormalizationQueueTests : IDisposable
     // calls are unaffected and can be used as the "did the loop keep going?" signal.
     private void ForceFailJobToThrow(Guid jobId)
     {
-        using var command = _database.Connection.CreateCommand();
-        command.CommandText = $"""
-            CREATE TRIGGER force_fail_job_error_{jobId:N}
-            BEFORE UPDATE OF state ON ffmpeg_jobs
-            WHEN NEW.id = '{jobId}' AND NEW.state = 'failed'
-            BEGIN
-                SELECT RAISE(ABORT, 'test-forced-db-failure');
-            END;
-            """;
-        command.ExecuteNonQuery();
+        lock (_database.ConnectionLock)
+        {
+            using var command = _database.Connection.CreateCommand();
+            command.CommandText = $"""
+                CREATE TRIGGER force_fail_job_error_{jobId:N}
+                BEFORE UPDATE OF state ON ffmpeg_jobs
+                WHEN NEW.id = '{jobId}' AND NEW.state = 'failed'
+                BEGIN
+                    SELECT RAISE(ABORT, 'test-forced-db-failure');
+                END;
+                """;
+            command.ExecuteNonQuery();
+        }
     }
 
     private int ReadJobAttempts(Guid jobId)
     {
-        using var command = _database.Connection.CreateCommand();
-        command.CommandText = "SELECT attempts FROM ffmpeg_jobs WHERE id = $id;";
-        command.Parameters.AddWithValue("$id", jobId.ToString());
-        return Convert.ToInt32(command.ExecuteScalar());
+        lock (_database.ConnectionLock)
+        {
+            using var command = _database.Connection.CreateCommand();
+            command.CommandText = "SELECT attempts FROM ffmpeg_jobs WHERE id = $id;";
+            command.Parameters.AddWithValue("$id", jobId.ToString());
+            return Convert.ToInt32(command.ExecuteScalar());
+        }
     }
 
     private static async Task WaitUntilAsync(Func<bool> condition, TimeSpan timeout)

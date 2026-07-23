@@ -718,6 +718,33 @@ public partial class MainWindow : Window
         _ => status,
     };
 
+    /// <summary>
+    /// Decide qué archivo reproducir para un medio según el perfil elegido, encolando la
+    /// generación de la variante 720p on-demand si aún no existe y no hay un job en curso.
+    /// Es un método puro (sin estado de UI) para poder probarlo directamente sin instanciar
+    /// esta ventana WPF; internal por el mismo InternalsVisibleTo ya declarado en
+    /// Ffmpeg/ProcessRunner.cs.
+    /// </summary>
+    internal static string? ResolvePlaybackPath(MediaRecord media, bool lowPowerProfile, MediaLibrary mediaLibrary)
+    {
+        if (!lowPowerProfile)
+        {
+            return media.MasterPath;
+        }
+
+        if (media.Variant720pPath is not null)
+        {
+            return media.Variant720pPath;
+        }
+
+        if (media.Status == "ready")
+        {
+            mediaLibrary.EnqueueVariantJob(media.Id);
+        }
+
+        return media.MasterPath;
+    }
+
     private void NotifyMediaQueueOutputsChanged() =>
         _mediaNormalizationQueue.NotifyOutputsChanged(_publicOutput is not null || _stageOutput is not null);
 

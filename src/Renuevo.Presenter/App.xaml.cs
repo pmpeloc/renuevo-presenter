@@ -18,6 +18,7 @@ public partial class App : System.Windows.Application
     public BibleLibrary BibleLibrary { get; private set; } = null!;
     public MediaLibrary MediaLibrary { get; private set; } = null!;
     public MediaNormalizationQueue MediaNormalizationQueue { get; private set; } = null!;
+    public string MediaRootDirectory { get; private set; } = null!;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -33,6 +34,7 @@ public partial class App : System.Windows.Application
         MediaLibrary = new MediaLibrary(LibraryDatabase);
         MediaLibrary.ResetRunningJobsToQueued();
         var mediaRootDirectory = Path.Combine(libraryDirectory, "media");
+        MediaRootDirectory = mediaRootDirectory;
         var mediaTmpDirectory = Path.Combine(mediaRootDirectory, "tmp");
         TryDeleteDirectory(mediaTmpDirectory);
         MediaNormalizationQueue = new MediaNormalizationQueue(

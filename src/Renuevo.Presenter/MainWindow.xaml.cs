@@ -6,6 +6,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using Renuevo.Presenter.Diagnostics;
 using Renuevo.Presenter.Displays;
+using Renuevo.Presenter.Ffmpeg;
 using Renuevo.Presenter.Library;
 using Renuevo.Presenter.Media;
 using Renuevo.Presenter.Outputs;
@@ -25,7 +26,11 @@ public partial class MainWindow : Window
     private readonly SongLibrary _songLibrary;
     private readonly PlaylistLibrary _playlistLibrary;
     private readonly BibleLibrary _bibleLibrary;
+    private readonly MediaLibrary _mediaLibrary;
+    private readonly MediaNormalizationQueue _mediaNormalizationQueue;
+    private readonly string _mediaRootDirectory;
     private readonly DispatcherTimer _songSearchTimer;
+    private readonly DispatcherTimer _mediaListTimer;
     private PlaylistRecord? _playlist;
     private PublicOutputWindow? _publicOutput;
     private StageOutputWindow? _stageOutput;
@@ -48,12 +53,19 @@ public partial class MainWindow : Window
         _songLibrary = app.SongLibrary;
         _playlistLibrary = app.PlaylistLibrary;
         _bibleLibrary = app.BibleLibrary;
+        _mediaLibrary = app.MediaLibrary;
+        _mediaNormalizationQueue = app.MediaNormalizationQueue;
+        _mediaRootDirectory = app.MediaRootDirectory;
         _songSearchTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
         _songSearchTimer.Tick += OnSongSearchTimerTick;
+        _mediaListTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+        _mediaListTimer.Tick += OnMediaListTimerTick;
         DataContext = _session;
         SearchSongs();
         RefreshBibleVersions();
         RefreshPlaylists();
+        RefreshMediaList();
+        _mediaListTimer.Start();
         RefreshDisplays();
         SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
     }
@@ -472,6 +484,7 @@ public partial class MainWindow : Window
             ConfigureBackgroundAudio();
             _hasBackgroundPlayback = false;
             PublicStatusText.Text = $"Abierta: {display.DeviceName}";
+            NotifyMediaQueueOutputsChanged();
         }
         catch (Exception exception)
         {
@@ -497,6 +510,7 @@ public partial class MainWindow : Window
             _monitorService.Place(_stageOutput, display);
             _stageOutput.Show();
             StageStatusText.Text = $"Abierta: {display.DeviceName}";
+            NotifyMediaQueueOutputsChanged();
         }
         catch (Exception exception)
         {
@@ -633,6 +647,80 @@ public partial class MainWindow : Window
             MessageBoxImage.Error);
     }
 
+    private async void OnImportMedia(object sender, RoutedEventArgs e)
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Filter = "Video MP4 (*.mp4)|*.mp4",
+            CheckFileExists = true,
+            Multiselect = false
+        };
+
+        if (dialog.ShowDialog(this) != true)
+        {
+            FocusOperatorSurface();
+            return;
+        }
+
+        try
+        {
+            await MediaImporter.ImportAsync(_mediaLibrary, dialog.FileName, _mediaRootDirectory, FfmpegTools.FfprobePath);
+        }
+        catch (Exception exception)
+        {
+            System.Windows.MessageBox.Show(
+                this,
+                exception.Message,
+                "No se pudo importar el medio",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+        }
+
+        RefreshMediaList();
+        FocusOperatorSurface();
+    }
+
+    private void OnRetryMedia(object sender, RoutedEventArgs e)
+    {
+        if (sender is System.Windows.Controls.Button { Tag: Guid mediaId })
+        {
+            _mediaLibrary.EnqueueJob(mediaId, "master");
+            RefreshMediaList();
+        }
+
+        FocusOperatorSurface();
+    }
+
+    private void OnMediaListTimerTick(object? sender, EventArgs e) => RefreshMediaList();
+
+    private void RefreshMediaList()
+    {
+        var selectedId = (MediaListBox.SelectedItem as MediaListItem)?.Record.Id;
+        var items = _mediaLibrary.List().Select(ToMediaListItem).ToArray();
+        MediaListBox.ItemsSource = items;
+        MediaListBox.SelectedItem = selectedId is Guid id
+            ? items.FirstOrDefault(item => item.Record.Id == id)
+            : null;
+    }
+
+    private static MediaListItem ToMediaListItem(MediaRecord record) => new(
+        record,
+        System.IO.Path.GetFileName(record.OriginalPath),
+        MediaStatusLabel(record.Status),
+        record.Status == "failed" ? Visibility.Visible : Visibility.Collapsed);
+
+    private static string MediaStatusLabel(string status) => status switch
+    {
+        "pending" => "Pendiente",
+        "processing" => "Procesando",
+        "ready" => "Listo",
+        "failed" => "Error",
+        _ => status,
+    };
+
+    private void NotifyMediaQueueOutputsChanged() =>
+        _mediaNormalizationQueue.NotifyOutputsChanged(_publicOutput is not null || _stageOutput is not null);
+
     private void FocusOperatorSurface()
     {
         Activate();
@@ -768,6 +856,8 @@ public partial class MainWindow : Window
                 }
             }
         }
+
+        NotifyMediaQueueOutputsChanged();
     }
 
     private void ShowOutputError(string title, Exception exception) =>
@@ -786,11 +876,13 @@ public partial class MainWindow : Window
             _publicOutputDeviceName = null;
             PublicStatusText.Text = status;
             UpdateOpenOutputsButton();
+            NotifyMediaQueueOutputsChanged();
             return;
         }
 
         _publicCloseStatus = status;
         _publicOutput.Close();
+        NotifyMediaQueueOutputsChanged();
     }
 
     private void CloseStageOutput(string status)
@@ -800,11 +892,13 @@ public partial class MainWindow : Window
             _stageOutputDeviceName = null;
             StageStatusText.Text = status;
             UpdateOpenOutputsButton();
+            NotifyMediaQueueOutputsChanged();
             return;
         }
 
         _stageCloseStatus = status;
         _stageOutput.Close();
+        NotifyMediaQueueOutputsChanged();
     }
 
     private void OnPublicOutputClosed(object? sender, EventArgs e)
@@ -844,6 +938,8 @@ public partial class MainWindow : Window
     {
         _songSearchTimer.Stop();
         _songSearchTimer.Tick -= OnSongSearchTimerTick;
+        _mediaListTimer.Stop();
+        _mediaListTimer.Tick -= OnMediaListTimerTick;
         ContentRendered -= OnContentRendered;
         _metrics.SnapshotUpdated -= OnMetricsUpdated;
         _metrics.Dispose();
@@ -854,4 +950,6 @@ public partial class MainWindow : Window
     }
 
     private sealed record PlaylistItemDisplay(PlaylistItemRecord Item, string Title);
+
+    private sealed record MediaListItem(MediaRecord Record, string FileName, string StatusLabel, Visibility RetryVisibility);
 }

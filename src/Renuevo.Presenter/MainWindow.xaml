@@ -153,7 +153,29 @@
                 <TextBlock x:Name="BackgroundFileText" Text="Sin MP4 seleccionado"
                            Foreground="#666666" Margin="0,6,0,0" />
 
-                <TextBlock Text="Cola multimedia (etapa 3)" Foreground="#666666" Margin="0,24,0,0" />
+                <TextBlock Text="Cola multimedia" FontWeight="SemiBold" Margin="0,24,0,0" />
+                <Button Content="Importar medio…" Padding="18,8" Margin="0,8,0,0"
+                        HorizontalAlignment="Left" Click="OnImportMedia" />
+                <ListBox x:Name="MediaListBox" Margin="0,8,0,0" MaxHeight="160">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel Margin="0,4">
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding StatusLabel}"
+                                               Margin="8,0,0,0" />
+                                    <TextBlock Text="{Binding FileName}" FontWeight="SemiBold"
+                                               TextTrimming="CharacterEllipsis" />
+                                </DockPanel>
+                                <TextBlock Text="{Binding Record.ErrorMessage}" Foreground="#B00020"
+                                           TextWrapping="Wrap" Visibility="{Binding RetryVisibility}"
+                                           Margin="0,2,0,0" />
+                                <Button Content="Reintentar" Padding="8,4" HorizontalAlignment="Left"
+                                        Margin="0,4,0,0" Visibility="{Binding RetryVisibility}"
+                                        Tag="{Binding Record.Id}" Click="OnRetryMedia" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
 
                 <TextBlock Text="Salidas" FontWeight="SemiBold" Margin="0,24,0,0" />
                 <TextBlock Text="Pantalla pública" FontWeight="SemiBold" Margin="0,8,0,0" />

@@ -96,6 +96,25 @@ public sealed class MediaNormalizationQueueTests : IDisposable
         return (media, job);
     }
 
+    // Enqueues a "variant_720p" job the way it would exist for an already-normalized medium
+    // (design section 7): the medium is "ready" with a real master_path on disk, and
+    // EnqueueVariantJob has queued the job and flipped media.status to "optimizing". Unlike a
+    // "master" job, there is deliberately no tmp\{mediaId}\original.mp4 for this scenario - a
+    // variant job's FFmpeg input must be media.MasterPath instead.
+    private (MediaRecord Media, MediaJobRecord Job) EnqueueVariantJobOnReadyMedia()
+    {
+        var media = _library.Create(@"C:\videos\fake-original.mp4");
+        var masterJob = _library.EnqueueJob(media.Id, "master");
+        var masterDirectory = Path.Combine(_mediaRoot, "master");
+        Directory.CreateDirectory(masterDirectory);
+        var masterPath = Path.Combine(masterDirectory, $"{media.Id}.mp4");
+        File.WriteAllBytes(masterPath, "pretend-master-bytes"u8.ToArray());
+        _library.CompleteMasterJob(masterJob.Id, media.Id, masterPath, hasAudio: true, durationSeconds: 12.5);
+
+        var job = _library.EnqueueVariantJob(media.Id);
+        return (_library.Find(media.Id)!, job);
+    }
+
     // The fake ffmpeg does not need to understand any of the real ffmpeg flags
     // MediaNormalizationQueue passes it (it ignores its argument list entirely, same technique as
     // the ffprobe stub above) - it just needs to leave a file at the exact output path the queue
@@ -108,6 +127,22 @@ public sealed class MediaNormalizationQueueTests : IDisposable
         var outputPath = Path.Combine(tmpDir, "master.mp4");
         var stubPath = Path.Combine(Path.GetTempPath(), $"fake-ffmpeg-copy-{Guid.NewGuid():N}.cmd");
         File.WriteAllText(stubPath, $"@copy \"{inputPath}\" \"{outputPath}\" >nul{Environment.NewLine}");
+        _tempStubs.Add(stubPath);
+        return stubPath;
+    }
+
+    // Copies from whatever path lands at argument position 3 (BuildVariantArguments' argument
+    // order is "-y" "-i" <input> ..., so %1=-y %2=-i %3=<input>) to the variant job's expected
+    // temp output path (tmp\{mediaId}\variant.mp4). If the queue mistakenly built the input path
+    // as tmp\{mediaId}\original.mp4 - which does not exist for an already-normalized medium -
+    // instead of media.MasterPath, the copy source will not exist and the whole job fails instead
+    // of completing, which is exactly the distinction ProcessesVariantJobUsingMasterAsSource needs
+    // to catch.
+    private string CreateFfmpegVariantCopyStub(Guid mediaId)
+    {
+        var outputPath = Path.Combine(TmpDirectory(mediaId), "variant.mp4");
+        var stubPath = Path.Combine(Path.GetTempPath(), $"fake-ffmpeg-variant-copy-{Guid.NewGuid():N}.cmd");
+        File.WriteAllText(stubPath, $"@copy \"%3\" \"{outputPath}\" >nul{Environment.NewLine}");
         _tempStubs.Add(stubPath);
         return stubPath;
     }
@@ -223,6 +258,53 @@ public sealed class MediaNormalizationQueueTests : IDisposable
         Assert.NotNull(updated.MasterPath);
         Assert.True(File.Exists(updated.MasterPath));
         Assert.Equal(Path.Combine(_mediaRoot, "master", $"{media.Id}.mp4"), updated.MasterPath);
+        Assert.False(Directory.Exists(TmpDirectory(media.Id)));
+    }
+
+    [Fact]
+    public async Task ProcessesVariantJobUsingMasterAsSource()
+    {
+        var (media, job) = EnqueueVariantJobOnReadyMedia();
+        var ffmpegStub = CreateFfmpegVariantCopyStub(media.Id);
+        var ffprobeStub = CreateFfprobeStub("sample-probe-valid.json");
+        var queue = CreateQueue(ffmpegStub, ffprobeStub);
+
+        queue.NotifyOutputsChanged(false);
+        await WaitUntilAsync(() => ReadJobState(job.Id) == "done", TestGuardDuration);
+
+        var updated = _library.Find(media.Id)!;
+        Assert.Equal("ready", updated.Status);
+        Assert.NotNull(updated.Variant720pPath);
+        Assert.True(File.Exists(updated.Variant720pPath));
+        Assert.Equal(Path.Combine(_mediaRoot, "variant-720p", $"{media.Id}.mp4"), updated.Variant720pPath);
+        Assert.False(Directory.Exists(TmpDirectory(media.Id)));
+    }
+
+    [Fact]
+    public async Task CancelsVariantJobImmediatelyWhenAnOutputOpens()
+    {
+        var (media, job) = EnqueueVariantJobOnReadyMedia();
+        var ffmpegStub = CreateSlowFfmpegStub();
+        var ffprobeStub = CreateFfprobeStub("sample-probe-valid.json");
+        var queue = CreateQueue(ffmpegStub, ffprobeStub);
+
+        queue.NotifyOutputsChanged(false);
+        await WaitUntilAsync(() => ReadJobState(job.Id) == "running", TestGuardDuration);
+
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        queue.NotifyOutputsChanged(true);
+
+        await WaitUntilAsync(() => ReadJobState(job.Id) == "queued", TestGuardDuration);
+        stopwatch.Stop();
+
+        Assert.True(
+            stopwatch.Elapsed < TimeSpan.FromSeconds(2),
+            $"Cancellation took too long: {stopwatch.Elapsed}.");
+        Assert.Equal(0, ReadJobAttempts(job.Id));
+        // Unlike a "master" job's cancellation (which reverts media.status to "pending"), a
+        // variant job's medium already had a usable master before this job started - cancelling
+        // it must revert to "ready", not "pending".
+        Assert.Equal("ready", _library.Find(media.Id)!.Status);
         Assert.False(Directory.Exists(TmpDirectory(media.Id)));
     }
 
@@ -368,5 +450,25 @@ public sealed class MediaNormalizationQueueTests : IDisposable
         var bitrateFlagIndex = arguments.ToList().IndexOf("-b:v");
         Assert.True(bitrateFlagIndex >= 0, "Expected \"-b:v\" to be present in the FFmpeg master arguments.");
         Assert.Equal("6M", arguments[bitrateFlagIndex + 1]);
+    }
+
+    [Fact]
+    public void BuildVariantArgumentsMatchesDesignSection8()
+    {
+        // Design section 8, "FFmpeg — variante 720p" (post-3A spec correction): scale to 1280x720
+        // and an explicit -b:v 3M, for the same h264_mf-default-bitrate reason as the master's own
+        // -b:v 6M.
+        var arguments = MediaNormalizationQueue.BuildVariantArguments("master.mp4", "output.mp4").ToList();
+
+        var scaleFlagIndex = arguments.IndexOf("-vf");
+        Assert.True(scaleFlagIndex >= 0, "Expected \"-vf\" to be present in the FFmpeg variant arguments.");
+        Assert.Equal("scale=1280:720:force_original_aspect_ratio=decrease", arguments[scaleFlagIndex + 1]);
+
+        var bitrateFlagIndex = arguments.IndexOf("-b:v");
+        Assert.True(bitrateFlagIndex >= 0, "Expected \"-b:v\" to be present in the FFmpeg variant arguments.");
+        Assert.Equal("3M", arguments[bitrateFlagIndex + 1]);
+
+        var inputFlagIndex = arguments.IndexOf("-i");
+        Assert.Equal("master.mp4", arguments[inputFlagIndex + 1]);
     }
 }

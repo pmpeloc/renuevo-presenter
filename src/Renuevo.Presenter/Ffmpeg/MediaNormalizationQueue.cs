@@ -4,11 +4,11 @@ using Renuevo.Presenter.Library;
 namespace Renuevo.Presenter.Ffmpeg;
 
 /// <summary>
-/// Drives the "master" FFmpeg normalization job queue for <see cref="MediaLibrary"/>: while no
-/// projection output is open, it takes the oldest <c>queued</c> job, runs FFmpeg on it (design
-/// section 8), validates the result with <see cref="MediaProbe"/>, and moves the result into
-/// place. Never runs FFmpeg while an output is open, and never runs two jobs at once — see
-/// <see cref="NotifyOutputsChanged"/>.
+/// Drives the FFmpeg normalization job queue for <see cref="MediaLibrary"/>, both <c>master</c>
+/// and <c>variant_720p</c> jobs: while no projection output is open, it takes the oldest
+/// <c>queued</c> job, runs FFmpeg on it (design section 8), validates the result with
+/// <see cref="MediaProbe"/>, and moves the result into place. Never runs FFmpeg while an output
+/// is open, and never runs two jobs at once — see <see cref="NotifyOutputsChanged"/>.
 ///
 /// No WPF/Dispatcher dependency: this class only touches <see cref="MediaLibrary"/>, the file
 /// system, and external processes via <see cref="ProcessRunner"/>, so it is safe to run its loop
@@ -127,10 +127,7 @@ public sealed class MediaNormalizationQueue : IDisposable
                 return;
             }
 
-            // Only "master" jobs are handled here; other kinds (e.g. a future variant_720p job)
-            // are left queued rather than risking mishandling a kind this class does not
-            // implement yet.
-            if (job is null || job.Kind != "master")
+            if (job is null)
             {
                 await DelayOrExit(shutdownToken);
                 continue;
@@ -196,24 +193,46 @@ public sealed class MediaNormalizationQueue : IDisposable
         }
 
         var tmpDirectory = Path.Combine(_mediaRootDirectory, "tmp", job.MediaId.ToString());
-        var inputPath = Path.Combine(tmpDirectory, "original.mp4");
-        var outputPath = Path.Combine(tmpDirectory, "master.mp4");
+        var isVariantJob = job.Kind == "variant_720p";
+
+        // "master" jobs read the copy MediaImporter already staged at tmp\{mediaId}\original.mp4
+        // (that directory already exists by the time this job is picked up). "variant_720p" jobs
+        // have no such staged input - the medium is already "ready" with a master on disk, so the
+        // variant's input is media.MasterPath directly, and this job owns creating tmpDirectory
+        // itself to hold its own temp output before the atomic move below.
+        string inputPath;
+        var outputPath = Path.Combine(tmpDirectory, isVariantJob ? "variant.mp4" : "master.mp4");
+
+        if (isVariantJob)
+        {
+            Directory.CreateDirectory(tmpDirectory);
+            inputPath = _library.Find(job.MediaId)?.MasterPath ?? string.Empty;
+        }
+        else
+        {
+            inputPath = Path.Combine(tmpDirectory, "original.mp4");
+        }
 
         try
         {
             _library.MarkJobRunning(job.Id, job.MediaId, job.Kind);
 
-            // Defensive: MediaImporter's DB writes and its final Directory.Move to
-            // tmp\{mediaId}\ are not perfectly atomic (Task 5 review). A queued/master job can
-            // in rare cases exist with no corresponding input file on disk. Treat that as a
-            // normal job failure rather than crashing or hanging on a missing file.
+            // Defensive: for a "master" job, MediaImporter's DB writes and its final
+            // Directory.Move to tmp\{mediaId}\ are not perfectly atomic (Task 5 review), so a
+            // queued job can in rare cases exist with no corresponding input file on disk. For a
+            // "variant_720p" job, an empty/missing MasterPath would mean the medium's own master
+            // job never actually completed successfully despite the medium reading "ready" -
+            // also a data inconsistency, not something to crash or hang on. Both cases are
+            // treated as a normal job failure.
             if (!File.Exists(inputPath))
             {
                 FailAndCleanUp(job, tmpDirectory, $"No se encontró el archivo de entrada '{inputPath}' para el trabajo '{job.Id}'.");
                 return;
             }
 
-            var arguments = BuildMasterArguments(inputPath, outputPath);
+            var arguments = isVariantJob
+                ? BuildVariantArguments(inputPath, outputPath)
+                : BuildMasterArguments(inputPath, outputPath);
             var result = await ProcessRunner.RunAsync(_ffmpegExecutablePath, arguments, JobTimeout, jobCts.Token);
 
             // ProcessRunner.RunAsync can occasionally return a normal (non-throwing) result with
@@ -244,10 +263,10 @@ public sealed class MediaNormalizationQueue : IDisposable
                 return;
             }
 
-            var masterDirectory = Path.Combine(_mediaRootDirectory, "master");
-            Directory.CreateDirectory(masterDirectory);
-            var finalMasterPath = Path.Combine(masterDirectory, $"{job.MediaId}.mp4");
-            File.Move(outputPath, finalMasterPath);
+            var finalDirectory = Path.Combine(_mediaRootDirectory, isVariantJob ? "variant-720p" : "master");
+            Directory.CreateDirectory(finalDirectory);
+            var finalPath = Path.Combine(finalDirectory, $"{job.MediaId}.mp4");
+            File.Move(outputPath, finalPath);
 
             // Same ordering rationale as FailAndCleanUp/RequeueAndCleanUp: outputPath has already
             // been moved out of tmpDirectory above, so it's safe to delete tmpDirectory before
@@ -256,7 +275,14 @@ public sealed class MediaNormalizationQueue : IDisposable
             // actually gone).
             TryDeleteDirectory(tmpDirectory);
 
-            _library.CompleteMasterJob(job.Id, job.MediaId, finalMasterPath, probeResult.HasAudio, probeResult.DurationSeconds);
+            if (isVariantJob)
+            {
+                _library.CompleteVariantJob(job.Id, job.MediaId, finalPath);
+            }
+            else
+            {
+                _library.CompleteMasterJob(job.Id, job.MediaId, finalPath, probeResult.HasAudio, probeResult.DurationSeconds);
+            }
         }
         catch (OperationCanceledException) when (jobCts.IsCancellationRequested)
         {
@@ -291,13 +317,13 @@ public sealed class MediaNormalizationQueue : IDisposable
         // not atomic, and FailJob running first leaves an observable window where the job reads
         // as terminally failed while its tmp directory still exists on disk.
         TryDeleteDirectory(tmpDirectory);
-        _library.FailJob(job.Id, job.MediaId, "master", errorMessage);
+        _library.FailJob(job.Id, job.MediaId, job.Kind, errorMessage);
     }
 
     private void RequeueAndCleanUp(MediaJobRecord job, string tmpDirectory)
     {
         TryDeleteDirectory(tmpDirectory);
-        _library.RequeueInterruptedJob(job.Id, job.MediaId, "master");
+        _library.RequeueInterruptedJob(job.Id, job.MediaId, job.Kind);
     }
 
     // Design section 8, "FFmpeg — normalización a máster". ArgumentList (via ProcessRunner)
@@ -312,6 +338,27 @@ public sealed class MediaNormalizationQueue : IDisposable
         "-r", "30",
         "-c:v", "h264_mf",
         "-b:v", "6M",
+        "-pix_fmt", "yuv420p",
+        "-c:a", "aac",
+        "-ar", "48000",
+        "-ac", "2",
+        "-movflags", "+faststart",
+        outputPath,
+    ];
+
+    // Design section 8, "FFmpeg — variante 720p" (post-3A spec correction adds -b:v 3M; without
+    // it h264_mf falls back to a very low default bitrate, same issue BuildMasterArguments' own
+    // -b:v 6M fixes for the master). Input is always media.MasterPath, never
+    // tmp\{mediaId}\original.mp4 - a variant job's medium has already been normalized once and
+    // has no staged original left to read.
+    internal static IReadOnlyList<string> BuildVariantArguments(string masterPath, string outputPath) =>
+    [
+        "-y",
+        "-i", masterPath,
+        "-vf", "scale=1280:720:force_original_aspect_ratio=decrease",
+        "-r", "30",
+        "-c:v", "h264_mf",
+        "-b:v", "3M",
         "-pix_fmt", "yuv420p",
         "-c:a", "aac",
         "-ar", "48000",

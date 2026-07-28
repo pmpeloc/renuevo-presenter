@@ -1,0 +1,88 @@
+<Window x:Class="Renuevo.Presenter.SongEditorWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Canción" Height="680" Width="900"
+        WindowStartupLocation="CenterOwner">
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <WrapPanel Grid.Row="0" Margin="0,0,0,12">
+            <StackPanel Margin="0,0,16,8" Width="220">
+                <TextBlock Text="Título" FontWeight="SemiBold" />
+                <TextBox x:Name="TitleTextBox" Margin="0,4,0,0" />
+            </StackPanel>
+            <StackPanel Margin="0,0,16,8" Width="220">
+                <TextBlock Text="Autor" FontWeight="SemiBold" />
+                <TextBox x:Name="AuthorTextBox" Margin="0,4,0,0" />
+            </StackPanel>
+            <StackPanel Margin="0,0,16,8" Width="220">
+                <TextBlock Text="Compositor" FontWeight="SemiBold" />
+                <TextBox x:Name="ComposerTextBox" Margin="0,4,0,0" />
+            </StackPanel>
+            <StackPanel Margin="0,0,16,8" Width="220">
+                <TextBlock Text="Editorial" FontWeight="SemiBold" />
+                <TextBox x:Name="PublisherTextBox" Margin="0,4,0,0" />
+            </StackPanel>
+            <StackPanel Margin="0,0,16,8" Width="220">
+                <TextBlock Text="Copyright" FontWeight="SemiBold" />
+                <TextBox x:Name="CopyrightTextBox" Margin="0,4,0,0" />
+            </StackPanel>
+            <StackPanel Margin="0,0,16,8" Width="140">
+                <TextBlock Text="CCLI" FontWeight="SemiBold" />
+                <TextBox x:Name="CcliTextBox" Margin="0,4,0,0" />
+            </StackPanel>
+            <StackPanel Margin="0,0,16,8" Width="100">
+                <TextBlock Text="Año" FontWeight="SemiBold" />
+                <TextBox x:Name="YearTextBox" Margin="0,4,0,0" />
+            </StackPanel>
+            <StackPanel Margin="0,0,16,8" Width="100">
+                <TextBlock Text="Tonalidad" FontWeight="SemiBold" />
+                <TextBox x:Name="KeyTextBox" Margin="0,4,0,0" />
+            </StackPanel>
+        </WrapPanel>
+
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="2*" />
+            </Grid.ColumnDefinitions>
+
+            <DockPanel Grid.Column="0" Margin="0,0,12,0">
+                <TextBlock DockPanel.Dock="Top" Text="Estructura" FontWeight="SemiBold" />
+                <WrapPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                    <Button Content="+ Sección" Padding="10,4" Click="OnAddSection" />
+                    <Button Content="Quitar sección" Padding="10,4" Margin="8,0,0,0" Click="OnRemoveSection" />
+                    <Button Content="Subir" Padding="10,4" Margin="8,0,0,0" Click="OnMoveSectionUp" />
+                    <Button Content="Bajar" Padding="10,4" Margin="8,0,0,0" Click="OnMoveSectionDown" />
+                </WrapPanel>
+                <ListBox x:Name="SectionsListBox" Margin="0,8,0,0"
+                         DisplayMemberPath="Label" SelectionChanged="OnSectionSelectionChanged" />
+            </DockPanel>
+
+            <DockPanel Grid.Column="1">
+                <TextBlock DockPanel.Dock="Top" Text="Diapositivas" FontWeight="SemiBold" />
+                <WrapPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                    <Button Content="+ Diapositiva" Padding="10,4" Click="OnAddSlide" />
+                    <Button Content="Quitar diapositiva" Padding="10,4" Margin="8,0,0,0" Click="OnRemoveSlide" />
+                    <Button Content="Subir" Padding="10,4" Margin="8,0,0,0" Click="OnMoveSlideUp" />
+                    <Button Content="Bajar" Padding="10,4" Margin="8,0,0,0" Click="OnMoveSlideDown" />
+                </WrapPanel>
+                <Grid Margin="12,0,0,0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="2*" />
+                    </Grid.RowDefinitions>
+                    <ListBox x:Name="SlidesListBox" DisplayMemberPath="Preview"
+                             SelectionChanged="OnSlideSelectionChanged" />
+                    <TextBox x:Name="SlideTextBox" Grid.Row="1" Margin="0,8,0,0"
+                             AcceptsReturn="True" TextWrapping="Wrap"
+                             VerticalScrollBarVisibility="Auto"
+                             IsEnabled="False" TextChanged="OnSlideTextChanged" />
+                </Grid>
+            </DockPanel>
+        </Grid>
+    </Grid>
+</Window>

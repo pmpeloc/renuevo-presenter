@@ -7,6 +7,7 @@ using System.Windows.Threading;
 using Renuevo.Presenter.Diagnostics;
 using Renuevo.Presenter.Displays;
 using Renuevo.Presenter.Ffmpeg;
+using Renuevo.Presenter.Import.Bibles;
 using Renuevo.Presenter.Import.FreeShow;
 using Renuevo.Presenter.Library;
 using Renuevo.Presenter.Media;
@@ -746,6 +747,43 @@ public partial class MainWindow : Window
             SearchSongs();
         }
 
+        FocusOperatorSurface();
+    }
+
+    private void OnImportBible(object sender, RoutedEventArgs e)
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Filter = "Archivos XML (*.xml)|*.xml",
+            CheckFileExists = true,
+            Multiselect = false
+        };
+
+        if (dialog.ShowDialog(this) != true)
+        {
+            FocusOperatorSurface();
+            return;
+        }
+
+        try
+        {
+            using var stream = System.IO.File.OpenRead(dialog.FileName);
+            var (versionName, versionAbbreviation, verses) = BibleXmlParser.Parse(stream);
+            _bibleLibrary.Import(versionName, versionAbbreviation, verses);
+        }
+        catch (Exception exception)
+        {
+            System.Windows.MessageBox.Show(
+                this,
+                exception.Message,
+                "No se pudo importar la Biblia",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+            FocusOperatorSurface();
+            return;
+        }
+
+        RefreshBibleVersions();
         FocusOperatorSurface();
     }
 

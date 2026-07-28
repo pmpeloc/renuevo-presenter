@@ -23,6 +23,8 @@ public partial class SongEditorWindow : Window
 
     private void OnSave(object sender, RoutedEventArgs e)
     {
+        SaveMetadataFields();
+
         var errors = _model.Validate();
         if (errors.Count > 0)
         {
@@ -96,6 +98,22 @@ public partial class SongEditorWindow : Window
         YearTextBox.Text = _model.Year?.ToString(CultureInfo.InvariantCulture) ?? "";
         KeyTextBox.Text = _model.Key ?? "";
     }
+
+    private void SaveMetadataFields()
+    {
+        _model.Title = TitleTextBox.Text;
+        _model.Author = NullIfEmpty(AuthorTextBox.Text);
+        _model.Composer = NullIfEmpty(ComposerTextBox.Text);
+        _model.Publisher = NullIfEmpty(PublisherTextBox.Text);
+        _model.Copyright = NullIfEmpty(CopyrightTextBox.Text);
+        _model.Ccli = NullIfEmpty(CcliTextBox.Text);
+        _model.Year = int.TryParse(YearTextBox.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var year)
+            ? year
+            : null;
+        _model.Key = NullIfEmpty(KeyTextBox.Text);
+    }
+
+    private static string? NullIfEmpty(string text) => string.IsNullOrWhiteSpace(text) ? null : text;
 
     private void RefreshSections(string? selectedKey)
     {

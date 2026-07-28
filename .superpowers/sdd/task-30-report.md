@@ -61,15 +61,15 @@ dotnet test tests\Renuevo.Presenter.Tests\Renuevo.Presenter.Tests.csproj --confi
 git diff --check → exit code 0 (limpio)
 ```
 
-## Prueba manual — resultado real, con limitación honesta
+## Prueba manual — resultado real
 
-Confirmé que el ejecutable arranca sin excepción: lo lancé con un timeout de 8s (`Renuevo.Presenter.exe`) y el proceso siguió corriendo hasta que lo maté por timeout (código de salida 124, no un crash), sin dejar procesos colgados después.
+Confirmé antes de la prueba del usuario que el ejecutable arranca sin excepción (timeout de 8s, código de salida 124 por timeout, no un crash, sin procesos colgados). El click-through real no lo pude hacer yo mismo (sin manejo interactivo de displays/diálogos en esta sesión, mismo límite que `task-29-report.md`), así que quedó pendiente de que el usuario lo probara con la GUI real.
 
-**No pude completar el click-through real** descripto en el plan (elegir un `.show` real por diálogo, ver la vista previa, tildar/destildar, confirmar, verificar en la lista; reimportar el mismo archivo y confirmar "Ya existe" destildada por default) — este entorno no tiene manejo interactivo de displays ni automatización para diálogos nativos de Windows (`OpenFileDialog` es modal, requiere mouse/teclado reales), y no hay herramienta de captura de pantalla disponible en esta sesión. Mismo límite documentado en `task-29-report.md` para la GUI de este proyecto.
+**El usuario probó manualmente los dos pasos del plan y confirmó que pasaron:**
+1. Importar el `.show` de fixture (`tests\Renuevo.Presenter.Tests\Import\fixtures\sample.show`) → apareció en la vista previa como "Nueva", confirmó, apareció en la lista de canciones, se pudo agregar a una lista de presentación.
+2. Reimportar el mismo archivo → la vista previa lo marcó como "Ya existe: Cuán Grande Es Él", destildado por default.
 
-**Pendiente de que el usuario confirme manualmente**, siguiendo los pasos del plan:
-1. Importar un `.show` real de FreeShow → verificar que aparece en la vista previa como "Nueva", confirmar, verificar que aparece en la lista de canciones y se puede agregar a una lista de presentación.
-2. Reimportar el mismo archivo → verificar que la vista previa la marca como "Ya existe: {título}" y viene destildada por default.
+Sin hallazgos. Task 1 cerrada.
 
 ## Concerns / pendientes
 

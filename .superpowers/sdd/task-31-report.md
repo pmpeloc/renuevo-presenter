@@ -35,16 +35,18 @@ dotnet test tests\Renuevo.Presenter.Tests\Renuevo.Presenter.Tests.csproj --confi
 git diff --check → exit code 0 (limpio)
 ```
 
-## Prueba manual — resultado real, con limitación honesta
+## Prueba manual — resultado real
 
-**No pude completar el click-through real** descripto en el plan (importar un XML de Biblia real, confirmar que la nueva versión aparece en el combo, navegar libro/capítulo/versículo, agregar un versículo a una lista de presentación) — mismo límite que en [task-30-report.md](task-30-report.md): sin manejo interactivo de displays ni automatización de diálogos nativos en este entorno.
+Yo no pude completar el click-through real (sin manejo interactivo de displays/diálogos en esta sesión, mismo límite que [task-30-report.md](task-30-report.md)); el usuario lo probó con la GUI real.
 
-**Pendiente de que el usuario confirme manualmente**, siguiendo el paso del plan:
-1. Importar un XML de Biblia real → verificar que la nueva versión aparece en el combo, que se pueden navegar libro/capítulo/versículo, y que un versículo se puede agregar a una lista de presentación.
+**El usuario confirmó:**
+1. Importar un XML de Biblia real → la nueva versión apareció en el combo, se pudo navegar libro/capítulo/versículo. Pasó.
+
+**Investigado como posible bug, descartado:** al principio "Agregar a la lista" para un versículo pareció no hacer nada (botón gris). Root cause confirmado con el usuario (`superpowers:systematic-debugging`, Fase 1): no había ninguna lista de presentación creada/seleccionada en ese momento. `BibleAddToPlaylistButton.IsEnabled` requiere `_playlist is not null && BibleVersesListBox.SelectedItem is BibleVerseRecord` (`MainWindow.xaml.cs:156-158`) — exactamente la misma regla que ya usa `SongAddToPlaylistButton` (`UpdateSongAddToPlaylistButton`, línea 93-95), que sí funcionó en la Task 1 porque ahí ya había una lista seleccionada de una prueba anterior. No es un bug de esta task ni de la funcionalidad de listas (que es de una etapa previa, sin cambios acá): es la conducta esperada. No se tocó código.
 
 ## Concerns / pendientes
 
-- Ninguno de código. Mismo pendiente de verificación manual con GUI real que Task 1.
+- Ninguno de código. La única acción para el usuario es crear/seleccionar una lista de presentación antes de intentar agregar un versículo — mismo flujo que ya usó para canciones.
 
 ## Commit
 

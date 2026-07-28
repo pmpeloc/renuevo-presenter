@@ -38,4 +38,5 @@ public sealed class FreeShowPreviewRow
     public bool IsDuplicate { get; }
     public string? DuplicateOfTitle { get; }
     public bool IsSelected { get; set; }
+    public string StatusLabel => IsDuplicate ? $"Ya existe: {DuplicateOfTitle}" : "Nueva";
 }

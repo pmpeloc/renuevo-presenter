@@ -7,6 +7,7 @@ using System.Windows.Threading;
 using Renuevo.Presenter.Diagnostics;
 using Renuevo.Presenter.Displays;
 using Renuevo.Presenter.Ffmpeg;
+using Renuevo.Presenter.Import.FreeShow;
 using Renuevo.Presenter.Library;
 using Renuevo.Presenter.Media;
 using Renuevo.Presenter.Outputs;
@@ -697,6 +698,54 @@ public partial class MainWindow : Window
         }
 
         RefreshMediaList();
+        FocusOperatorSurface();
+    }
+
+    private void OnImportFreeShow(object sender, RoutedEventArgs e)
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Filter = "Archivos de FreeShow (*.show;*.fsproject;*.zip)|*.show;*.fsproject;*.zip",
+            CheckFileExists = true,
+            Multiselect = false
+        };
+
+        if (dialog.ShowDialog(this) != true)
+        {
+            FocusOperatorSurface();
+            return;
+        }
+
+        IReadOnlyList<SongDraft> drafts;
+        try
+        {
+            using var stream = System.IO.File.OpenRead(dialog.FileName);
+            drafts = FreeShowFileImport.Parse(System.IO.Path.GetExtension(dialog.FileName), stream);
+        }
+        catch (Exception exception)
+        {
+            System.Windows.MessageBox.Show(
+                this,
+                exception.Message,
+                "No se pudo importar de FreeShow",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+            FocusOperatorSurface();
+            return;
+        }
+
+        var rows = FreeShowFileImport.BuildRows(FreeShowImportPreview.Evaluate(_songLibrary, drafts));
+        var preview = new FreeShowImportPreviewWindow(rows) { Owner = this };
+        if (preview.ShowDialog() == true)
+        {
+            foreach (var row in preview.SelectedRows)
+            {
+                _songLibrary.Create(row.Draft);
+            }
+
+            SearchSongs();
+        }
+
         FocusOperatorSurface();
     }
 

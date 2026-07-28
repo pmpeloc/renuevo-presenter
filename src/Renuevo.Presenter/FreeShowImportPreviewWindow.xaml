@@ -1,0 +1,27 @@
+<Window x:Class="Renuevo.Presenter.FreeShowImportPreviewWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Importar de FreeShow" Height="480" Width="520"
+        WindowStartupLocation="CenterOwner">
+    <DockPanel Margin="16">
+        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+            <Button Content="Cancelar" Padding="12,6" Click="OnCancel" />
+            <Button Content="Importar seleccionadas" Padding="12,6" Margin="8,0,0,0"
+                    Click="OnConfirm" IsDefault="True" />
+        </StackPanel>
+        <ListBox x:Name="RowsListBox">
+            <ListBox.ItemTemplate>
+                <DataTemplate>
+                    <DockPanel Margin="0,4">
+                        <CheckBox DockPanel.Dock="Left" VerticalAlignment="Center" Margin="0,0,8,0"
+                                  IsChecked="{Binding IsSelected, Mode=TwoWay}" />
+                        <StackPanel>
+                            <TextBlock Text="{Binding Draft.Title}" FontWeight="SemiBold" />
+                            <TextBlock Text="{Binding StatusLabel}" Foreground="#666666" />
+                        </StackPanel>
+                    </DockPanel>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+    </DockPanel>
+</Window>

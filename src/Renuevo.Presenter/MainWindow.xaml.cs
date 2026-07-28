@@ -485,11 +485,24 @@ public partial class MainWindow : Window
             _hasBackgroundPlayback = false;
             PublicStatusText.Text = $"Abierta: {display.DeviceName}";
             NotifyMediaQueueOutputsChanged();
+            WarmUpBackgroundPlayer();
         }
         catch (Exception exception)
         {
             ClosePublicOutput("No se pudo abrir");
             ShowOutputError("No se pudo abrir la salida pública", exception);
+        }
+    }
+
+    // Fire-and-forget: warms up the Media Foundation pipeline using any already-normalized
+    // medium, so the operator's first real "Reproducir" click doesn't pay the one-time cold-start
+    // cost (measured separately, see task-29 report). BackgroundPlayer.WarmUpAsync never throws.
+    private void WarmUpBackgroundPlayer()
+    {
+        var warmUpPath = _mediaLibrary.List().FirstOrDefault(record => record.MasterPath is not null)?.MasterPath;
+        if (warmUpPath is not null)
+        {
+            _ = BackgroundPlayer.WarmUpAsync(new Uri(warmUpPath));
         }
     }
 

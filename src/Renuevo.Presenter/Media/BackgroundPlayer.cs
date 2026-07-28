@@ -66,6 +66,39 @@ public sealed class BackgroundPlayer : IDisposable
     public Task PlayAsync(Uri source, CancellationToken cancellationToken = default) =>
         RunExclusiveAsync(token => PlayCoreAsync(source, token), cancellationToken);
 
+    // Opens and immediately closes a throwaway MediaPlayer, independent of the active/inactive
+    // slots. The first Open() a process ever makes pays a one-time Media Foundation pipeline
+    // initialization cost (measured: ~250-500ms beyond a "warm" open) that every later Open() -
+    // of any file, not just this one - no longer pays. Calling this once when the output window
+    // opens moves that cost off the operator's first real "Reproducir" click. Best-effort: even
+    // a failed open (missing file) still exercises enough of the pipeline to help, and a warm-up
+    // must never surface an error, so failures are swallowed rather than thrown.
+    public static async Task WarmUpAsync(Uri source)
+    {
+        var player = new MediaPlayer();
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        EventHandler onOpened = (_, _) => completion.TrySetResult();
+        EventHandler<ExceptionEventArgs> onFailed = (_, _) => completion.TrySetResult();
+        player.MediaOpened += onOpened;
+        player.MediaFailed += onFailed;
+
+        try
+        {
+            player.Open(source);
+            await completion.Task;
+        }
+        catch
+        {
+            // Best-effort only: a warm-up attempt must never surface an error to its caller.
+        }
+        finally
+        {
+            player.MediaOpened -= onOpened;
+            player.MediaFailed -= onFailed;
+            player.Close();
+        }
+    }
+
     public Task TransitionToAsync(
         Uri source,
         BackgroundTransitionMode mode,

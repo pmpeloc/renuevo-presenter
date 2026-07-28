@@ -6,6 +6,7 @@
     <Grid Margin="16">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="2*" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
@@ -84,5 +85,20 @@
                 </Grid>
             </DockPanel>
         </Grid>
+
+        <DockPanel Grid.Row="2" Margin="0,16,0,0">
+            <TextBlock DockPanel.Dock="Top" Text="Secuencia" FontWeight="SemiBold" />
+            <DockPanel DockPanel.Dock="Top" Margin="0,8,0,0">
+                <Button DockPanel.Dock="Right" Content="Agregar a la secuencia" Padding="10,4"
+                        Margin="8,0,0,0" Click="OnAddToSequence" />
+                <ComboBox x:Name="SequenceSectionComboBox" DisplayMemberPath="Label" />
+            </DockPanel>
+            <WrapPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                <Button Content="Quitar de la secuencia" Padding="10,4" Click="OnRemoveFromSequence" />
+                <Button Content="Subir" Padding="10,4" Margin="8,0,0,0" Click="OnMoveSequenceItemUp" />
+                <Button Content="Bajar" Padding="10,4" Margin="8,0,0,0" Click="OnMoveSequenceItemDown" />
+            </WrapPanel>
+            <ListBox x:Name="SequenceListBox" Margin="0,8,0,0" DisplayMemberPath="Label" />
+        </DockPanel>
     </Grid>
 </Window>

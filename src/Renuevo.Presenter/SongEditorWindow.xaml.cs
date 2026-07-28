@@ -38,6 +38,72 @@ public partial class SongEditorWindow : Window
             ? null
             : sections.FirstOrDefault(section => section.Key == selectedKey);
         RefreshSlides(null);
+
+        SequenceSectionComboBox.ItemsSource = sections;
+        if (SequenceSectionComboBox.SelectedItem is null && sections.Length > 0)
+        {
+            SequenceSectionComboBox.SelectedIndex = 0;
+        }
+
+        RefreshSequence(null);
+    }
+
+    private void RefreshSequence(int? selectedIndex)
+    {
+        var sectionsByKey = _model.Sections.ToDictionary(section => section.Key);
+        var rows = _model.Sequence
+            .Select((key, index) => new SequenceRow(
+                index,
+                sectionsByKey.TryGetValue(key, out var section) ? section.Label : "(sección eliminada)"))
+            .ToArray();
+
+        SequenceListBox.ItemsSource = rows;
+        SequenceListBox.SelectedIndex = selectedIndex is int index && index >= 0 && index < rows.Length
+            ? index
+            : -1;
+    }
+
+    private void OnAddToSequence(object sender, RoutedEventArgs e)
+    {
+        if (SequenceSectionComboBox.SelectedItem is not SongEditorSection section)
+        {
+            return;
+        }
+
+        _model.Sequence.Add(section.Key);
+        RefreshSequence(_model.Sequence.Count - 1);
+    }
+
+    private void OnRemoveFromSequence(object sender, RoutedEventArgs e)
+    {
+        if (SequenceListBox.SelectedItem is not SequenceRow row)
+        {
+            return;
+        }
+
+        _model.Sequence.RemoveAt(row.Index);
+        RefreshSequence(null);
+    }
+
+    private void OnMoveSequenceItemUp(object sender, RoutedEventArgs e) => MoveSelectedSequenceItem(-1);
+
+    private void OnMoveSequenceItemDown(object sender, RoutedEventArgs e) => MoveSelectedSequenceItem(1);
+
+    private void MoveSelectedSequenceItem(int offset)
+    {
+        if (SequenceListBox.SelectedItem is not SequenceRow row)
+        {
+            return;
+        }
+
+        var target = row.Index + offset;
+        if (target < 0 || target >= _model.Sequence.Count)
+        {
+            return;
+        }
+
+        (_model.Sequence[row.Index], _model.Sequence[target]) = (_model.Sequence[target], _model.Sequence[row.Index]);
+        RefreshSequence(target);
     }
 
     private void OnSectionSelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e) =>
@@ -103,6 +169,7 @@ public partial class SongEditorWindow : Window
         }
 
         _model.Sections.Remove(section);
+        _model.Sequence.RemoveAll(key => key == section.Key);
         RefreshSections(_model.Sections.FirstOrDefault()?.Key);
     }
 
@@ -222,4 +289,6 @@ public partial class SongEditorWindow : Window
     }
 
     private sealed record SlideRow(SongEditorSlide Slide, string Preview);
+
+    private sealed record SequenceRow(int Index, string Label);
 }

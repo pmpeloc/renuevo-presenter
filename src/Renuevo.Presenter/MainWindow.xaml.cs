@@ -89,12 +89,41 @@ public partial class MainWindow : Window
 
     private void SearchSongs() => SongResultsListBox.ItemsSource = _songLibrary.Search(SongSearchTextBox.Text);
 
-    private void OnSongSelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e) =>
+    private void OnSongSelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    {
         UpdateSongAddToPlaylistButton();
+        EditSongButton.IsEnabled = SongResultsListBox.SelectedItem is SongSummary;
+    }
 
     private void UpdateSongAddToPlaylistButton() =>
         SongAddToPlaylistButton.IsEnabled = _playlist is not null &&
                                             SongResultsListBox.SelectedItem is SongSummary;
+
+    private void OnNewSong(object sender, RoutedEventArgs e)
+    {
+        var editor = new SongEditorWindow(SongEditorModel.Blank(), _songLibrary) { Owner = this };
+        if (editor.ShowDialog() == true)
+        {
+            SearchSongs();
+        }
+
+        FocusOperatorSurface();
+    }
+
+    private void OnEditSong(object sender, RoutedEventArgs e)
+    {
+        if (SongResultsListBox.SelectedItem is SongSummary selected &&
+            _songLibrary.Find(selected.Id) is SongRecord song)
+        {
+            var editor = new SongEditorWindow(SongEditorModel.FromRecord(song), _songLibrary) { Owner = this };
+            if (editor.ShowDialog() == true)
+            {
+                SearchSongs();
+            }
+        }
+
+        FocusOperatorSurface();
+    }
 
     private void RefreshBibleVersions()
     {

@@ -64,8 +64,12 @@
                                     IsEnabled="False" Padding="12,6" Click="OnAddSongToPlaylist" />
                             <Button Content="Cargar ahora" Padding="12,6" Margin="8,0,0,0" Click="OnLoadSongNow" />
                         </StackPanel>
-                        <Button DockPanel.Dock="Top" Content="Importar de FreeShow…" Padding="12,6"
-                                HorizontalAlignment="Left" Margin="0,0,0,8" Click="OnImportFreeShow" />
+                        <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                            <Button Content="Importar de FreeShow…" Padding="12,6" Click="OnImportFreeShow" />
+                            <Button Content="Nueva canción…" Padding="12,6" Margin="8,0,0,0" Click="OnNewSong" />
+                            <Button x:Name="EditSongButton" Content="Editar" Padding="12,6" Margin="8,0,0,0"
+                                    IsEnabled="False" Click="OnEditSong" />
+                        </WrapPanel>
                         <TextBox x:Name="SongSearchTextBox" DockPanel.Dock="Top"
                                  TextChanged="OnSongSearchTextChanged" />
                         <ListBox x:Name="SongResultsListBox" DisplayMemberPath="Title" Margin="0,8,0,0"

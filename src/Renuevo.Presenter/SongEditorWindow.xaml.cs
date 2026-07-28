@@ -7,15 +7,82 @@ namespace Renuevo.Presenter;
 public partial class SongEditorWindow : Window
 {
     private readonly SongEditorModel _model;
+    private readonly SongLibrary _songLibrary;
     private bool _isLoadingSlideText;
 
-    public SongEditorWindow(SongEditorModel model)
+    public SongEditorWindow(SongEditorModel model, SongLibrary songLibrary)
     {
         InitializeComponent();
         _model = model;
+        _songLibrary = songLibrary;
         Title = _model.Id is null ? "Nueva canción" : "Editar canción";
+        DeleteSongButton.Visibility = _model.Id is null ? Visibility.Collapsed : Visibility.Visible;
         LoadMetadataFields();
         RefreshSections(_model.Sections.FirstOrDefault()?.Key);
+    }
+
+    private void OnSave(object sender, RoutedEventArgs e)
+    {
+        var errors = _model.Validate();
+        if (errors.Count > 0)
+        {
+            System.Windows.MessageBox.Show(
+                this,
+                string.Join("\n", errors),
+                "No se pudo guardar",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+            return;
+        }
+
+        var draft = _model.ToDraft();
+        try
+        {
+            if (_model.Id is null)
+            {
+                _songLibrary.Create(draft);
+            }
+            else
+            {
+                _songLibrary.Update(_model.Id.Value, _model.ExpectedRevision!.Value, draft);
+            }
+        }
+        catch (ConcurrencyException exception)
+        {
+            System.Windows.MessageBox.Show(
+                this,
+                exception.Message,
+                "No se pudo guardar",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+            return;
+        }
+
+        DialogResult = true;
+    }
+
+    private void OnCancel(object sender, RoutedEventArgs e) => DialogResult = false;
+
+    private void OnDeleteSong(object sender, RoutedEventArgs e)
+    {
+        if (_model.Id is not { } id)
+        {
+            return;
+        }
+
+        var result = System.Windows.MessageBox.Show(
+            this,
+            "¿Eliminar esta canción? Esta acción no se puede deshacer.",
+            "Eliminar canción",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Warning);
+        if (result != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        _songLibrary.Delete(id);
+        DialogResult = true;
     }
 
     private void LoadMetadataFields()

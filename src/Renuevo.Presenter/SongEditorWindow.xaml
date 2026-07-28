@@ -8,6 +8,7 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="2*" />
             <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
         <WrapPanel Grid.Row="0" Margin="0,0,0,12">
@@ -99,6 +100,15 @@
                 <Button Content="Bajar" Padding="10,4" Margin="8,0,0,0" Click="OnMoveSequenceItemDown" />
             </WrapPanel>
             <ListBox x:Name="SequenceListBox" Margin="0,8,0,0" DisplayMemberPath="Label" />
+        </DockPanel>
+
+        <DockPanel Grid.Row="3" Margin="0,16,0,0">
+            <Button x:Name="DeleteSongButton" DockPanel.Dock="Left" Content="Eliminar canción"
+                    Padding="12,6" Click="OnDeleteSong" />
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="Cancelar" Padding="12,6" Click="OnCancel" />
+                <Button Content="Guardar" Padding="12,6" Margin="8,0,0,0" Click="OnSave" IsDefault="True" />
+            </StackPanel>
         </DockPanel>
     </Grid>
 </Window>

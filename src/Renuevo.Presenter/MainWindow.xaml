@@ -170,8 +170,8 @@
                 <StackPanel>
                 <!-- Espejos en vivo (Task 4): miniaturas 16:9 renderizadas con el mismo DataContext
                      (_session) y los mismos brushes de BackgroundPlayer que las salidas reales, sin
-                     crear ningún MediaPlayer nuevo. El reordenamiento final de esta columna y el
-                     ajuste fino de tamaños en los dos anchos de ventana quedan para la Task 6. -->
+                     crear ningún MediaPlayer nuevo. Orden de columna (Task 6): espejos, grilla,
+                     contenido preexistente - confirmado sin cambios de reordenamiento en esta task. -->
                 <StackPanel Orientation="Horizontal">
                     <StackPanel>
                         <TextBlock Text="PÚBLICO EN VIVO" FontWeight="SemiBold" />
@@ -205,7 +205,7 @@
                     <StackPanel Margin="16,0,0,0">
                         <TextBlock Text="ESCENARIO" FontWeight="SemiBold" />
                         <Viewbox Width="224" Height="126" Margin="0,8,0,0">
-                            <Grid Width="1920" Height="1080" Background="Black" Margin="64">
+                            <Grid Width="1920" Height="1080" Background="Black">
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="5*" />
                                     <RowDefinition Height="3*" />

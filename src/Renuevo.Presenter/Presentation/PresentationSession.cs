@@ -48,6 +48,18 @@ public sealed class PresentationSession : INotifyPropertyChanged
         return true;
     }
 
+    public bool MoveTo(int index)
+    {
+        if (ActiveItem is null || index < 0 || index >= ActiveItem.Slides.Count)
+        {
+            return false;
+        }
+
+        _slideIndex = index;
+        NotifySlides();
+        return true;
+    }
+
     public void SetPublicBlackout(bool enabled)
     {
         if (IsPublicBlackout == enabled)

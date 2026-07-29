@@ -10,6 +10,11 @@ public sealed class PresentationSessionTests
         revision,
         [new("1", "Actual"), new("2", "Siguiente")]);
 
+    private static PresentationItemSnapshot ItemWithSlides(params string[] texts) => new(
+        Guid.Parse("b113dd18-0500-4699-b4fd-d0a9c774d45e"),
+        1,
+        [.. texts.Select((text, index) => new SlideSnapshot((index + 1).ToString(), text))]);
+
     [Fact]
     public void LoadPublishesFirstAndSecondSlides()
     {
@@ -122,6 +127,34 @@ public sealed class PresentationSessionTests
         session.MovePrevious();
 
         Assert.Equal([nameof(PresentationSession.Current), nameof(PresentationSession.Next)], changes);
+    }
+
+    [Fact]
+    public void MoveToJumpsDirectlyToGivenIndexAndNotifiesCurrentAndNext()
+    {
+        var session = new PresentationSession();
+        session.Load(ItemWithSlides("Uno", "Dos", "Tres", "Cuatro"));
+        List<string?> changes = [];
+        session.PropertyChanged += (_, eventArgs) => changes.Add(eventArgs.PropertyName);
+
+        Assert.True(session.MoveTo(3));
+
+        Assert.Equal("Cuatro", session.Current?.Text);
+        Assert.Null(session.Next);
+        Assert.Equal([nameof(PresentationSession.Current), nameof(PresentationSession.Next)], changes);
+    }
+
+    [Fact]
+    public void MoveToIgnoresOutOfRangeIndex()
+    {
+        var session = new PresentationSession();
+        session.Load(ItemWithSlides("Uno", "Dos", "Tres", "Cuatro"));
+
+        Assert.False(session.MoveTo(-1));
+        Assert.Equal("Uno", session.Current?.Text);
+
+        Assert.False(session.MoveTo(4));
+        Assert.Equal("Uno", session.Current?.Text);
     }
 
     [Fact]

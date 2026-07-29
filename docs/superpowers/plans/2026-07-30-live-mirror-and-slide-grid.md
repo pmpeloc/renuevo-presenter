@@ -68,6 +68,19 @@
 
 Mismo patrón de siempre: RED/GREEN real donde aplique, build Release + suite completa + `git diff --check`/`git status --short` con resultado exacto, commit local sin `push`, después de cada task.
 
+## Task 7: reestructurar `MainWindow` a 3 columnas (corrección post-implementación)
+
+**Motivo:** ver sección 10 de `docs/superpowers/specs/2026-07-30-live-mirror-and-slide-grid-design.md`. La Task 37 (Tasks 1-6 de este plan) dejó la ventana partida en 2 columnas de 50/50, con la grilla de diapositivas apretada junto a los espejos en la columna derecha, en vez de las 3 columnas del mockup (sidebar angosto / grilla dominante / espejos). Reportado por el usuario con capturas reales como "un problema grave de diseño".
+
+**Archivos:** modificar `MainWindow.xaml` (sólo disposición; revisar si `MainWindow.xaml.cs` necesita ajustes en `SlideGridHost` u otros nombres al moverlos de contenedor — no debería, es el mismo control, sólo cambia dónde vive en el árbol visual).
+
+- [ ] Cambiar la fila 1 de `OperatorSurface` de 2 a 3 `ColumnDefinition`: sidebar (hoy Grid.Column="0"), grilla (columna nueva), espejos+Fondo de video+Salidas+métricas (hoy Grid.Column="1"). Proporciones de referencia `5*`/`9*`/`7*` (sección 10 del diseño), ajustables contra capturas reales comparadas con el mockup.
+- [ ] Sacar `SlideGridHost` (y su `TextBlock` de título si corresponde) de la `StackPanel` dentro del `ScrollViewer` de la columna derecha, y moverlo a la nueva columna central, con más ancho disponible.
+- [ ] Angostar el sidebar (Lista del servicio + `TabControl` Biblioteca/Biblia) a la proporción nueva; revisar si el `Expander`/`ListBox` de resultados de canciones (`SongResultsListBox`) necesita algo más que angostar la columna para dejar de verse con sólo 2 líneas visibles y flechas de scroll diminutas — diagnosticar si es un problema de altura no propagada en los contenedores anidados (`ScrollViewer` → `ItemsControl` → `Expander` → `ListBox`) antes de asumir que angostar alcanza.
+- [ ] "Cola multimedia" y la barra de Anterior/Siguiente siguen ocupando el ancho completo (`Grid.ColumnSpan`) — ajustar el `ColumnSpan` de 2 a 3 donde corresponda.
+- [ ] Sin test automatizado (layout visual puro). Prueba manual **obligatoria en los dos tamaños** (900×820 y maximizada), esta vez comparando visualmente contra el mockup original además de confirmar que nada se corta — mismo criterio que la Task 6 del plan de rediseño visual, con el agregado de comparación visual directa contra el mockup.
+- [ ] Build Release + suite completa + `git diff --check` + commit (`fix: restructure MainWindow into three columns matching the mockup proportions`).
+
 ## Revisión obligatoria antes de ejecutar
 
 - [ ] Confirmar que `BackgroundPlayer`/`BackgroundSlot` siguen usando un único `MediaPlayer` por capa — el mirror no debe abrir un segundo `MediaPlayer` sobre el mismo archivo.

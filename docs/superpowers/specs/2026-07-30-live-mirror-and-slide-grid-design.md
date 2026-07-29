@@ -81,3 +81,20 @@ La superficie de composición extra en la máquina N3060 **no debería duplicar 
 
 - Tamaño exacto de las miniaturas de los espejos (píxeles fijos vs. proporción del ancho de columna disponible) — se resuelve al escribir el plan con capturas de referencia del mockup.
 - Si el `UserControl` compartido de la sección 7 vale la pena o es sobre-ingeniería para esta etapa — a decidir en el plan revisando cuánto XAML se duplicaría realmente.
+
+## 10. Corrección post-implementación (2026-07-30): columnas desproporcionadas, no 3 columnas como el mockup
+
+Reportado por el usuario a partir de capturas reales de su propia sesión (`MainWindow` maximizada, 1920×1055, con "CAMINANDO YO VOY" cargada — grilla ya poblada, 7 tarjetas, resaltado correcto). El problema no es el tamaño fijo de los espejos (sección 9 ya lo tenía anotado como pregunta abierta) sino algo más grave: **la ventana entera está partida en sólo 2 columnas de 50/50** (`MainWindow.xaml`, fila 1: `<ColumnDefinition Width="*" />` × 2), mientras que el mockup original tiene **3 columnas** con proporciones muy distintas — sidebar angosto (~20% del ancho: Lista del servicio + Biblioteca/Biblia), columna central dominante (~45%: la grilla de diapositivas, con las tabs de sección arriba), columna derecha (~30%: los dos espejos + métricas).
+
+La Task 37 metió los espejos y la grilla nueva dentro de la columna derecha existente (compartiendo espacio con "Fondo de video"/"Salidas"/métricas), en vez de darle a la grilla su propia columna como en el mockup. Consecuencia visible en las capturas del usuario: el sidebar izquierdo (Lista del servicio + Biblioteca/Biblia apiladas) ocupa la mitad del ancho de la ventana pese a no necesitar tanto — la lista de canciones de la Biblioteca queda en una caja angosta y baja (el `Expander` "Sin categoría" se ve con apenas 2 líneas visibles y flechitas de scroll diminutas) dentro de una columna que le sobra ancho pero le falta que se aproveche bien; mientras tanto la grilla de diapositivas (lo más importante para operar en vivo) queda apretada al lado de los espejos en la mitad derecha, sin el protagonismo que tiene en el mockup.
+
+Cita textual del usuario: "No se trata de agrandar los tamaños de los espejos, se trata de darle espacio a las secciones que son importantes [...] Hay un problema grave de diseño."
+
+**Corrección aprobada:**
+
+1. La fila 1 de `OperatorSurface` pasa de 2 a 3 columnas: sidebar (Lista del servicio + Biblioteca/Biblia) angosto, columna central para la grilla de diapositivas, columna derecha para los espejos + Fondo de video/Salidas/métricas. Proporciones de referencia (medidas sobre el mockup, ajustables al implementar contra capturas reales): sidebar `Width="5*"`, grilla `Width="9*"`, espejos `Width="7*"` aproximadamente (≈24%/43%/33%) — no son valores sagrados, el criterio de aceptación es visual contra el mockup, no un número exacto.
+2. La grilla de diapositivas (`SlideGridHost`, Task 5) se saca de la columna derecha (donde hoy convive con los espejos) y pasa a su propia columna central, con más ancho disponible para que las tarjetas se vean grandes y legibles, como en el mockup.
+3. El sidebar izquierdo (Lista del servicio + `TabControl` Biblioteca/Biblia) se angosta; hay que revisar que el `Expander`/`ListBox` de resultados de canciones deje de verse cramped (2 líneas con flechitas) — puede ser un problema aparte de altura no propagada correctamente dentro del `ScrollViewer`/`ItemsControl`/`Expander` anidados, a diagnosticar al implementar (confirmar con capturas si angostar la columna alcanza o si además hace falta ajustar la altura interna).
+4. Los espejos pueden quedar con su tamaño fijo actual (224×126) o crecer proporcionalmente dentro de la columna derecha angostada — no es el foco de esta corrección (el usuario aclaró explícitamente que no se trata de agrandar los espejos), pero no deben quedar más anchos que su columna nueva.
+
+Mismo criterio de prueba que la Task 34: **capturas reales en los dos tamaños** (900×820 y maximizada), esta vez comparadas visualmente contra el mockup original, no sólo confirmando que nada se corta.

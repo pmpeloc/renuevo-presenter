@@ -156,10 +156,33 @@
         </Style.Triggers>
     </Style>
 
+    <!-- Same root cause as Button/ComboBox/TabItem/Expander above: the default (Aero2) TabControl
+         template does not reliably give its content area the real remaining height inside a Grid
+         "*" row - found via a real screenshot at Task 7 (SongResultsListBox's Expander/ListBox
+         collapsed to ~0px even though the row's star share measured out to plenty of space). The
+         explicit Grid.Row="1" Height="*" below forces the content area to actually claim 100% of
+         whatever the TabControl itself was allocated, regardless of its content's desired size. -->
     <Style TargetType="TabControl">
         <Setter Property="Background" Value="{StaticResource BackgroundBrush}" />
         <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
         <Setter Property="BorderBrush" Value="{StaticResource DividerBrush}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="TabControl">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+                        <TabPanel Grid.Row="0" IsItemsHost="True" Background="Transparent" />
+                        <Border Grid.Row="1" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1">
+                            <ContentPresenter ContentSource="SelectedContent" />
+                        </Border>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
     </Style>
 
     <!-- Same root cause as Button/ComboBox above: the default (Aero2) TabItem chrome does not
@@ -201,9 +224,59 @@
         <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
     </Style>
 
+    <!-- Same root cause as Button/ComboBox/TabItem above: the default (Aero2) Expander template
+         does not route Background/Header through simple Setters - its header collapses to almost
+         no visible height, leaving only the (always-expanded) content visible. Found via a real
+         screenshot at Task 7 (SongResultsListBox's "Sin categoría" header was invisible). Needs its
+         own template, same visual language as TabItem (Border + themed header row). -->
     <Style TargetType="Expander">
         <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
         <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource DividerBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Expander">
+                    <Border BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
+                        <DockPanel>
+                            <ToggleButton DockPanel.Dock="Top" Focusable="False" ClickMode="Press"
+                                          IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
+                                <ToggleButton.Template>
+                                    <ControlTemplate TargetType="ToggleButton">
+                                        <Border Background="{StaticResource SurfaceBrush}" Padding="8,6">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <Path x:Name="Arrow" Grid.Column="0" Data="M0,0 L4,4 L8,0 Z"
+                                                      Fill="{StaticResource TextPrimaryBrush}"
+                                                      VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                <TextBlock Grid.Column="1"
+                                                           Text="{Binding Header, RelativeSource={RelativeSource AncestorType=Expander}}"
+                                                           Foreground="{StaticResource TextPrimaryBrush}" FontWeight="SemiBold"
+                                                           VerticalAlignment="Center" />
+                                            </Grid>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsChecked" Value="False">
+                                                <Setter TargetName="Arrow" Property="Data" Value="M0,0 L4,4 L0,8 Z" />
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
+                            </ToggleButton>
+                            <ContentPresenter x:Name="ExpandSite" ContentSource="Content" Visibility="Collapsed" Margin="8" />
+                        </DockPanel>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsExpanded" Value="True">
+                            <Setter TargetName="ExpandSite" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
     </Style>
 
 </ResourceDictionary>

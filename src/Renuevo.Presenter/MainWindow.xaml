@@ -54,9 +54,19 @@
         </Grid>
 
         <Grid Grid.Row="1" Margin="0,24,0,0">
+            <!-- 3 columnas (Task 7, corrección post-implementación - ver diseño sección 10): sidebar
+                 angosto / grilla de diapositivas dominante / espejos+métricas. Antes eran 2 columnas
+                 50/50 que apretaban la grilla junto a los espejos y le daban al sidebar más ancho del
+                 que necesita. Proporciones de referencia del diseño (5*/9*/7*) ajustadas a 6*/9*/6*
+                 contra capturas reales: a 900px de ancho el sidebar necesitaba un poco más para no
+                 hacer wrap los botones de "Importar de FreeShow…/Nueva canción…/Editar", y los
+                 espejos (sección 9 del diseño, tamaño no es el foco de esta corrección) se achicaron
+                 de 224×126 a 200×112 para seguir entrando en una columna derecha más angosta. No son
+                 valores exactos obligatorios, el criterio de aceptación es visual contra el mockup. -->
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="6*" />
+                <ColumnDefinition Width="9*" />
+                <ColumnDefinition Width="6*" />
             </Grid.ColumnDefinitions>
             <Grid.RowDefinitions>
                 <RowDefinition Height="*" />
@@ -65,15 +75,22 @@
 
             <!-- Panel izquierdo: Lista del servicio arriba, Biblioteca (canciones con categorías)
                  debajo; la Biblia queda en su propia pestaña, sin fusionarse al árbol de categorías.
-                 PlaylistItemsListBox y el TabControl comparten el alto extra al maximizar (ambos *). -->
+                 PlaylistItemsListBox y el TabControl comparten el alto extra al maximizar, pero no en
+                 partes iguales (Task 7): el TabControl tiene más chrome interno (botones + buscador +
+                 categorías) y es la sección dominante del sidebar en el mockup, así que recibe mucho
+                 más peso (6* contra 1*, con MinHeight="50" como piso) que PlaylistItemsListBox - con
+                 partes iguales, a 900x820 el Expander/ListBox de resultados quedaba invisible (ver
+                 también el fix de tema de Expander/TabControl en Themes/DarkTheme.xaml, causa raíz
+                 real del problema, no sólo falta de espacio). El MinHeight="220" del TabControl es el
+                 piso mínimo para que el header del Expander sea legible incluso a 900x820. -->
             <Grid Grid.Row="0" Margin="0,0,24,0">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" MinHeight="80" />
+                    <RowDefinition Height="1*" MinHeight="50" />
                     <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
+                    <RowDefinition Height="6*" />
                 </Grid.RowDefinitions>
 
                 <TextBlock Text="Lista del servicio" FontWeight="SemiBold" />
@@ -93,7 +110,7 @@
                     <Button Content="Cargar" Padding="12,6" Margin="8,0,0,0" Click="OnLoadPlaylistItem" />
                 </WrapPanel>
 
-                <TabControl Grid.Row="5" Margin="0,16,0,0">
+                <TabControl Grid.Row="5" Margin="0,16,0,0" MinHeight="220">
                     <TabItem Header="Biblioteca">
                         <DockPanel Margin="12">
                             <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,12,0,0">
@@ -102,9 +119,9 @@
                                 <Button Content="Cargar ahora" Padding="12,6" Margin="8,0,0,0" Click="OnLoadSongNow" />
                             </StackPanel>
                             <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-                                <Button Content="Importar de FreeShow…" Padding="12,6" Click="OnImportFreeShow" />
-                                <Button Content="Nueva canción…" Padding="12,6" Margin="8,0,0,0" Click="OnNewSong" />
-                                <Button x:Name="EditSongButton" Content="Editar" Padding="12,6" Margin="8,0,0,0"
+                                <Button Content="Importar de FreeShow…" Padding="8,4" Click="OnImportFreeShow" />
+                                <Button Content="Nueva canción…" Padding="8,4" Margin="8,0,0,0" Click="OnNewSong" />
+                                <Button x:Name="EditSongButton" Content="Editar" Padding="8,4" Margin="8,0,0,0"
                                         IsEnabled="False" Click="OnEditSong" />
                             </WrapPanel>
                             <TextBox x:Name="SongSearchTextBox" DockPanel.Dock="Top"
@@ -164,18 +181,31 @@
                 </TabControl>
             </Grid>
 
+            <!-- Grilla de diapositivas (Task 5, columna propia desde la Task 7): construida en
+                 code-behind (RebuildSlideGrid) a partir de _loadedSections, TabControl por secciones
+                 o WrapPanel simple según corresponda - ver comentario junto a RebuildSlideGrid en
+                 MainWindow.xaml.cs. Columna central dominante, como en el mockup original. -->
             <ScrollViewer Grid.Row="0" Grid.Column="1" Margin="24,0,0,0"
+                          VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled">
+                <StackPanel>
+                    <TextBlock Text="Diapositivas" FontWeight="SemiBold" />
+                    <ContentControl x:Name="SlideGridHost" Margin="0,8,0,0" />
+                </StackPanel>
+            </ScrollViewer>
+
+            <ScrollViewer Grid.Row="0" Grid.Column="2" Margin="24,0,0,0"
                           VerticalScrollBarVisibility="Auto"
                           HorizontalScrollBarVisibility="Disabled">
                 <StackPanel>
                 <!-- Espejos en vivo (Task 4): miniaturas 16:9 renderizadas con el mismo DataContext
                      (_session) y los mismos brushes de BackgroundPlayer que las salidas reales, sin
-                     crear ningún MediaPlayer nuevo. Orden de columna (Task 6): espejos, grilla,
-                     contenido preexistente - confirmado sin cambios de reordenamiento en esta task. -->
-                <StackPanel Orientation="Horizontal">
+                     crear ningún MediaPlayer nuevo. Apilados verticalmente (Task 7, como el mockup):
+                     lado a lado no entran los dos a la vez en la columna angosta a 900px de ancho. -->
+                <StackPanel>
                     <StackPanel>
                         <TextBlock Text="PÚBLICO EN VIVO" FontWeight="SemiBold" />
-                        <Viewbox Width="224" Height="126" Margin="0,8,0,0">
+                        <Viewbox Width="200" Height="112" Margin="0,8,0,0">
                             <Grid Width="1920" Height="1080" Background="Black">
                                 <Grid x:Name="MirrorPublicBackgroundLayer">
                                     <Rectangle x:Name="MirrorPublicLayerA" Opacity="0" />
@@ -203,9 +233,9 @@
                             </Grid>
                         </Viewbox>
                     </StackPanel>
-                    <StackPanel Margin="16,0,0,0">
+                    <StackPanel Margin="0,16,0,0">
                         <TextBlock Text="ESCENARIO" FontWeight="SemiBold" />
-                        <Viewbox Width="224" Height="126" Margin="0,8,0,0">
+                        <Viewbox Width="200" Height="112" Margin="0,8,0,0">
                             <Grid Width="1920" Height="1080" Background="Black">
                                 <Grid Margin="64">
                                     <Grid.RowDefinitions>
@@ -224,11 +254,6 @@
                         </Viewbox>
                     </StackPanel>
                 </StackPanel>
-
-                <!-- Grilla de diapositivas (Task 5): construida en code-behind (RebuildSlideGrid) a
-                     partir de _loadedSections, TabControl por secciones o WrapPanel simple según
-                     corresponda - ver comentario junto a RebuildSlideGrid en MainWindow.xaml.cs. -->
-                <ContentControl x:Name="SlideGridHost" Margin="0,16,0,0" />
 
                 <TextBlock Text="Fondo de video" FontWeight="SemiBold" Margin="0,24,0,0" />
                 <WrapPanel Margin="0,8,0,0" VerticalAlignment="Center">
@@ -254,7 +279,7 @@
             </ScrollViewer>
 
             <!-- Cola multimedia: franja horizontal de ancho completo, fiel al mockup original. -->
-            <StackPanel Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2" Margin="0,24,0,0">
+            <StackPanel Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" Margin="0,24,0,0">
                 <TextBlock Text="Cola multimedia" FontWeight="SemiBold" />
                 <DockPanel Margin="0,8,0,0" LastChildFill="False">
                     <Button DockPanel.Dock="Left" Content="Importar medio…" Padding="18,8"
@@ -268,7 +293,7 @@
                 </DockPanel>
                 <TextBlock Text="Alta calidad: fuera de garantía en el equipo mínimo"
                            Foreground="#666666" Margin="0,4,0,0" />
-                <ListBox x:Name="MediaListBox" Margin="0,8,0,0" MaxHeight="140"
+                <ListBox x:Name="MediaListBox" Margin="0,8,0,0" MaxHeight="90"
                          ScrollViewer.VerticalScrollBarVisibility="Disabled"
                          ScrollViewer.HorizontalScrollBarVisibility="Auto">
                     <ListBox.ItemsPanel>

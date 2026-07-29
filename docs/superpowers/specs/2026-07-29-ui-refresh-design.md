@@ -91,3 +91,14 @@ src/Renuevo.Presenter/
 ```
 
 Sin dependencias nuevas, sin tocar `BackgroundPlayer`/`BackgroundSlot`/`TransitionFrame`/`StageOutputWindow`.
+
+## 8. Corrección post-implementación (2026-07-30): layout no responsivo
+
+La Task 33 se verificó visualmente con capturas reales, pero sólo al tamaño por defecto de la ventana (900×820, el que abre `dotnet run` la primera vez). Al maximizar, el layout no aprovecha el espacio nuevo: varias listas clave usan una altura fija en píxeles en vez de crecer con la ventana (`PlaylistItemsListBox Height="110"`, `MediaListBox MaxHeight="160"`), y "Cola multimedia" quedó embebida en la columna derecha (la mitad del ancho de la ventana, dentro de un `ScrollViewer` vertical) en vez de ser una tira horizontal de ancho completo como mostraba el mockup original — así que ni crece en alto ni usa el ancho completo al maximizar.
+
+**Causa raíz:** ninguna prueba manual de la Task 33 se hizo con la ventana maximizada — sólo al tamaño por defecto. No fue un error de diseño (el diseño de esta sección 8 nunca se escribió antes); fue una omisión de verificación.
+
+**Corrección:**
+- Reemplazar las alturas fijas en píxeles de listas clave (`PlaylistItemsListBox`, `MediaListBox`) por filas `Height="*"` dentro de un `Grid` (en vez de `StackPanel`+alto fijo), para que crezcan junto con la ventana.
+- Mover "Cola multimedia" de la columna derecha a una franja horizontal de ancho completo, en su propia fila (`Grid.Row`) debajo del contenido de las dos columnas y arriba de la barra de Anterior/Siguiente — más fiel al mockup original, y resuelve el problema de raíz porque una tira horizontal de ancho completo sí tiene sentido que crezca en ancho al maximizar.
+- Toda prueba manual de layout de acá en más debe hacerse **en dos tamaños**: el tamaño por defecto y la ventana maximizada — no alcanza con uno solo.

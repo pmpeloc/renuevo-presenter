@@ -58,43 +58,42 @@
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
 
             <!-- Panel izquierdo: Lista del servicio arriba, Biblioteca (canciones con categorías)
-                 debajo; la Biblia queda en su propia pestaña, sin fusionarse al árbol de categorías. -->
-            <Grid Margin="0,0,24,0">
+                 debajo; la Biblia queda en su propia pestaña, sin fusionarse al árbol de categorías.
+                 PlaylistItemsListBox y el TabControl comparten el alto extra al maximizar (ambos *). -->
+            <Grid Grid.Row="0" Margin="0,0,24,0">
                 <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" MinHeight="80" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
 
-                <Grid Margin="0,0,0,16">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
+                <TextBlock Text="Lista del servicio" FontWeight="SemiBold" />
+                <ComboBox x:Name="PlaylistComboBox" Grid.Row="1" Margin="0,8,0,0"
+                          DisplayMemberPath="Name" SelectionChanged="OnPlaylistSelectionChanged" />
+                <DockPanel Grid.Row="2" Margin="0,8,0,0">
+                    <Button DockPanel.Dock="Right" Content="Nueva lista" Padding="12,6"
+                            Margin="8,0,0,0" Click="OnCreatePlaylist" />
+                    <TextBox x:Name="PlaylistNameTextBox" />
+                </DockPanel>
+                <ListBox x:Name="PlaylistItemsListBox" Grid.Row="3" Margin="0,8,0,0" MinHeight="80"
+                         DisplayMemberPath="Title" MouseDoubleClick="OnPlaylistItemDoubleClick" />
+                <WrapPanel Grid.Row="4" Margin="0,12,0,0">
+                    <Button Content="Subir" Padding="12,6" Click="OnMovePlaylistItemUp" />
+                    <Button Content="Bajar" Padding="12,6" Margin="8,0,0,0" Click="OnMovePlaylistItemDown" />
+                    <Button Content="Quitar" Padding="12,6" Margin="8,0,0,0" Click="OnRemovePlaylistItem" />
+                    <Button Content="Cargar" Padding="12,6" Margin="8,0,0,0" Click="OnLoadPlaylistItem" />
+                </WrapPanel>
 
-                    <TextBlock Text="Lista del servicio" FontWeight="SemiBold" />
-                    <ComboBox x:Name="PlaylistComboBox" Grid.Row="1" Margin="0,8,0,0"
-                              DisplayMemberPath="Name" SelectionChanged="OnPlaylistSelectionChanged" />
-                    <DockPanel Grid.Row="2" Margin="0,8,0,0">
-                        <Button DockPanel.Dock="Right" Content="Nueva lista" Padding="12,6"
-                                Margin="8,0,0,0" Click="OnCreatePlaylist" />
-                        <TextBox x:Name="PlaylistNameTextBox" />
-                    </DockPanel>
-                    <ListBox x:Name="PlaylistItemsListBox" Grid.Row="3" Margin="0,8,0,0" Height="110"
-                             DisplayMemberPath="Title" MouseDoubleClick="OnPlaylistItemDoubleClick" />
-                    <WrapPanel Grid.Row="4" Margin="0,12,0,0">
-                        <Button Content="Subir" Padding="12,6" Click="OnMovePlaylistItemUp" />
-                        <Button Content="Bajar" Padding="12,6" Margin="8,0,0,0" Click="OnMovePlaylistItemDown" />
-                        <Button Content="Quitar" Padding="12,6" Margin="8,0,0,0" Click="OnRemovePlaylistItem" />
-                        <Button Content="Cargar" Padding="12,6" Margin="8,0,0,0" Click="OnLoadPlaylistItem" />
-                    </WrapPanel>
-                </Grid>
-
-                <TabControl Grid.Row="1">
+                <TabControl Grid.Row="5" Margin="0,16,0,0">
                     <TabItem Header="Biblioteca">
                         <DockPanel Margin="12">
                             <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,12,0,0">
@@ -165,7 +164,7 @@
                 </TabControl>
             </Grid>
 
-            <ScrollViewer Grid.Column="1" Margin="24,0,0,0"
+            <ScrollViewer Grid.Row="0" Grid.Column="1" Margin="24,0,0,0"
                           VerticalScrollBarVisibility="Auto"
                           HorizontalScrollBarVisibility="Disabled">
                 <StackPanel>
@@ -181,21 +180,48 @@
                               VerticalAlignment="Center" />
                 </WrapPanel>
 
-                <TextBlock Text="Cola multimedia" FontWeight="SemiBold" Margin="0,24,0,0" />
-                <Button Content="Importar medio…" Padding="18,8" Margin="0,8,0,0"
-                        HorizontalAlignment="Left" Click="OnImportMedia" />
-                <WrapPanel Margin="0,8,0,0" VerticalAlignment="Center">
-                    <RadioButton x:Name="LowPowerProfileRadioButton" GroupName="PlaybackProfile"
-                                 Content="Bajo consumo" IsChecked="True" VerticalAlignment="Center" />
-                    <RadioButton x:Name="HighQualityProfileRadioButton" GroupName="PlaybackProfile"
-                                 Content="Alta calidad" VerticalAlignment="Center" Margin="12,0,0,0" />
-                </WrapPanel>
+                <TextBlock Text="Salidas" FontWeight="SemiBold" Margin="0,24,0,0" />
+                <TextBlock Text="Pantalla pública" FontWeight="SemiBold" Margin="0,8,0,0" />
+                <TextBlock Text="{Binding ElementName=PublicStatusText, Path=Text}" />
+                <TextBlock Text="Pantalla de escenario" FontWeight="SemiBold" Margin="0,8,0,0" />
+                <TextBlock Text="{Binding ElementName=StageStatusText, Path=Text}" />
+
+                <DockPanel Margin="0,24,0,0">
+                    <Button x:Name="CopyMetricsButton" DockPanel.Dock="Right" Content="Copiar"
+                            Padding="12,4" Margin="12,0,0,0" Click="OnCopyMetrics" />
+                    <TextBlock x:Name="MetricsText" VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
+                               ToolTip="FPS: eventos CompositionTarget.Rendering. Cambio UI WPF: próximo evento global de composición tras navegar; no mide cada salida ni el scan-out físico." />
+                </DockPanel>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- Cola multimedia: franja horizontal de ancho completo, fiel al mockup original. -->
+            <StackPanel Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2" Margin="0,24,0,0">
+                <TextBlock Text="Cola multimedia" FontWeight="SemiBold" />
+                <DockPanel Margin="0,8,0,0" LastChildFill="False">
+                    <Button DockPanel.Dock="Left" Content="Importar medio…" Padding="18,8"
+                            Click="OnImportMedia" />
+                    <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
+                        <RadioButton x:Name="LowPowerProfileRadioButton" GroupName="PlaybackProfile"
+                                     Content="Bajo consumo" IsChecked="True" VerticalAlignment="Center" />
+                        <RadioButton x:Name="HighQualityProfileRadioButton" GroupName="PlaybackProfile"
+                                     Content="Alta calidad" VerticalAlignment="Center" Margin="12,0,0,0" />
+                    </WrapPanel>
+                </DockPanel>
                 <TextBlock Text="Alta calidad: fuera de garantía en el equipo mínimo"
                            Foreground="#666666" Margin="0,4,0,0" />
-                <ListBox x:Name="MediaListBox" Margin="0,8,0,0" MaxHeight="160">
+                <ListBox x:Name="MediaListBox" Margin="0,8,0,0" MaxHeight="140"
+                         ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                         ScrollViewer.HorizontalScrollBarVisibility="Auto">
+                    <ListBox.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal" />
+                        </ItemsPanelTemplate>
+                    </ListBox.ItemsPanel>
                     <ListBox.ItemTemplate>
                         <DataTemplate>
-                            <DockPanel Margin="0,4">
+                            <DockPanel Margin="0,4,16,4" Width="240">
                                 <Grid DockPanel.Dock="Left" Width="48" Height="48" Margin="0,0,8,0">
                                     <Border Background="{StaticResource DividerBrush}">
                                         <TextBlock Text="🎬" FontSize="20"
@@ -224,22 +250,7 @@
                         </DataTemplate>
                     </ListBox.ItemTemplate>
                 </ListBox>
-
-                <TextBlock Text="Salidas" FontWeight="SemiBold" Margin="0,24,0,0" />
-                <TextBlock Text="Pantalla pública" FontWeight="SemiBold" Margin="0,8,0,0" />
-                <TextBlock Text="{Binding ElementName=PublicStatusText, Path=Text}" />
-                <TextBlock Text="Pantalla de escenario" FontWeight="SemiBold" Margin="0,8,0,0" />
-                <TextBlock Text="{Binding ElementName=StageStatusText, Path=Text}" />
-
-                <DockPanel Margin="0,24,0,0">
-                    <Button x:Name="CopyMetricsButton" DockPanel.Dock="Right" Content="Copiar"
-                            Padding="12,4" Margin="12,0,0,0" Click="OnCopyMetrics" />
-                    <TextBlock x:Name="MetricsText" VerticalAlignment="Center"
-                               TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
-                               ToolTip="FPS: eventos CompositionTarget.Rendering. Cambio UI WPF: próximo evento global de composición tras navegar; no mide cada salida ni el scan-out físico." />
-                </DockPanel>
-                </StackPanel>
-            </ScrollViewer>
+            </StackPanel>
         </Grid>
 
         <DockPanel Grid.Row="2">

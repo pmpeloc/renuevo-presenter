@@ -69,6 +69,18 @@
 - [ ] Prueba manual completa de humo: recorrer todas las funciones existentes (buscar canción, cargar, editar, importar FreeShow/Biblia/medios, listas de presentación, blackout, limpiar texto/fondo, perfiles de reproducción) para confirmar que nada se rompió con el reacomodo visual.
 - [ ] Build Release + suite completa + `git diff --check` + commit (`feat: reorganize the MainWindow left panel around the service list and categorized library`).
 
+## Task 6: corregir layout no responsivo al maximizar
+
+**Motivo:** ver sección 8 de `docs/superpowers/specs/2026-07-29-ui-refresh-design.md`. La Task 33/5 se probó sólo al tamaño por defecto de la ventana; al maximizar, varias listas no crecen y "Cola multimedia" queda embebida en la columna derecha en vez de ser una tira horizontal de ancho completo.
+
+**Archivos:** modificar `MainWindow.xaml` (sin cambios de código en `.xaml.cs` salvo que el `ItemsPanel` de `MediaListBox` necesite ajustarse de vertical a horizontal).
+
+- [x] Reemplazar `PlaylistItemsListBox Height="110"` (fijo) por una fila `Height="*"` dentro de un `Grid` en el panel izquierdo (en vez del `StackPanel` actual), con `MinHeight` razonable (ej. 80) para que no colapse en ventanas chicas.
+- [x] Sacar "Cola multimedia" (`MediaListBox`) de la columna derecha y moverla a una fila nueva de ancho completo (`Grid.Row` propio, `Grid.ColumnSpan="2"`) entre el contenido de las dos columnas y la barra de Anterior/Siguiente — más fiel al mockup original. Cambiar su `ItemsPanel` a `StackPanel Orientation="Horizontal"` (o `WrapPanel`) para que se vea como tira horizontal, con `MaxHeight` moderada (ej. 140) ya que ahora el ancho crece, no el alto.
+- [x] Revisar si la columna derecha necesita perder su `ScrollViewer`/`StackPanel` a favor de un `Grid` con filas `Auto`/`*` para que las secciones (Actual/Siguiente, Fondo de video, perfiles, Salidas, métricas) usen mejor el espacio vertical extra al maximizar — sólo si al probar se ve necesario, sin sobre-ingeniería. Revisado con capturas reales: no hay contenido cortado ni listas con espacio desperdiciado; el espacio libre remanente en esa columna al maximizar son etiquetas/valores sueltos, no una lista, así que no se tocó (evitar sobre-ingeniería).
+- [x] Sin test automatizado (layout visual). Prueba manual **obligatoria en dos tamaños**: (1) tamaño por defecto (900×820) y (2) ventana maximizada — capturas de pantalla de ambos, confirmando que ninguna lista queda con espacio vacío desperdiciado ni contenido cortado en ninguno de los dos tamaños. Esta vez no alcanza con probar un solo tamaño.
+- [x] Build Release + suite completa + `git diff --check` + commit (`fix: make the MainWindow layout scale correctly at any window size, including maximized`).
+
 ## Revisión independiente después de cada tarea
 
 Mismo patrón de siempre: RED/GREEN real, build Release + suite completa + `git diff --check`/`git status --short` con resultado exacto, commit local sin `push`, después de cada task.

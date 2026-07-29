@@ -61,7 +61,21 @@ public sealed class BackgroundPlayer : IDisposable
     public bool IsPlaying => _active.IsPlaying || _inactive.IsPlaying;
     public bool HasOpenMedia => !_disposed && _active.IsOpen;
 
+    // Same brush instances assigned to _layerA/_layerB.Fill for the lifetime of this player (see
+    // the constructor): WPF allows the same MediaPlayer's VideoDrawing/DrawingBrush to be
+    // referenced from additional Rectangle elements in other visual trees without duplicating the
+    // decoder, so a future live-mirror consumer can reuse these directly.
+    public System.Windows.Media.Brush LayerABrush => _slotA.Brush;
+    public System.Windows.Media.Brush LayerBBrush => _slotB.Brush;
+
     public event EventHandler<ExceptionEventArgs>? PlaybackFailed;
+
+    // Raised from the single point (SetOpacity) that mutates _layerA/_layerB.Opacity, so every
+    // existing call site (PlayCoreAsync, TransitionCompatibleAsync, TransitionSmoothAsync,
+    // SwapSlots, OnSlotPlaybackFailed) reports opacity changes automatically without duplicating
+    // the raise at each site.
+    public event EventHandler<double>? LayerAOpacityChanged;
+    public event EventHandler<double>? LayerBOpacityChanged;
 
     public Task PlayAsync(Uri source, CancellationToken cancellationToken = default) =>
         RunExclusiveAsync(token => PlayCoreAsync(source, token), cancellationToken);
@@ -390,8 +404,20 @@ public sealed class BackgroundPlayer : IDisposable
         ApplyVolumes();
     }
 
-    private void SetOpacity(BackgroundSlot slot, double opacity) =>
-        (ReferenceEquals(slot, _slotA) ? _layerA : _layerB).Opacity = Math.Clamp(opacity, 0, 1);
+    private void SetOpacity(BackgroundSlot slot, double opacity)
+    {
+        var clamped = Math.Clamp(opacity, 0, 1);
+        if (ReferenceEquals(slot, _slotA))
+        {
+            _layerA.Opacity = clamped;
+            LayerAOpacityChanged?.Invoke(this, clamped);
+        }
+        else
+        {
+            _layerB.Opacity = clamped;
+            LayerBOpacityChanged?.Invoke(this, clamped);
+        }
+    }
 
     private void OnSlotPlaybackFailed(object? sender, ExceptionEventArgs eventArgs)
     {
@@ -436,5 +462,7 @@ public sealed class BackgroundPlayer : IDisposable
         _slotA.Dispose();
         _slotB.Dispose();
         PlaybackFailed = null;
+        LayerAOpacityChanged = null;
+        LayerBOpacityChanged = null;
     }
 }

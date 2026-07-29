@@ -1,0 +1,83 @@
+# Espejo en vivo renderizado + grilla de diapositivas por sección — diseño
+
+Fecha: 2026-07-30
+
+Estado: aprobado (2026-07-30, por el usuario en conversación)
+
+## 1. Objetivo
+
+Cubrir las dos piezas que la Task 33 (`docs/superpowers/specs/2026-07-29-ui-refresh-design.md`, sección 2) dejó explícitamente fuera de alcance: reemplazar el panel "Actual/Siguiente" de texto plano de `MainWindow` por un espejo en vivo renderizado de lo que realmente muestran las salidas PÚBLICO y ESCENARIO, y agregar una grilla de diapositivas del ítem cargado, agrupada por sección (tabs tipo Verso/Coro/Puente), con resaltado EN VIVO/Siguiente y navegación por click — el lenguaje visual del mockup original que trajo el usuario.
+
+## 2. Decisiones ya tomadas por el usuario (2026-07-30, en conversación)
+
+1. **Espejo de video**: mirror completo, con el fondo en movimiento real (no un placeholder estático), a pesar de correr en la misma máquina N3060 que maneja las dos salidas físicas. Ver sección 3 para cómo se logra sin duplicar el costo de decodificación.
+2. **Alcance de la grilla**: sólo el ítem actualmente cargado (igual que el mockup), no toda la lista del servicio. Para ítems sin secciones (versículos bíblicos) se muestra una grilla plana sin tabs.
+
+## 3. Arquitectura: espejo de video sin duplicar decodificación
+
+Este es el punto central del diseño, porque el usuario aceptó el riesgo de una superficie de composición extra en el equipo más débil del proyecto.
+
+`BackgroundSlot` (`Media/BackgroundSlot.cs`) ya envuelve un único `MediaPlayer` dentro de un `VideoDrawing`/`DrawingBrush`. WPF permite que el mismo `MediaPlayer` sea referenciado por varios objetos `VideoDrawing`, en distintos árboles visuales, al mismo tiempo: Media Foundation decodifica el video una sola vez; cada `VideoDrawing` adicional sólo agrega un costo de **composición** (dibujar el mismo frame ya decodificado en una superficie más), no un segundo decodificador. Esto es lo que permite cumplir el pedido del usuario sin el costo que el "Modo Compatible" (un solo decodificador activo) buscaba evitar — vale aclararle esto al usuario: el riesgo real es de composición de UI en una GPU integrada muy débil, no de decodificación duplicada, que es bastante más barato de lo que se planteó al preguntar.
+
+Cambio mínimo en `BackgroundPlayer` (`Media/BackgroundPlayer.cs`): hoy fija `_layerA.Fill`/`_layerB.Fill` a un único par de `Rectangle` recibido por constructor y sólo él controla su opacidad (transiciones Compatible/Suave). Para que `MainWindow` pueda mostrar un segundo par de `Rectangle` en miniatura con el mismo contenido:
+
+- Exponer `_slotA.Brush`/`_slotB.Brush` (ya existen, sólo no son accesibles fuera de `BackgroundPlayer`) como propiedades públicas de sólo lectura.
+- Agregar un evento `LayerOpacityChanged` (o dos propiedades observables `ActiveLayerBrush`/`ActiveOpacity`) que se dispare en cada punto donde hoy se llama `SetOpacity` internamente, para que `MainWindow` pueda replicar la misma opacidad en sus propios `Rectangle` sin que `BackgroundPlayer` necesite conocer al mirror directamente (mantiene su responsabilidad actual intacta).
+
+Alternativa descartada: crear un segundo `BackgroundPlayer`/`MediaPlayer` apuntando al mismo archivo sólo para el mirror — esa sí duplicaría el decode real. No es necesaria dado el comportamiento de `VideoDrawing` descripto arriba.
+
+## 4. Arquitectura: grilla de diapositivas por sección
+
+`PresentationSession`/`PresentationItemSnapshot` (`Presentation/*.cs`) siguen siendo una lista plana de `SlideSnapshot`, sin tocar — es el contrato ya probado que consumen `PublicOutputWindow`/`StageOutputWindow`. La agrupación por sección ya existe en `SongRecord.Sections`/`Sequence` (`Library/SongSection.cs`) pero se pierde al aplanar en `PresentationSnapshotBuilder.FromSong`.
+
+- `MainWindow` retiene, aparte de lo que ya carga en `_session`, la estructura agrupada del ítem recién cargado (campo nuevo, ej. `_loadedSections`), construida en el mismo momento en que hoy se llama `PresentationSnapshotBuilder.FromSong`/`FromVerse`.
+- Tipo nuevo `SlideGridSection` (Key, Label, lista de tarjetas con su índice absoluto dentro del `PresentationItemSnapshot` plano). Para un versículo bíblico (sin secciones) se sintetiza una única sección sin tabs visibles.
+- `PresentationSession` gana un método mínimo para saltar a un índice arbitrario (ej. `MoveTo(int index)`, mismo patrón que `MoveNext`/`MovePrevious`), necesario para que un click en una tarjeta de la grilla navegue directamente.
+- Resaltado EN VIVO/Siguiente: se compara cada tarjeta contra `_session.Current`/`Next` por identidad del `SlideSnapshot` (no por índice — `PresentationSession` no expone su índice interno hoy y no hace falta agregarlo sólo para esto).
+
+## 5. Layout de `MainWindow`
+
+Reemplaza el `ScrollViewer` actual de la columna derecha (Actual/Siguiente en texto plano, Fondo de video, Salidas, métricas):
+
+1. Fila superior: los dos espejos lado a lado (PÚBLICO EN VIVO / ESCENARIO), miniatura 16:9 de tamaño fijo.
+2. Debajo: grilla de diapositivas del ítem cargado, con tabs de sección cuando aplica.
+3. Debajo: el contenido que ya existía (Fondo de video, Salidas, métricas) — se conserva sin cambios de comportamiento, sólo se reordena para convivir con lo nuevo.
+
+## 6. Alcance
+
+### Incluido
+- Espejo PÚBLICO EN VIVO y espejo ESCENARIO, con video en movimiento real (sección 3), reflejando también Blackout/Limpiar texto/Limpiar fondo (ya son parte de `PresentationSession`, el mirror los observa igual que las ventanas de salida reales).
+- Grilla de diapositivas del ítem cargado, agrupada por sección, con resaltado EN VIVO/Siguiente y navegación por click.
+- Reordenamiento de la columna derecha de `MainWindow` para dar lugar a lo anterior.
+
+### Explícitamente fuera de esta etapa
+- Edición de diapositivas desde la grilla (sólo selección/salto, no edición inline).
+- Reordenar diapositivas arrastrando tarjetas.
+- Cambios al comportamiento de transición pública existente (Compatible/Suave) — el mirror sólo observa el estado, no lo modifica.
+- Miniaturas de imagen por tarjeta de diapositiva (siguen siendo texto, igual que hoy).
+- Mostrar en la grilla ítems de la lista del servicio distintos al cargado actualmente (decisión de la sección 2).
+
+## 7. Archivos nuevos/modificados
+
+```text
+src/Renuevo.Presenter/
+├── Media/BackgroundPlayer.cs (modificar: exponer brushes + evento de opacidad para el mirror)
+├── Presentation/PresentationSession.cs (modificar: agregar MoveTo(index) o equivalente)
+├── Library/PresentationSnapshotBuilder.cs (modificar: además de aplanar, devolver también la agrupación por sección)
+├── SlideGridSection.cs (nuevo: Key/Label/tarjetas con índice absoluto)
+└── MainWindow.xaml/.xaml.cs (modificar: reemplazar la columna derecha por los dos espejos + la grilla)
+```
+
+Sin dependencias NuGet nuevas. No se toca `PublicOutputWindow`/`StageOutputWindow` como ventanas (los espejos son controles nuevos dentro de `MainWindow`, no ventanas nuevas); a definir en el plan si conviene extraer un `UserControl` compartido para el layout de texto (safe area, fuente 80px, los mismos números mágicos de `PublicOutputWindow.xaml`) para que el mirror no duplique esos valores a mano, o si alcanza con duplicar unas pocas líneas de XAML — decisión de implementación, no de diseño.
+
+## 8. Riesgo de rendimiento N3060 (pendiente de medir)
+
+La superficie de composición extra en la máquina N3060 **no debería duplicar el costo de decodificación** (un solo `MediaPlayer` por fondo, se dibuje en 1 o en 3 superficies a la vez — ver sección 3), pero sí agrega trabajo de composición de UI en una GPU integrada de gama muy baja, que no estaba cubierto por el protocolo de aceptación física N3060 existente (`docs/testing/n3060-prototype-acceptance.md`, escrito antes de este diseño).
+
+- Debe agregarse un paso explícito a ese protocolo cuando se ejecute la prueba física, específicamente para medir el impacto de los espejos en FPS/pausa máxima con las tres superficies activas a la vez.
+- Si el impacto medido resulta alto, queda documentado acá un plan B sin necesidad de rediseñar de cero: los espejos pueden degradarse a un frame estático/color de fondo (sin `VideoDrawing` en la miniatura) manteniendo el resto del diseño (grilla, resaltado, texto) intacto.
+
+## 9. Preguntas abiertas para el plan
+
+- Tamaño exacto de las miniaturas de los espejos (píxeles fijos vs. proporción del ancho de columna disponible) — se resuelve al escribir el plan con capturas de referencia del mockup.
+- Si el `UserControl` compartido de la sección 7 vale la pena o es sobre-ingeniería para esta etapa — a decidir en el plan revisando cuánto XAML se duplicaría realmente.

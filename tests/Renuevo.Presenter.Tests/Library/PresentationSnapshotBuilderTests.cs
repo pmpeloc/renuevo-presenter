@@ -101,4 +101,63 @@ public sealed class PresentationSnapshotBuilderTests
         Assert.Equal("Actual", session.Current?.Text);
         Assert.Equal("Siguiente", session.Next?.Text);
     }
+
+    [Fact]
+    public void BuildSlideGridGroupsSlidesBySectionWithAbsoluteIndex()
+    {
+        var song = Song(
+            sections:
+            [
+                new SongSection("v1", "Verso 1", [new SlideSnapshot("v1-1", "Verso uno")]),
+                new SongSection("c", "Coro", [new SlideSnapshot("c-1", "Coro texto")])
+            ],
+            sequence: ["v1", "c", "v1", "c"]);
+
+        var flat = PresentationSnapshotBuilder.FromSong(song);
+        var grid = PresentationSnapshotBuilder.BuildSlideGrid(song);
+
+        Assert.Equal(2, grid.Count);
+
+        Assert.Equal("v1", grid[0].Key);
+        Assert.Equal("Verso 1", grid[0].Label);
+        Assert.Equal(2, grid[0].Cards.Count);
+        Assert.Equal(0, grid[0].Cards[0].AbsoluteIndex);
+        Assert.Equal(2, grid[0].Cards[1].AbsoluteIndex);
+        Assert.Equal(flat.Slides[0].Text, grid[0].Cards[0].Slide.Text);
+        Assert.Equal(flat.Slides[2].Text, grid[0].Cards[1].Slide.Text);
+
+        Assert.Equal("c", grid[1].Key);
+        Assert.Equal("Coro", grid[1].Label);
+        Assert.Equal(2, grid[1].Cards.Count);
+        Assert.Equal(1, grid[1].Cards[0].AbsoluteIndex);
+        Assert.Equal(3, grid[1].Cards[1].AbsoluteIndex);
+        Assert.Equal(flat.Slides[1].Text, grid[1].Cards[0].Slide.Text);
+        Assert.Equal(flat.Slides[3].Text, grid[1].Cards[1].Slide.Text);
+    }
+
+    [Fact]
+    public void BuildSlideGridForVerseReturnsSingleUnlabeledSection()
+    {
+        var verse = new BibleVerseRecord(
+            Guid.NewGuid(),
+            "Juan",
+            42,
+            3,
+            16,
+            "Porque de tal manera amó Dios al mundo, que ha dado a su Hijo unigénito.");
+
+        var flat = PresentationSnapshotBuilder.FromVerse(verse);
+        var grid = PresentationSnapshotBuilder.BuildSlideGrid(verse);
+
+        Assert.Single(grid);
+        Assert.Null(grid[0].Key);
+        Assert.Null(grid[0].Label);
+        Assert.Equal(flat.Slides.Count, grid[0].Cards.Count);
+
+        for (var i = 0; i < flat.Slides.Count; i++)
+        {
+            Assert.Equal(i, grid[0].Cards[i].AbsoluteIndex);
+            Assert.Equal(flat.Slides[i].Text, grid[0].Cards[i].Slide.Text);
+        }
+    }
 }

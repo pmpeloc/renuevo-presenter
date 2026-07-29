@@ -24,6 +24,47 @@ public static class PresentationSnapshotBuilder
         return new PresentationItemSnapshot(song.Id, song.Revision, slides);
     }
 
+    public static IReadOnlyList<SlideGridSection> BuildSlideGrid(SongRecord song)
+    {
+        var sectionsByKey = song.Sections.ToDictionary(section => section.Key);
+        var sections = new List<SlideGridSection>();
+        var cardsByKey = new Dictionary<string, List<SlideGridCard>>();
+        var absoluteIndex = 0;
+
+        foreach (var key in song.Sequence)
+        {
+            if (!sectionsByKey.TryGetValue(key, out var section))
+            {
+                continue;
+            }
+
+            if (!cardsByKey.TryGetValue(key, out var cards))
+            {
+                cards = [];
+                cardsByKey[key] = cards;
+                sections.Add(new SlideGridSection(section.Key, section.Label, cards));
+            }
+
+            foreach (var slide in section.Slides)
+            {
+                cards.Add(new SlideGridCard(absoluteIndex, slide));
+                absoluteIndex++;
+            }
+        }
+
+        return sections;
+    }
+
+    public static IReadOnlyList<SlideGridSection> BuildSlideGrid(BibleVerseRecord verse)
+    {
+        var snapshot = FromVerse(verse);
+        var cards = snapshot.Slides
+            .Select((slide, index) => new SlideGridCard(index, slide))
+            .ToList();
+
+        return [new SlideGridSection(null, null, cards)];
+    }
+
     public static PresentationItemSnapshot FromVerse(BibleVerseRecord verse)
     {
         var reference = $"{verse.Book} {verse.Chapter}:{verse.Verse}";

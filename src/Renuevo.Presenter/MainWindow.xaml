@@ -222,6 +222,11 @@
                     </StackPanel>
                 </StackPanel>
 
+                <!-- Grilla de diapositivas (Task 5): construida en code-behind (RebuildSlideGrid) a
+                     partir de _loadedSections, TabControl por secciones o WrapPanel simple según
+                     corresponda - ver comentario junto a RebuildSlideGrid en MainWindow.xaml.cs. -->
+                <ContentControl x:Name="SlideGridHost" Margin="0,16,0,0" />
+
                 <TextBlock Text="Fondo de video" FontWeight="SemiBold" Margin="0,24,0,0" />
                 <WrapPanel Margin="0,8,0,0" VerticalAlignment="Center">
                     <CheckBox x:Name="SmoothTransitionCheckBox"

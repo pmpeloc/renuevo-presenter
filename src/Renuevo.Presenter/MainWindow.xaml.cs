@@ -45,6 +45,8 @@ public partial class MainWindow : Window
     private CancellationTokenSource? _backgroundChangeCancellation;
     private bool _hasBackgroundPlayback;
     private SongSummary? _selectedSong;
+    private IReadOnlyList<SlideGridSection> _loadedSections = [];
+    private readonly List<(System.Windows.Controls.Button Button, SlideGridCard Card)> _slideGridButtons = [];
 
     public MainWindow()
     {
@@ -81,6 +83,7 @@ public partial class MainWindow : Window
         _mediaListTimer.Start();
         RefreshDisplays();
         SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
+        RebuildSlideGrid();
     }
 
     private void OnDisplaySelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e) =>
@@ -293,6 +296,8 @@ public partial class MainWindow : Window
         try
         {
             _session.Load(PresentationSnapshotBuilder.FromVerse(verse));
+            _loadedSections = PresentationSnapshotBuilder.BuildSlideGrid(verse);
+            RebuildSlideGrid();
         }
         catch (Exception exception)
         {
@@ -491,11 +496,15 @@ public partial class MainWindow : Window
                 _songLibrary.Find(songId) is { DeletedAt: null } song)
             {
                 _session.Load(PresentationSnapshotBuilder.FromSong(song));
+                _loadedSections = PresentationSnapshotBuilder.BuildSlideGrid(song);
+                RebuildSlideGrid();
             }
             else if (selected.Item.ItemType == "bible_verse" &&
                      FindVerse(selected.Item.ItemRef) is { } verse)
             {
                 _session.Load(PresentationSnapshotBuilder.FromVerse(verse));
+                _loadedSections = PresentationSnapshotBuilder.BuildSlideGrid(verse);
+                RebuildSlideGrid();
             }
             else
             {
@@ -523,6 +532,8 @@ public partial class MainWindow : Window
         if (_selectedSong is { } selected && _songLibrary.Find(selected.Id) is SongRecord song)
         {
             _session.Load(PresentationSnapshotBuilder.FromSong(song));
+            _loadedSections = PresentationSnapshotBuilder.BuildSlideGrid(song);
+            RebuildSlideGrid();
         }
 
         FocusOperatorSurface();
@@ -681,7 +692,108 @@ public partial class MainWindow : Window
             case nameof(PresentationSession.IsPublicBackgroundCleared):
                 ApplyMirrorBackgroundCleared();
                 break;
+            case nameof(PresentationSession.Current):
+            case nameof(PresentationSession.Next):
+                UpdateSlideGridHighlight();
+                break;
         }
+    }
+
+    // Grilla de diapositivas (Task 5): RebuildSlideGrid reconstruye TODO el árbol visual y sólo se
+    // llama tras _session.Load (los 4 call sites que arman _loadedSections) y una vez en el
+    // constructor. UpdateSlideGridHighlight, en cambio, corre en cada cambio de Current/Next (ej.
+    // Siguiente/Anterior/clicks) y sólo recolorea los botones ya cacheados en _slideGridButtons -
+    // si reconstruyéramos el TabControl en cada navegación, la pestaña seleccionada se resetearía a
+    // la primera en medio de la canción.
+    private void RebuildSlideGrid()
+    {
+        _slideGridButtons.Clear();
+
+        if (_loadedSections.Count > 1)
+        {
+            var tabControl = new System.Windows.Controls.TabControl();
+            foreach (var section in _loadedSections)
+            {
+                tabControl.Items.Add(new System.Windows.Controls.TabItem
+                {
+                    Header = section.Label,
+                    Content = BuildSlideGridPanel(section.Cards)
+                });
+            }
+
+            SlideGridHost.Content = tabControl;
+        }
+        else
+        {
+            var cards = _loadedSections.Count == 1 ? _loadedSections[0].Cards : [];
+            SlideGridHost.Content = BuildSlideGridPanel(cards);
+        }
+
+        UpdateSlideGridHighlight();
+    }
+
+    private System.Windows.Controls.WrapPanel BuildSlideGridPanel(IReadOnlyList<SlideGridCard> cards)
+    {
+        var panel = new System.Windows.Controls.WrapPanel();
+
+        foreach (var card in cards)
+        {
+            var button = new System.Windows.Controls.Button
+            {
+                Content = new System.Windows.Controls.TextBlock
+                {
+                    Text = $"{card.AbsoluteIndex + 1}. {card.Slide.Text}",
+                    TextWrapping = TextWrapping.Wrap,
+                    MaxWidth = 160
+                },
+                Width = 170,
+                Margin = new Thickness(0, 0, 8, 8),
+                Padding = new Thickness(8),
+                HorizontalContentAlignment = System.Windows.HorizontalAlignment.Left,
+                Tag = card
+            };
+            button.Click += OnSlideGridCardClick;
+            panel.Children.Add(button);
+            _slideGridButtons.Add((button, card));
+        }
+
+        return panel;
+    }
+
+    private void UpdateSlideGridHighlight()
+    {
+        var liveBrush = (System.Windows.Media.Brush)System.Windows.Application.Current.FindResource("LiveBrush");
+        var nextBrush = (System.Windows.Media.Brush)System.Windows.Application.Current.FindResource("NextBrush");
+        var dividerBrush = (System.Windows.Media.Brush)System.Windows.Application.Current.FindResource("DividerBrush");
+
+        foreach (var (button, card) in _slideGridButtons)
+        {
+            if (ReferenceEquals(card.Slide, _session.Current))
+            {
+                button.BorderBrush = liveBrush;
+                button.BorderThickness = new Thickness(2);
+            }
+            else if (ReferenceEquals(card.Slide, _session.Next))
+            {
+                button.BorderBrush = nextBrush;
+                button.BorderThickness = new Thickness(2);
+            }
+            else
+            {
+                button.BorderBrush = dividerBrush;
+                button.BorderThickness = new Thickness(1);
+            }
+        }
+    }
+
+    private void OnSlideGridCardClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is System.Windows.Controls.Button { Tag: SlideGridCard card })
+        {
+            _session.MoveTo(card.AbsoluteIndex);
+        }
+
+        FocusOperatorSurface();
     }
 
     private void ApplyMirrorBlackout() =>

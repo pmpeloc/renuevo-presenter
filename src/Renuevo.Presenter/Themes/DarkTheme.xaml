@@ -8,6 +8,8 @@
     <SolidColorBrush x:Key="TextSecondaryBrush" Color="#FFA0A0A0" />
     <SolidColorBrush x:Key="DangerBrush" Color="#FFC0392B" />
     <SolidColorBrush x:Key="DividerBrush" Color="#FF3F3F46" />
+    <SolidColorBrush x:Key="LiveBrush" Color="#FF2ECC71" />
+    <SolidColorBrush x:Key="NextBrush" Color="#FFE67E22" />
 
     <Style TargetType="Window">
         <Setter Property="Background" Value="{StaticResource BackgroundBrush}" />

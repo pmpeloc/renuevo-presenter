@@ -97,11 +97,11 @@ El usuario empezó el click-through real y, al tocar "Guardar" en una canción n
 
 Verificación en esta sesión: build limpio (0/0), suite completa 113/113, `git diff --check` sin salida. El usuario reabrió la app, reintentó Guardar y confirmó que ahora funciona.
 
-**Sigue pendiente** (no confirmado todavía): el resto del checklist de punta a punta — cargar la canción en una lista de presentación, editarla y verificar que esa lista ya cargada no cambia, y eliminarla.
+**Checklist de punta a punta — confirmado por el usuario (2026-07-28):** crear canción, cargarla en una lista de presentación, editarla, confirmar que la lista ya cargada con la versión vieja no cambia, y eliminarla. El usuario reportó "probado funciona" sobre el conjunto completo tras la corrección del bug de metadata; no se registró ningún desglose paso a paso adicional de su parte.
 
 ## Concerns / pendientes
 
-- Resto del checklist de punta a punta (cargar en lista de presentación / editar sin mutar snapshot ya cargado / eliminar) — pendiente del usuario.
+- Ninguno pendiente de prueba manual: el checklist de punta a punta quedó confirmado por el usuario (ver arriba).
 - Desvío de archivos documentado arriba (Task 4 tocó también `SongEditorWindow.xaml`/`.xaml.cs`, no sólo `MainWindow`), por ser la única lectura consistente con el comportamiento que el propio plan describe.
 - Nada más fuera de alcance: no se tocó fondo/tema/transición, no se agregó Tempo/Compás/Duración, no se agregó deshacer propio ni límite de caracteres, no se tocaron categorías/carpetas.
 

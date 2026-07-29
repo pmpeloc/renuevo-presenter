@@ -34,6 +34,23 @@ public sealed class MediaLibrary
         return new MediaRecord(id, originalPath, null, null, false, null, "pending", null, now, now, null);
     }
 
+    // Best-effort: called after a master job completes, for both video (ffmpeg frame extraction)
+    // and image (BitmapImage resize) thumbnails. A failure to generate one must never affect the
+    // medium's already-recorded "ready" status, so this is a separate write from
+    // CompleteMasterJob rather than an extra parameter on it.
+    public void SetThumbnail(Guid mediaId, string thumbnailPath)
+    {
+        lock (_database.ConnectionLock)
+        {
+            using var command = _database.Connection.CreateCommand();
+            command.CommandText = "UPDATE media SET thumbnail_path = $thumbnailPath, updated_at = $updatedAt WHERE id = $id;";
+            command.Parameters.AddWithValue("$thumbnailPath", thumbnailPath);
+            command.Parameters.AddWithValue("$updatedAt", DateTimeOffset.UtcNow.ToString("o"));
+            command.Parameters.AddWithValue("$id", mediaId.ToString());
+            command.ExecuteNonQuery();
+        }
+    }
+
     public MediaJobRecord EnqueueJob(Guid mediaId, string kind)
     {
         var id = Guid.NewGuid();
@@ -238,7 +255,7 @@ public sealed class MediaLibrary
             using var command = _database.Connection.CreateCommand();
             command.CommandText = """
                 SELECT id, original_path, master_path, variant_720p_path, has_audio, duration_seconds,
-                       status, error_message, created_at, updated_at, deleted_at
+                       status, error_message, created_at, updated_at, deleted_at, thumbnail_path
                 FROM media
                 WHERE id = $id;
                 """;
@@ -260,7 +277,8 @@ public sealed class MediaLibrary
         reader.IsDBNull(7) ? null : reader.GetString(7),
         ParseTimestamp(reader.GetString(8)),
         ParseTimestamp(reader.GetString(9)),
-        reader.IsDBNull(10) ? null : ParseTimestamp(reader.GetString(10)));
+        reader.IsDBNull(10) ? null : ParseTimestamp(reader.GetString(10)),
+        reader.IsDBNull(11) ? null : reader.GetString(11));
 
     public IReadOnlyList<MediaRecord> List()
     {
@@ -269,7 +287,7 @@ public sealed class MediaLibrary
             using var command = _database.Connection.CreateCommand();
             command.CommandText = """
                 SELECT id, original_path, master_path, variant_720p_path, has_audio, duration_seconds,
-                       status, error_message, created_at, updated_at, deleted_at
+                       status, error_message, created_at, updated_at, deleted_at, thumbnail_path
                 FROM media
                 WHERE deleted_at IS NULL
                 ORDER BY created_at ASC;

@@ -77,6 +77,26 @@ public sealed class MediaNormalizationQueueTests : IDisposable
 
     private string TmpDirectory(Guid mediaId) => Path.Combine(_mediaRoot, "tmp", mediaId.ToString());
 
+    // Smallest possible valid PNG (a single transparent pixel) - real bytes a WPF BitmapImage can
+    // decode, same fixture technique as MediaImporterTests.
+    private static readonly byte[] ValidPngBytes = Convert.FromBase64String(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=");
+
+    // Same shape as EnqueueMasterJob, but for an image original: no ffprobe/ffmpeg pipeline
+    // applies to it at all (design section 6), so the staged file keeps the .png extension
+    // MediaImporter would have given it instead of .mp4.
+    private (MediaRecord Media, MediaJobRecord Job) EnqueueImageMasterJob()
+    {
+        var media = _library.Create(@"C:\images\fake-original.png");
+        var job = _library.EnqueueJob(media.Id, "master");
+
+        var tmpDir = TmpDirectory(media.Id);
+        Directory.CreateDirectory(tmpDir);
+        File.WriteAllBytes(Path.Combine(tmpDir, "original.png"), ValidPngBytes);
+
+        return (media, job);
+    }
+
     // Enqueues a "master" job the way MediaImporter (Task 5) leaves things: a pending media row,
     // a queued ffmpeg_jobs row, and the copied source sitting at tmp\{mediaId}\original.mp4. This
     // test suite exercises MediaNormalizationQueue's own contract directly, without depending on
@@ -154,6 +174,48 @@ public sealed class MediaNormalizationQueueTests : IDisposable
     {
         var stubPath = Path.Combine(Path.GetTempPath(), $"fake-ffmpeg-slow-{Guid.NewGuid():N}.cmd");
         File.WriteAllText(stubPath, $"@ping -n 31 127.0.0.1 >nul{Environment.NewLine}");
+        _tempStubs.Add(stubPath);
+        return stubPath;
+    }
+
+    // Handles both FFmpeg invocations a video master job now makes: the master copy (while
+    // tmp\{mediaId}\original.mp4 still exists) and, after that succeeds, the thumbnail extraction
+    // (by then original.mp4 is gone, but the just-completed master file at its final location
+    // exists, so that branch runs instead) - resolved generically by which input exists, since a
+    // fake ffmpeg can't otherwise tell which of the two calls it's being invoked for.
+    private string CreateFfmpegCopyAndThumbnailStub(Guid mediaId)
+    {
+        var tmpDir = TmpDirectory(mediaId);
+        var inputPath = Path.Combine(tmpDir, "original.mp4");
+        var outputPath = Path.Combine(tmpDir, "master.mp4");
+        var finalMasterPath = Path.Combine(_mediaRoot, "master", $"{mediaId}.mp4");
+        var thumbnailPath = Path.Combine(_mediaRoot, "thumbnails", $"{mediaId}.jpg");
+        var stubPath = Path.Combine(Path.GetTempPath(), $"fake-ffmpeg-thumb-{Guid.NewGuid():N}.cmd");
+        File.WriteAllText(
+            stubPath,
+            $"""
+            @if exist "{inputPath}" copy "{inputPath}" "{outputPath}" >nul
+            @if exist "{finalMasterPath}" copy "{finalMasterPath}" "{thumbnailPath}" >nul
+            @exit /b 0
+            """);
+        _tempStubs.Add(stubPath);
+        return stubPath;
+    }
+
+    // Same master-copy step as above, but the second (thumbnail) invocation fails instead of
+    // producing a file - simulates FFmpeg failing on the thumbnail-only step specifically.
+    private string CreateFfmpegCopyThenFailThumbnailStub(Guid mediaId)
+    {
+        var tmpDir = TmpDirectory(mediaId);
+        var inputPath = Path.Combine(tmpDir, "original.mp4");
+        var outputPath = Path.Combine(tmpDir, "master.mp4");
+        var stubPath = Path.Combine(Path.GetTempPath(), $"fake-ffmpeg-thumb-fail-{Guid.NewGuid():N}.cmd");
+        File.WriteAllText(
+            stubPath,
+            $"""
+            @if exist "{inputPath}" copy "{inputPath}" "{outputPath}" >nul && exit /b 0
+            @exit /b 1
+            """);
         _tempStubs.Add(stubPath);
         return stubPath;
     }
@@ -437,6 +499,87 @@ public sealed class MediaNormalizationQueueTests : IDisposable
         await WaitUntilAsync(() => ReadJobState(jobB.Id) == "failed", TestGuardDuration);
 
         Assert.Equal("failed", _library.Find(mediaB.Id)!.Status);
+    }
+
+    [Fact]
+    public async Task GeneratesVideoThumbnailAfterMasterCompletes()
+    {
+        var (media, job) = EnqueueMasterJob();
+        var ffmpegStub = CreateFfmpegCopyAndThumbnailStub(media.Id);
+        var ffprobeStub = CreateFfprobeStub("sample-probe-valid.json");
+        var queue = CreateQueue(ffmpegStub, ffprobeStub);
+
+        queue.NotifyOutputsChanged(false);
+        await WaitUntilAsync(() => ReadJobState(job.Id) == "done", TestGuardDuration);
+
+        var expectedThumbnailPath = Path.Combine(_mediaRoot, "thumbnails", $"{media.Id}.jpg");
+        await WaitUntilAsync(() => File.Exists(expectedThumbnailPath), TestGuardDuration);
+        await WaitUntilAsync(() => _library.Find(media.Id)!.ThumbnailPath == expectedThumbnailPath, TestGuardDuration);
+    }
+
+    [Fact]
+    public async Task ThumbnailFailureDoesNotFailTheMasterJob()
+    {
+        var (media, job) = EnqueueMasterJob();
+        var ffmpegStub = CreateFfmpegCopyThenFailThumbnailStub(media.Id);
+        var ffprobeStub = CreateFfprobeStub("sample-probe-valid.json");
+        var queue = CreateQueue(ffmpegStub, ffprobeStub);
+
+        queue.NotifyOutputsChanged(false);
+        await WaitUntilAsync(() => ReadJobState(job.Id) == "done", TestGuardDuration);
+        await Task.Delay(ShortWait);
+
+        var updated = _library.Find(media.Id)!;
+        Assert.Equal("ready", updated.Status);
+        Assert.Null(updated.ThumbnailPath);
+    }
+
+    [Fact]
+    public async Task ProcessesImageMasterJobWithoutInvokingFfmpegAndGeneratesThumbnail()
+    {
+        var (media, job) = EnqueueImageMasterJob();
+        // Images skip FFmpeg entirely (design section 6): a stub that always fails proves it's
+        // genuinely never invoked for this job - if it were, the job would end up "failed", not
+        // "done".
+        var ffmpegStub = CreateFailingFfmpegStub();
+        var ffprobeStub = CreateFfprobeStub("sample-probe-valid.json");
+        var queue = CreateQueue(ffmpegStub, ffprobeStub);
+
+        queue.NotifyOutputsChanged(false);
+        await WaitUntilAsync(() => ReadJobState(job.Id) == "done", TestGuardDuration);
+
+        var updated = _library.Find(media.Id)!;
+        Assert.Equal("ready", updated.Status);
+        Assert.False(updated.HasAudio);
+        Assert.Equal(0, updated.DurationSeconds);
+        Assert.NotNull(updated.MasterPath);
+        Assert.EndsWith(".png", updated.MasterPath);
+        Assert.True(File.Exists(updated.MasterPath));
+        Assert.False(Directory.Exists(TmpDirectory(media.Id)));
+
+        var expectedThumbnailPath = Path.Combine(_mediaRoot, "thumbnails", $"{media.Id}.jpg");
+        // Poll on the DB write, not just File.Exists: File.Create makes the (still-empty) file
+        // visible before GenerateImageThumbnail's subsequent SetThumbnail call finishes, so
+        // asserting on File.Exists alone races the DB write under load.
+        await WaitUntilAsync(() => _library.Find(media.Id)!.ThumbnailPath == expectedThumbnailPath, TestGuardDuration);
+    }
+
+    [Fact]
+    public void BuildThumbnailArgumentsMatchesDesignSection6()
+    {
+        var arguments = MediaNormalizationQueue.BuildThumbnailArguments("input.mp4", "output.jpg").ToList();
+
+        var seekFlagIndex = arguments.IndexOf("-ss");
+        Assert.True(seekFlagIndex >= 0, "Expected \"-ss\" to be present in the FFmpeg thumbnail arguments.");
+        Assert.Equal("1", arguments[seekFlagIndex + 1]);
+
+        var framesFlagIndex = arguments.IndexOf("-frames:v");
+        Assert.True(framesFlagIndex >= 0, "Expected \"-frames:v\" to be present in the FFmpeg thumbnail arguments.");
+        Assert.Equal("1", arguments[framesFlagIndex + 1]);
+
+        var scaleFlagIndex = arguments.IndexOf("-vf");
+        Assert.True(scaleFlagIndex >= 0, "Expected \"-vf\" to be present in the FFmpeg thumbnail arguments.");
+        Assert.Equal("scale=320:-1", arguments[scaleFlagIndex + 1]);
     }
 
     [Fact]

@@ -94,6 +94,7 @@ public sealed class LibraryDatabase : IDisposable
         }
 
         EnsureColumn(Connection, "songs", "category", "category TEXT NULL");
+        EnsureColumn(Connection, "media", "thumbnail_path", "thumbnail_path TEXT NULL");
     }
 
     // Adds a column to an already-created table (CREATE TABLE IF NOT EXISTS above only handles

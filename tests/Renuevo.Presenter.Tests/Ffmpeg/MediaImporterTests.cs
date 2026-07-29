@@ -74,6 +74,19 @@ public sealed class MediaImporterTests : IDisposable
         return path;
     }
 
+    // Smallest possible valid PNG (a single transparent pixel) - real bytes a WPF BitmapImage can
+    // decode, not a stub, so ValidateImage exercises the actual decoder.
+    private static readonly byte[] ValidPngBytes = Convert.FromBase64String(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=");
+
+    private string CreateImageSourceFile(byte[] content, string extension = ".png")
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"renuevo-presenter-source-{Guid.NewGuid():N}{extension}");
+        File.WriteAllBytes(path, content);
+        _tempFiles.Add(path);
+        return path;
+    }
+
     private static string HashFile(string path)
     {
         using var stream = File.OpenRead(path);
@@ -169,6 +182,37 @@ public sealed class MediaImporterTests : IDisposable
         // instead of copying the source a second time.
         var expectedCopyPath = Path.Combine(_mediaRoot, "tmp", record.Id.ToString(), "original.mp4");
         Assert.True(File.Exists(expectedCopyPath));
+    }
+
+    [Fact]
+    public async Task ImportAsyncAcceptsImageAndStagesWithOriginalExtension()
+    {
+        var sourcePath = CreateImageSourceFile(ValidPngBytes);
+
+        var record = await MediaImporter.ImportAsync(
+            _library, sourcePath, _mediaRoot, ffprobeExecutablePath: "unused-because-images-skip-ffprobe", CancellationToken.None);
+
+        Assert.Equal("pending", record.Status);
+
+        var job = _library.NextQueuedJob();
+        Assert.NotNull(job);
+        Assert.Equal(record.Id, job!.MediaId);
+        Assert.Equal("master", job.Kind);
+
+        var expectedCopyPath = Path.Combine(_mediaRoot, "tmp", record.Id.ToString(), "original.png");
+        Assert.True(File.Exists(expectedCopyPath));
+    }
+
+    [Fact]
+    public async Task ImportAsyncRejectsInvalidImageAndCleansUpTemp()
+    {
+        var sourcePath = CreateImageSourceFile("this is plain text, not a real image"u8.ToArray());
+
+        await Assert.ThrowsAsync<FormatException>(() => MediaImporter.ImportAsync(
+            _library, sourcePath, _mediaRoot, ffprobeExecutablePath: "unused-because-images-skip-ffprobe", CancellationToken.None));
+
+        Assert.Empty(_library.List());
+        Assert.False(TmpRootHasOrphans());
     }
 
     [Fact]

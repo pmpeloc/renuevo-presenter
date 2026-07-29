@@ -46,12 +46,14 @@ public sealed class LibraryDatabaseTests
             using (var database = new LibraryDatabase(path))
             {
                 Assert.True(ColumnExists(database, "songs", "category"));
+                Assert.True(ColumnExists(database, "media", "thumbnail_path"));
             }
 
             // Reopening the same database file must not throw: EnsureColumn must check for the
             // column's existence before attempting to ALTER TABLE a second time.
             using var reopened = new LibraryDatabase(path);
             Assert.True(ColumnExists(reopened, "songs", "category"));
+            Assert.True(ColumnExists(reopened, "media", "thumbnail_path"));
         }
         finally
         {

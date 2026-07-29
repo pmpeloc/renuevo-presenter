@@ -1,4 +1,5 @@
 using System.IO;
+using System.Windows.Media.Imaging;
 using Renuevo.Presenter.Library;
 
 namespace Renuevo.Presenter.Ffmpeg;
@@ -10,9 +11,12 @@ namespace Renuevo.Presenter.Ffmpeg;
 /// <see cref="MediaProbe"/>, and moves the result into place. Never runs FFmpeg while an output
 /// is open, and never runs two jobs at once — see <see cref="NotifyOutputsChanged"/>.
 ///
-/// No WPF/Dispatcher dependency: this class only touches <see cref="MediaLibrary"/>, the file
-/// system, and external processes via <see cref="ProcessRunner"/>, so it is safe to run its loop
-/// on a background thread with no UI thread involved at all.
+/// No Dispatcher dependency: besides <see cref="MediaLibrary"/>, the file system, and external
+/// processes via <see cref="ProcessRunner"/>, its only other touchpoint is decoding/encoding
+/// image thumbnails via <see cref="System.Windows.Media.Imaging.BitmapImage"/> with
+/// <c>CacheOption=OnLoad</c> plus <c>Freeze()</c>, which - unlike most WPF imaging usage - needs
+/// no live Dispatcher. So it is still safe to run its loop on a background thread with no UI
+/// thread involved at all.
 /// </summary>
 public sealed class MediaNormalizationQueue : IDisposable
 {
@@ -23,6 +27,10 @@ public sealed class MediaNormalizationQueue : IDisposable
 
     // Design section 8: 15-minute timeout per FFmpeg job.
     private static readonly TimeSpan JobTimeout = TimeSpan.FromMinutes(15);
+
+    // Thumbnail extraction is a single frame, not a full re-encode - a much shorter timeout than
+    // JobTimeout is enough, and keeps a stuck thumbnail attempt from blocking the queue for long.
+    private static readonly TimeSpan ThumbnailTimeout = TimeSpan.FromSeconds(30);
 
     private readonly MediaLibrary _library;
     private readonly string _mediaRootDirectory;
@@ -195,11 +203,13 @@ public sealed class MediaNormalizationQueue : IDisposable
         var tmpDirectory = Path.Combine(_mediaRootDirectory, "tmp", job.MediaId.ToString());
         var isVariantJob = job.Kind == "variant_720p";
 
-        // "master" jobs read the copy MediaImporter already staged at tmp\{mediaId}\original.mp4
-        // (that directory already exists by the time this job is picked up). "variant_720p" jobs
-        // have no such staged input - the medium is already "ready" with a master on disk, so the
-        // variant's input is media.MasterPath directly, and this job owns creating tmpDirectory
-        // itself to hold its own temp output before the atomic move below.
+        // "master" jobs read the copy MediaImporter already staged at
+        // tmp\{mediaId}\original<ext> (that directory already exists by the time this job is
+        // picked up; <ext> matches the original file's own extension - MediaImporter stages
+        // images and videos alike this way). "variant_720p" jobs have no such staged input - the
+        // medium is already "ready" with a master on disk, so the variant's input is
+        // media.MasterPath directly, and this job owns creating tmpDirectory itself to hold its
+        // own temp output before the atomic move below.
         string inputPath;
         var outputPath = Path.Combine(tmpDirectory, isVariantJob ? "variant.mp4" : "master.mp4");
 
@@ -210,7 +220,9 @@ public sealed class MediaNormalizationQueue : IDisposable
         }
         else
         {
-            inputPath = Path.Combine(tmpDirectory, "original.mp4");
+            var original = _library.Find(job.MediaId)?.OriginalPath ?? string.Empty;
+            var extension = MediaKind.IsImagePath(original) ? Path.GetExtension(original) : ".mp4";
+            inputPath = Path.Combine(tmpDirectory, "original" + extension);
         }
 
         try
@@ -227,6 +239,20 @@ public sealed class MediaNormalizationQueue : IDisposable
             if (!File.Exists(inputPath))
             {
                 FailAndCleanUp(job, tmpDirectory, $"No se encontró el archivo de entrada '{inputPath}' para el trabajo '{job.Id}'.");
+                return;
+            }
+
+            // Images never touch FFmpeg (design section 6): a master job for one is just staging
+            // the copy into its final location, with no re-encode/probe step at all.
+            if (!isVariantJob && MediaKind.IsImagePath(inputPath))
+            {
+                var imageFinalDirectory = Path.Combine(_mediaRootDirectory, "master");
+                Directory.CreateDirectory(imageFinalDirectory);
+                var imageFinalPath = Path.Combine(imageFinalDirectory, $"{job.MediaId}{Path.GetExtension(inputPath)}");
+                File.Copy(inputPath, imageFinalPath, overwrite: true);
+                TryDeleteDirectory(tmpDirectory);
+                _library.CompleteMasterJob(job.Id, job.MediaId, imageFinalPath, hasAudio: false, durationSeconds: 0);
+                GenerateImageThumbnail(job.MediaId, imageFinalPath);
                 return;
             }
 
@@ -282,6 +308,7 @@ public sealed class MediaNormalizationQueue : IDisposable
             else
             {
                 _library.CompleteMasterJob(job.Id, job.MediaId, finalPath, probeResult.HasAudio, probeResult.DurationSeconds);
+                await GenerateVideoThumbnailAsync(job.MediaId, finalPath, jobCts.Token);
             }
         }
         catch (OperationCanceledException) when (jobCts.IsCancellationRequested)
@@ -308,6 +335,73 @@ public sealed class MediaNormalizationQueue : IDisposable
             jobCts.Dispose();
         }
     }
+
+    // Best-effort (design section 6): a thumbnail failure never affects the medium's
+    // already-recorded "ready" status from CompleteMasterJob above, so every failure path here is
+    // swallowed rather than surfaced through FailJob, and there is no retry.
+    private async Task GenerateVideoThumbnailAsync(Guid mediaId, string masterPath, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var thumbnailDirectory = Path.Combine(_mediaRootDirectory, "thumbnails");
+            Directory.CreateDirectory(thumbnailDirectory);
+            var thumbnailPath = Path.Combine(thumbnailDirectory, $"{mediaId}.jpg");
+            var arguments = BuildThumbnailArguments(masterPath, thumbnailPath);
+            var result = await ProcessRunner.RunAsync(_ffmpegExecutablePath, arguments, ThumbnailTimeout, cancellationToken);
+
+            if (result.ExitCode == 0 && File.Exists(thumbnailPath))
+            {
+                _library.SetThumbnail(mediaId, thumbnailPath);
+            }
+        }
+        catch (Exception)
+        {
+            // E.g. a video too short to have a frame at second 1, cancellation because an output
+            // opened, or a timeout - none of these should ever surface as a job failure.
+        }
+    }
+
+    private void GenerateImageThumbnail(Guid mediaId, string imagePath)
+    {
+        try
+        {
+            var thumbnailDirectory = Path.Combine(_mediaRootDirectory, "thumbnails");
+            Directory.CreateDirectory(thumbnailDirectory);
+            var thumbnailPath = Path.Combine(thumbnailDirectory, $"{mediaId}.jpg");
+
+            var bitmap = new BitmapImage();
+            bitmap.BeginInit();
+            bitmap.CacheOption = BitmapCacheOption.OnLoad;
+            bitmap.DecodePixelWidth = 320;
+            bitmap.UriSource = new Uri(imagePath);
+            bitmap.EndInit();
+            bitmap.Freeze();
+
+            var encoder = new JpegBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(bitmap));
+            using (var stream = File.Create(thumbnailPath))
+            {
+                encoder.Save(stream);
+            }
+
+            _library.SetThumbnail(mediaId, thumbnailPath);
+        }
+        catch (Exception)
+        {
+            // Same rationale as GenerateVideoThumbnailAsync above.
+        }
+    }
+
+    // Design section 6: single-frame extraction at second 1, scaled to a 320px-wide thumbnail.
+    internal static IReadOnlyList<string> BuildThumbnailArguments(string inputPath, string outputPath) =>
+    [
+        "-y",
+        "-i", inputPath,
+        "-ss", "1",
+        "-frames:v", "1",
+        "-vf", "scale=320:-1",
+        outputPath,
+    ];
 
     private void FailAndCleanUp(MediaJobRecord job, string tmpDirectory, string errorMessage)
     {

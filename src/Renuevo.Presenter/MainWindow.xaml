@@ -185,23 +185,32 @@
                 <ListBox x:Name="MediaListBox" Margin="0,8,0,0" MaxHeight="160">
                     <ListBox.ItemTemplate>
                         <DataTemplate>
-                            <StackPanel Margin="0,4">
-                                <DockPanel>
-                                    <TextBlock DockPanel.Dock="Right" Text="{Binding StatusLabel}"
-                                               Margin="8,0,0,0" />
-                                    <TextBlock Text="{Binding FileName}" FontWeight="SemiBold"
-                                               TextTrimming="CharacterEllipsis" />
-                                </DockPanel>
-                                <TextBlock Text="{Binding Record.ErrorMessage}" Foreground="#B00020"
-                                           TextWrapping="Wrap" Visibility="{Binding RetryVisibility}"
-                                           Margin="0,2,0,0" />
-                                <Button Content="Reproducir" Padding="8,4" HorizontalAlignment="Left"
-                                        Margin="0,4,0,0" Visibility="{Binding PlayVisibility}"
-                                        Tag="{Binding Record.Id}" Click="OnPlayMedia" />
-                                <Button Content="Reintentar" Padding="8,4" HorizontalAlignment="Left"
-                                        Margin="0,4,0,0" Visibility="{Binding RetryVisibility}"
-                                        Tag="{Binding Record.Id}" Click="OnRetryMedia" />
-                            </StackPanel>
+                            <DockPanel Margin="0,4">
+                                <Grid DockPanel.Dock="Left" Width="48" Height="48" Margin="0,0,8,0">
+                                    <Border Background="{StaticResource DividerBrush}">
+                                        <TextBlock Text="🎬" FontSize="20"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <Image Source="{Binding Record.ThumbnailPath}" Stretch="UniformToFill" />
+                                </Grid>
+                                <StackPanel>
+                                    <DockPanel>
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding StatusLabel}"
+                                                   Margin="8,0,0,0" />
+                                        <TextBlock Text="{Binding FileName}" FontWeight="SemiBold"
+                                                   TextTrimming="CharacterEllipsis" />
+                                    </DockPanel>
+                                    <TextBlock Text="{Binding Record.ErrorMessage}" Foreground="#B00020"
+                                               TextWrapping="Wrap" Visibility="{Binding RetryVisibility}"
+                                               Margin="0,2,0,0" />
+                                    <Button Content="Reproducir" Padding="8,4" HorizontalAlignment="Left"
+                                            Margin="0,4,0,0" Visibility="{Binding PlayVisibility}"
+                                            Tag="{Binding Record.Id}" Click="OnPlayMedia" />
+                                    <Button Content="Reintentar" Padding="8,4" HorizontalAlignment="Left"
+                                            Margin="0,4,0,0" Visibility="{Binding RetryVisibility}"
+                                            Tag="{Binding Record.Id}" Click="OnRetryMedia" />
+                                </StackPanel>
+                            </DockPanel>
                         </DataTemplate>
                     </ListBox.ItemTemplate>
                 </ListBox>

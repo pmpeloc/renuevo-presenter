@@ -1,4 +1,5 @@
 using System.IO;
+using System.Windows.Media.Imaging;
 using Renuevo.Presenter.Library;
 
 namespace Renuevo.Presenter.Ffmpeg;
@@ -32,18 +33,30 @@ public static class MediaImporter
         }
 
         // MediaLibrary.Create only assigns the real media id once the probe has already
-        // succeeded, so the copy is first staged under a throwaway scratch id.
+        // succeeded, so the copy is first staged under a throwaway scratch id. The staged file
+        // keeps the source's own extension (instead of a hardcoded .mp4) so MediaNormalizationQueue
+        // can tell an image job from a video job just by looking at the file on disk.
         var scratchId = Guid.NewGuid();
         var scratchDirectory = Path.Combine(mediaRootDirectory, "tmp", scratchId.ToString());
         Directory.CreateDirectory(scratchDirectory);
-        var copyPath = Path.Combine(scratchDirectory, "original.mp4");
+        var isImage = MediaKind.IsImagePath(sourcePath);
+        var copyPath = Path.Combine(scratchDirectory, "original" + (isImage ? Path.GetExtension(sourcePath) : ".mp4"));
 
         try
         {
             // File.Copy opens sourcePath read-only; sourcePath is never opened again after this.
             File.Copy(sourcePath, copyPath, overwrite: false);
 
-            await MediaProbe.InspectAsync(ffprobeExecutablePath, copyPath, cancellationToken);
+            // Images skip ffprobe (design section 6: no FFmpeg in their path at all) and are
+            // validated by attempting the same WPF decode MediaNormalizationQueue will use later.
+            if (isImage)
+            {
+                ValidateImage(copyPath);
+            }
+            else
+            {
+                await MediaProbe.InspectAsync(ffprobeExecutablePath, copyPath, cancellationToken);
+            }
 
             var record = library.Create(sourcePath);
             library.EnqueueJob(record.Id, "master");
@@ -61,6 +74,25 @@ public static class MediaImporter
         {
             TryDeleteDirectory(scratchDirectory);
             throw;
+        }
+    }
+
+    // Same role as MediaProbe.InspectAsync's "no video stream" check for videos: rejects a
+    // garbage/corrupt file before it ever gets a MediaRecord, using the same WPF decoder
+    // MediaNormalizationQueue's thumbnail/master step will use later.
+    private static void ValidateImage(string path)
+    {
+        try
+        {
+            var bitmap = new BitmapImage();
+            bitmap.BeginInit();
+            bitmap.CacheOption = BitmapCacheOption.OnLoad;
+            bitmap.UriSource = new Uri(path);
+            bitmap.EndInit();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            throw new FormatException($"El archivo '{path}' no es una imagen válida.", ex);
         }
     }
 

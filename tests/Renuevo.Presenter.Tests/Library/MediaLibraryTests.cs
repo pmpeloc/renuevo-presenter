@@ -37,7 +37,18 @@ public sealed class MediaLibraryTests : IDisposable
         Assert.False(record.HasAudio);
         Assert.Null(record.DurationSeconds);
         Assert.Null(record.ErrorMessage);
+        Assert.Null(record.ThumbnailPath);
         Assert.Null(record.DeletedAt);
+    }
+
+    [Fact]
+    public void SetThumbnailPersistsPath()
+    {
+        var media = _library.Create(@"C:\videos\intro.mp4");
+
+        _library.SetThumbnail(media.Id, @"C:\lib\media\thumbnails\intro.jpg");
+
+        Assert.Equal(@"C:\lib\media\thumbnails\intro.jpg", _library.Find(media.Id)!.ThumbnailPath);
     }
 
     [Fact]

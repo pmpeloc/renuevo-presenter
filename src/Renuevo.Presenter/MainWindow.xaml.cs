@@ -772,7 +772,8 @@ public partial class MainWindow : Window
     {
         var dialog = new Microsoft.Win32.OpenFileDialog
         {
-            Filter = "Video MP4 (*.mp4)|*.mp4",
+            Filter = "Medios (*.mp4;*.jpg;*.jpeg;*.png)|*.mp4;*.jpg;*.jpeg;*.png" +
+                     "|Video MP4 (*.mp4)|*.mp4|Imágenes (*.jpg;*.jpeg;*.png)|*.jpg;*.jpeg;*.png",
             CheckFileExists = true,
             Multiselect = false
         };

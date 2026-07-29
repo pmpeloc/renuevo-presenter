@@ -87,9 +87,21 @@ No pude completar el click-through real: no tengo manejo interactivo de una GUI 
 
 **Pendiente de que el usuario confirme con la GUI real** (no lo doy por hecho): crear una canción de punta a punta, verla en la lista de canciones, cargarla en una lista de presentación, editarla (cambiar letra), confirmar que la lista ya cargada con la versión vieja no cambia, eliminarla y confirmar que desaparece de la lista de resultados.
 
+## Bug encontrado en prueba manual del usuario (post-reporte inicial) y corregido
+
+El usuario empezó el click-through real y, al tocar "Guardar" en una canción nueva con "Título" visiblemente lleno (`Nueva Canción`), la app mostró "El título no puede estar vacío."
+
+**Causa raíz:** `LoadMetadataFields()` copia el modelo → `TextBox` al abrir la ventana, pero no existía el camino inverso. `OnSave` llamaba `_model.Validate()`/`_model.ToDraft()` directo sobre `_model`, que nunca se había actualizado con lo que el operador tipeó en Título, Autor, Compositor, Editorial, Copyright, CCLI, Año o Tonalidad — no era sólo el título, los ocho campos se habrían descartado en silencio.
+
+**Fix:** `SongEditorWindow.xaml.cs` — nuevo método `SaveMetadataFields()` que copia los ocho `TextBox` de vuelta a `_model` (con `NullIfEmpty` para los opcionales y `int.TryParse` para Año), invocado al principio de `OnSave` antes de `Validate()`.
+
+Verificación en esta sesión: build limpio (0/0), suite completa 113/113, `git diff --check` sin salida. El usuario reabrió la app, reintentó Guardar y confirmó que ahora funciona.
+
+**Sigue pendiente** (no confirmado todavía): el resto del checklist de punta a punta — cargar la canción en una lista de presentación, editarla y verificar que esa lista ya cargada no cambia, y eliminarla.
+
 ## Concerns / pendientes
 
-- Prueba manual de punta a punta (arriba) — pendiente del usuario.
+- Resto del checklist de punta a punta (cargar en lista de presentación / editar sin mutar snapshot ya cargado / eliminar) — pendiente del usuario.
 - Desvío de archivos documentado arriba (Task 4 tocó también `SongEditorWindow.xaml`/`.xaml.cs`, no sólo `MainWindow`), por ser la única lectura consistente con el comportamiento que el propio plan describe.
 - Nada más fuera de alcance: no se tocó fondo/tema/transición, no se agregó Tempo/Compás/Duración, no se agregó deshacer propio ni límite de caracteres, no se tocaron categorías/carpetas.
 
@@ -102,6 +114,7 @@ f3d6191 feat: add the in-memory song editor model
 d8e162d feat: add the song editor window with metadata and structure
 5336fa5 feat: add the sequence editor to the song editor window
 9c7599a feat: wire the song editor into MainWindow
+2901a34 fix: copy the metadata fields back into the model before saving
 ```
 
 ## Estado final del repositorio

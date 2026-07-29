@@ -33,7 +33,7 @@ Alternativa descartada: crear un segundo `BackgroundPlayer`/`MediaPlayer` apunta
 - `MainWindow` retiene, aparte de lo que ya carga en `_session`, la estructura agrupada del ítem recién cargado (campo nuevo, ej. `_loadedSections`), construida en el mismo momento en que hoy se llama `PresentationSnapshotBuilder.FromSong`/`FromVerse`.
 - Tipo nuevo `SlideGridSection` (Key, Label, lista de tarjetas con su índice absoluto dentro del `PresentationItemSnapshot` plano). Para un versículo bíblico (sin secciones) se sintetiza una única sección sin tabs visibles.
 - `PresentationSession` gana un método mínimo para saltar a un índice arbitrario (ej. `MoveTo(int index)`, mismo patrón que `MoveNext`/`MovePrevious`), necesario para que un click en una tarjeta de la grilla navegue directamente.
-- Resaltado EN VIVO/Siguiente: se compara cada tarjeta contra `_session.Current`/`Next` por identidad del `SlideSnapshot` (no por índice — `PresentationSession` no expone su índice interno hoy y no hace falta agregarlo sólo para esto).
+- Resaltado EN VIVO/Siguiente: se compara cada tarjeta contra `_session.CurrentIndex`/`CurrentIndex + 1` por índice absoluto (`card.AbsoluteIndex`), no por identidad del `SlideSnapshot` — la identidad de referencia falla tanto para versículos bíblicos (dos llamadas a `FromVerse` producen instancias distintas) como para secciones de canción repetidas (el mismo objeto `SlideSnapshot` aparece en más de una tarjeta), por lo que `PresentationSession` expone `CurrentIndex` como propiedad de sólo lectura junto a `Current`/`Next`.
 
 ## 5. Layout de `MainWindow`
 

@@ -11,6 +11,7 @@ public sealed class PresentationSession : INotifyPropertyChanged
     public bool IsPublicBlackout { get; private set; }
     public bool IsPublicTextCleared { get; private set; }
     public bool IsPublicBackgroundCleared { get; private set; }
+    public int CurrentIndex => _slideIndex;
     public SlideSnapshot? Current => SlideAt(_slideIndex);
     public SlideSnapshot? Next => SlideAt(_slideIndex + 1);
 

@@ -145,6 +145,24 @@ public sealed class PresentationSessionTests
     }
 
     [Fact]
+    public void CurrentIndexTracksSlideIndexAcrossLoadAndNavigation()
+    {
+        var session = new PresentationSession();
+
+        session.Load(ItemWithSlides("Uno", "Dos", "Tres", "Cuatro"));
+        Assert.Equal(0, session.CurrentIndex);
+
+        session.MoveNext();
+        Assert.Equal(1, session.CurrentIndex);
+
+        session.MoveTo(3);
+        Assert.Equal(3, session.CurrentIndex);
+
+        session.Load(new PresentationItemSnapshot(Guid.NewGuid(), 1, []));
+        Assert.Equal(-1, session.CurrentIndex);
+    }
+
+    [Fact]
     public void MoveToIgnoresOutOfRangeIndex()
     {
         var session = new PresentationSession();

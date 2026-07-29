@@ -47,10 +47,16 @@ public partial class MainWindow : Window
     private SongSummary? _selectedSong;
     private IReadOnlyList<SlideGridSection> _loadedSections = [];
     private readonly List<(System.Windows.Controls.Button Button, SlideGridCard Card)> _slideGridButtons = [];
+    private readonly System.Windows.Media.Brush _liveBrush;
+    private readonly System.Windows.Media.Brush _nextBrush;
+    private readonly System.Windows.Media.Brush _dividerCardBrush;
 
     public MainWindow()
     {
         InitializeComponent();
+        _liveBrush = (System.Windows.Media.Brush)System.Windows.Application.Current.FindResource("LiveBrush");
+        _nextBrush = (System.Windows.Media.Brush)System.Windows.Application.Current.FindResource("NextBrush");
+        _dividerCardBrush = (System.Windows.Media.Brush)System.Windows.Application.Current.FindResource("DividerBrush");
         _metrics = new ProjectionMetrics(Dispatcher);
         _metrics.SnapshotUpdated += OnMetricsUpdated;
         MetricsText.Text = _metrics.Snapshot.Summary;
@@ -749,7 +755,6 @@ public partial class MainWindow : Window
                 Width = 170,
                 Margin = new Thickness(0, 0, 8, 8),
                 Padding = new Thickness(8),
-                HorizontalContentAlignment = System.Windows.HorizontalAlignment.Left,
                 Tag = card
             };
             button.Click += OnSlideGridCardClick;
@@ -760,27 +765,28 @@ public partial class MainWindow : Window
         return panel;
     }
 
+    // Se compara por índice absoluto (card.AbsoluteIndex), no por identidad del SlideSnapshot: dos
+    // llamadas separadas a PresentationSnapshotBuilder.FromVerse (una para _session.Load, otra para
+    // BuildSlideGrid) producen instancias SlideSnapshot distintas para el mismo versículo, y una
+    // sección de canción repetida en Sequence (Verso-Coro-Verso-Coro) reutiliza el MISMO objeto
+    // SlideSnapshot en más de una tarjeta - ReferenceEquals fallaba en ambos casos.
     private void UpdateSlideGridHighlight()
     {
-        var liveBrush = (System.Windows.Media.Brush)System.Windows.Application.Current.FindResource("LiveBrush");
-        var nextBrush = (System.Windows.Media.Brush)System.Windows.Application.Current.FindResource("NextBrush");
-        var dividerBrush = (System.Windows.Media.Brush)System.Windows.Application.Current.FindResource("DividerBrush");
-
         foreach (var (button, card) in _slideGridButtons)
         {
-            if (ReferenceEquals(card.Slide, _session.Current))
+            if (card.AbsoluteIndex == _session.CurrentIndex)
             {
-                button.BorderBrush = liveBrush;
+                button.BorderBrush = _liveBrush;
                 button.BorderThickness = new Thickness(2);
             }
-            else if (ReferenceEquals(card.Slide, _session.Next))
+            else if (card.AbsoluteIndex == _session.CurrentIndex + 1)
             {
-                button.BorderBrush = nextBrush;
+                button.BorderBrush = _nextBrush;
                 button.BorderThickness = new Thickness(2);
             }
             else
             {
-                button.BorderBrush = dividerBrush;
+                button.BorderBrush = _dividerCardBrush;
                 button.BorderThickness = new Thickness(1);
             }
         }

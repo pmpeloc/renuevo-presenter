@@ -92,6 +92,26 @@ public sealed class LibraryDatabase : IDisposable
             schema.CommandText = Ddl;
             schema.ExecuteNonQuery();
         }
+
+        EnsureColumn(Connection, "songs", "category", "category TEXT NULL");
+    }
+
+    // Adds a column to an already-created table (CREATE TABLE IF NOT EXISTS above only handles
+    // brand-new tables). Idempotent: checks pragma_table_info before altering, so reopening an
+    // already-migrated database never re-runs the ALTER TABLE.
+    private static void EnsureColumn(SqliteConnection connection, string table, string column, string columnDdl)
+    {
+        using var check = connection.CreateCommand();
+        check.CommandText = $"SELECT COUNT(*) FROM pragma_table_info('{table}') WHERE name = $column;";
+        check.Parameters.AddWithValue("$column", column);
+        var exists = (long)check.ExecuteScalar()! > 0;
+
+        if (!exists)
+        {
+            using var alter = connection.CreateCommand();
+            alter.CommandText = $"ALTER TABLE {table} ADD COLUMN {columnDdl};";
+            alter.ExecuteNonQuery();
+        }
     }
 
     public SqliteConnection Connection { get; }

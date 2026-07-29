@@ -25,7 +25,7 @@ public sealed class SongLibraryTests : IDisposable
         File.Delete(_path);
     }
 
-    private static SongDraft SampleDraft(string title = "Grande Es Tu Fidelidad") => new(
+    private static SongDraft SampleDraft(string title = "Grande Es Tu Fidelidad", string? category = null) => new(
         title,
         Author: "Thomas Chisholm",
         Composer: "William Runyan",
@@ -34,6 +34,7 @@ public sealed class SongLibraryTests : IDisposable
         Ccli: "18723",
         Year: 1923,
         Key: "G",
+        Category: category,
         Sections:
         [
             new SongSection("v1", "Verso 1", [new SlideSnapshot("v1-1", "Grande es tu fidelidad")]),
@@ -100,6 +101,28 @@ public sealed class SongLibraryTests : IDisposable
         Assert.Contains(lowerCaseResults, s => s.Id == visible.Id);
         Assert.DoesNotContain(lowerCaseResults, s => s.Id == deleted.Id);
         Assert.Contains(upperCaseResults, s => s.Id == visible.Id);
+    }
+
+    [Fact]
+    public void CreateAndFindRoundTripCategory()
+    {
+        var withCategory = _library.Create(SampleDraft("Con categoría", category: "Alabanzas"));
+        var withoutCategory = _library.Create(SampleDraft("Sin categoría", category: null));
+
+        Assert.Equal("Alabanzas", _library.Find(withCategory.Id)!.Category);
+        Assert.Null(_library.Find(withoutCategory.Id)!.Category);
+    }
+
+    [Fact]
+    public void SearchIncludesCategory()
+    {
+        var withCategory = _library.Create(SampleDraft("Con categoría", category: "Alabanzas"));
+        var withoutCategory = _library.Create(SampleDraft("Sin categoría", category: null));
+
+        var results = _library.Search(null);
+
+        Assert.Equal("Alabanzas", results.Single(s => s.Id == withCategory.Id).Category);
+        Assert.Null(results.Single(s => s.Id == withoutCategory.Id).Category);
     }
 
     [Fact]

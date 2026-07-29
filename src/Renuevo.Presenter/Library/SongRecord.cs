@@ -10,6 +10,7 @@ public sealed record SongRecord(
     string? Ccli,
     int? Year,
     string? Key,
+    string? Category,
     IReadOnlyList<SongSection> Sections,
     IReadOnlyList<string> Sequence,
     int Revision,

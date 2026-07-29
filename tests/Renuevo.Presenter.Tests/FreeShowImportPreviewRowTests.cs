@@ -34,6 +34,7 @@ public sealed class FreeShowImportPreviewRowTests : IDisposable
         Ccli: ccli,
         Year: null,
         Key: null,
+        Category: null,
         Sections: [],
         Sequence: []);
 

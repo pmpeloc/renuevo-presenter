@@ -76,6 +76,7 @@ public static class FreeShowShowParser
             NormalizeOptional(meta?.Ccli),
             ParseYear(meta?.Year),
             NormalizeOptional(meta?.Key),
+            Category: null,
             sections,
             sequence);
     }

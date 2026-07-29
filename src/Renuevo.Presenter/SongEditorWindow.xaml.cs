@@ -97,6 +97,7 @@ public partial class SongEditorWindow : Window
         CcliTextBox.Text = _model.Ccli ?? "";
         YearTextBox.Text = _model.Year?.ToString(CultureInfo.InvariantCulture) ?? "";
         KeyTextBox.Text = _model.Key ?? "";
+        CategoryTextBox.Text = _model.Category ?? "";
     }
 
     private void SaveMetadataFields()
@@ -111,6 +112,7 @@ public partial class SongEditorWindow : Window
             ? year
             : null;
         _model.Key = NullIfEmpty(KeyTextBox.Text);
+        _model.Category = NullIfEmpty(CategoryTextBox.Text);
     }
 
     private static string? NullIfEmpty(string text) => string.IsNullOrWhiteSpace(text) ? null : text;

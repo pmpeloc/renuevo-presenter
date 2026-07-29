@@ -142,6 +142,7 @@ public sealed class LibraryDatabaseConcurrencyTests : IDisposable
         Ccli: null,
         Year: null,
         Key: null,
+        Category: null,
         Sections: [],
         Sequence: []);
 }

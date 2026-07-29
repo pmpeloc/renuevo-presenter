@@ -24,13 +24,14 @@ public sealed class SongLibrary
         {
             using var command = _database.Connection.CreateCommand();
             command.CommandText = """
-                INSERT INTO songs (id, title, search_text, payload, revision, updated_at)
-                VALUES ($id, $title, $searchText, $payload, $revision, $updatedAt);
+                INSERT INTO songs (id, title, search_text, payload, category, revision, updated_at)
+                VALUES ($id, $title, $searchText, $payload, $category, $revision, $updatedAt);
                 """;
             command.Parameters.AddWithValue("$id", id.ToString());
             command.Parameters.AddWithValue("$title", draft.Title);
             command.Parameters.AddWithValue("$searchText", Normalize(draft.Title));
             command.Parameters.AddWithValue("$payload", SerializePayload(draft));
+            command.Parameters.AddWithValue("$category", (object?)draft.Category ?? DBNull.Value);
             command.Parameters.AddWithValue("$revision", revision);
             command.Parameters.AddWithValue("$updatedAt", updatedAt.ToString("o"));
             command.ExecuteNonQuery();
@@ -46,6 +47,7 @@ public sealed class SongLibrary
             draft.Ccli,
             draft.Year,
             draft.Key,
+            draft.Category,
             draft.Sections,
             draft.Sequence,
             revision,
@@ -59,7 +61,7 @@ public sealed class SongLibrary
         {
             using var command = _database.Connection.CreateCommand();
             command.CommandText = """
-                SELECT id, title, payload, revision, updated_at, deleted_at
+                SELECT id, title, payload, revision, updated_at, deleted_at, category
                 FROM songs
                 WHERE id = $id;
                 """;
@@ -77,12 +79,12 @@ public sealed class SongLibrary
             using var command = _database.Connection.CreateCommand();
             if (string.IsNullOrWhiteSpace(titleFilter))
             {
-                command.CommandText = "SELECT id, title FROM songs WHERE deleted_at IS NULL ORDER BY title COLLATE NOCASE;";
+                command.CommandText = "SELECT id, title, category FROM songs WHERE deleted_at IS NULL ORDER BY title COLLATE NOCASE;";
             }
             else
             {
                 command.CommandText = """
-                    SELECT id, title
+                    SELECT id, title, category
                     FROM songs
                     WHERE deleted_at IS NULL AND search_text LIKE $pattern
                     ORDER BY title COLLATE NOCASE;
@@ -94,7 +96,10 @@ public sealed class SongLibrary
             var results = new List<SongSummary>();
             while (reader.Read())
             {
-                results.Add(new SongSummary(Guid.Parse(reader.GetString(0)), reader.GetString(1)));
+                results.Add(new SongSummary(
+                    Guid.Parse(reader.GetString(0)),
+                    reader.GetString(1),
+                    reader.IsDBNull(2) ? null : reader.GetString(2)));
             }
 
             return results;
@@ -112,7 +117,7 @@ public sealed class SongLibrary
             using var command = _database.Connection.CreateCommand();
             command.CommandText = """
                 UPDATE songs
-                SET title = $title, search_text = $searchText, payload = $payload,
+                SET title = $title, search_text = $searchText, payload = $payload, category = $category,
                     revision = $revision, updated_at = $updatedAt
                 WHERE id = $id AND revision = $expectedRevision
                 RETURNING deleted_at;
@@ -120,6 +125,7 @@ public sealed class SongLibrary
             command.Parameters.AddWithValue("$title", draft.Title);
             command.Parameters.AddWithValue("$searchText", Normalize(draft.Title));
             command.Parameters.AddWithValue("$payload", SerializePayload(draft));
+            command.Parameters.AddWithValue("$category", (object?)draft.Category ?? DBNull.Value);
             command.Parameters.AddWithValue("$revision", revision);
             command.Parameters.AddWithValue("$updatedAt", updatedAt.ToString("o"));
             command.Parameters.AddWithValue("$id", id.ToString());
@@ -144,6 +150,7 @@ public sealed class SongLibrary
             draft.Ccli,
             draft.Year,
             draft.Key,
+            draft.Category,
             draft.Sections,
             draft.Sequence,
             revision,
@@ -171,6 +178,7 @@ public sealed class SongLibrary
         var revision = reader.GetInt32(3);
         var updatedAt = ParseTimestamp(reader.GetString(4));
         var deletedAt = reader.IsDBNull(5) ? (DateTimeOffset?)null : ParseTimestamp(reader.GetString(5));
+        var category = reader.IsDBNull(6) ? null : reader.GetString(6);
 
         var sections = payload.Sections
             .Select(section => new SongSection(section.Key, section.Label, section.Slides))
@@ -186,6 +194,7 @@ public sealed class SongLibrary
             payload.Ccli,
             payload.Year,
             payload.Key,
+            category,
             sections,
             payload.Sequence,
             revision,

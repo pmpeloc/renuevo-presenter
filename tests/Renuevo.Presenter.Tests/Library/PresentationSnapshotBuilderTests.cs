@@ -16,6 +16,7 @@ public sealed class PresentationSnapshotBuilderTests
         Ccli: null,
         Year: null,
         Key: null,
+        Category: null,
         Sections: sections,
         Sequence: sequence,
         Revision: revision,

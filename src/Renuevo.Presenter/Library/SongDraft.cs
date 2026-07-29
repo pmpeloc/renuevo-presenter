@@ -9,5 +9,6 @@ public sealed record SongDraft(
     string? Ccli,
     int? Year,
     string? Key,
+    string? Category,
     IReadOnlyList<SongSection> Sections,
     IReadOnlyList<string> Sequence);

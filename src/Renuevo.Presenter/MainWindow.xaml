@@ -72,8 +72,18 @@
                         </WrapPanel>
                         <TextBox x:Name="SongSearchTextBox" DockPanel.Dock="Top"
                                  TextChanged="OnSongSearchTextChanged" />
-                        <ListBox x:Name="SongResultsListBox" DisplayMemberPath="Title" Margin="0,8,0,0"
-                                 SelectionChanged="OnSongSelectionChanged" />
+                        <ScrollViewer Margin="0,8,0,0" VerticalScrollBarVisibility="Auto">
+                            <ItemsControl x:Name="SongResultsListBox">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Expander Header="{Binding Label}" IsExpanded="True" Margin="0,0,0,4">
+                                            <ListBox ItemsSource="{Binding Songs}" DisplayMemberPath="Title"
+                                                     SelectionChanged="OnSongGroupSelectionChanged" />
+                                        </Expander>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
                     </DockPanel>
                 </TabItem>
                 <TabItem Header="Biblia">

@@ -28,6 +28,7 @@ public sealed class SongEditorModelTests
         Ccli: "18723",
         Year: 1923,
         Key: "G",
+        Category: "Alabanzas",
         Sections:
         [
             new SongSection("v1", "Verso 1",
@@ -56,6 +57,7 @@ public sealed class SongEditorModelTests
         Assert.Equal(record.Ccli, model.Ccli);
         Assert.Equal(record.Year, model.Year);
         Assert.Equal(record.Key, model.Key);
+        Assert.Equal(record.Category, model.Category);
 
         Assert.Equal(record.Sections.Count, model.Sections.Count);
         for (var i = 0; i < record.Sections.Count; i++)
@@ -169,6 +171,7 @@ public sealed class SongEditorModelTests
         Assert.Equal(record.Ccli, draft.Ccli);
         Assert.Equal(record.Year, draft.Year);
         Assert.Equal(record.Key, draft.Key);
+        Assert.Equal(record.Category, draft.Category);
 
         Assert.Equal(record.Sections.Count, draft.Sections.Count);
         for (var i = 0; i < record.Sections.Count; i++)

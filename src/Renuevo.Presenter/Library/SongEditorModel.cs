@@ -39,6 +39,7 @@ public sealed class SongEditorModel
     public string? Ccli { get; set; }
     public int? Year { get; set; }
     public string? Key { get; set; }
+    public string? Category { get; set; }
     public List<SongEditorSection> Sections { get; } = [];
     public List<string> Sequence { get; } = [];
 
@@ -57,7 +58,8 @@ public sealed class SongEditorModel
             Copyright = record.Copyright,
             Ccli = record.Ccli,
             Year = record.Year,
-            Key = record.Key
+            Key = record.Key,
+            Category = record.Category
         };
 
         foreach (var section in record.Sections)
@@ -131,6 +133,7 @@ public sealed class SongEditorModel
         Ccli,
         Year,
         Key,
+        Category,
         Sections
             .Select(section => new SongSection(
                 section.Key,

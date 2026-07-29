@@ -42,6 +42,7 @@ public partial class MainWindow : Window
     private string _stageCloseStatus = "Cerrada";
     private CancellationTokenSource? _backgroundChangeCancellation;
     private bool _hasBackgroundPlayback;
+    private SongSummary? _selectedSong;
 
     public MainWindow()
     {
@@ -87,17 +88,74 @@ public partial class MainWindow : Window
         SearchSongs();
     }
 
-    private void SearchSongs() => SongResultsListBox.ItemsSource = _songLibrary.Search(SongSearchTextBox.Text);
-
-    private void OnSongSelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    private void SearchSongs()
     {
+        var songs = _songLibrary.Search(SongSearchTextBox.Text);
+        SongResultsListBox.ItemsSource = songs
+            .GroupBy(song => string.IsNullOrWhiteSpace(song.Category) ? "Sin categoría" : song.Category)
+            .OrderBy(group => group.Key, StringComparer.OrdinalIgnoreCase)
+            .Select(group => new SongCategoryGroup(group.Key, group.ToArray()))
+            .ToArray();
+
+        _selectedSong = null;
         UpdateSongAddToPlaylistButton();
-        EditSongButton.IsEnabled = SongResultsListBox.SelectedItem is SongSummary;
+        EditSongButton.IsEnabled = false;
+    }
+
+    private void OnSongGroupSelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.ListBox listBox)
+        {
+            return;
+        }
+
+        if (listBox.SelectedItem is SongSummary song)
+        {
+            // Set before clearing siblings below: clearing a sibling's SelectedItem fires this
+            // same handler re-entrantly for that sibling, and its "else" branch below must see
+            // the new selection already in place to know the old one isn't current anymore.
+            _selectedSong = song;
+
+            // Each category renders its own ListBox (Expander per group), so selecting a song in
+            // one must clear any selection left over in the others - otherwise two rows could
+            // stay highlighted at once with no single "current" song.
+            foreach (var sibling in FindVisualChildren<System.Windows.Controls.ListBox>(SongResultsListBox))
+            {
+                if (!ReferenceEquals(sibling, listBox))
+                {
+                    sibling.SelectedItem = null;
+                }
+            }
+        }
+        else if (e.RemovedItems.Count > 0 && ReferenceEquals(e.RemovedItems[0], _selectedSong))
+        {
+            _selectedSong = null;
+        }
+
+        UpdateSongAddToPlaylistButton();
+        EditSongButton.IsEnabled = _selectedSong is not null;
+    }
+
+    private static IEnumerable<T> FindVisualChildren<T>(DependencyObject root) where T : DependencyObject
+    {
+        var childCount = VisualTreeHelper.GetChildrenCount(root);
+        for (var i = 0; i < childCount; i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is T typed)
+            {
+                yield return typed;
+            }
+
+            foreach (var descendant in FindVisualChildren<T>(child))
+            {
+                yield return descendant;
+            }
+        }
     }
 
     private void UpdateSongAddToPlaylistButton() =>
-        SongAddToPlaylistButton.IsEnabled = _playlist is not null &&
-                                            SongResultsListBox.SelectedItem is SongSummary;
+        SongAddToPlaylistButton.IsEnabled = _playlist is not null && _selectedSong is not null;
 
     private void OnNewSong(object sender, RoutedEventArgs e)
     {
@@ -112,7 +170,7 @@ public partial class MainWindow : Window
 
     private void OnEditSong(object sender, RoutedEventArgs e)
     {
-        if (SongResultsListBox.SelectedItem is SongSummary selected &&
+        if (_selectedSong is { } selected &&
             _songLibrary.Find(selected.Id) is SongRecord song)
         {
             var editor = new SongEditorWindow(SongEditorModel.FromRecord(song), _songLibrary) { Owner = this };
@@ -287,7 +345,7 @@ public partial class MainWindow : Window
 
     private void OnAddSongToPlaylist(object sender, RoutedEventArgs e)
     {
-        if (_playlist is { } playlist && SongResultsListBox.SelectedItem is SongSummary song)
+        if (_playlist is { } playlist && _selectedSong is { } song)
         {
             var item = _playlistLibrary.AddItem(
                 playlist.Id,
@@ -452,7 +510,7 @@ public partial class MainWindow : Window
 
     private void OnLoadSongNow(object sender, RoutedEventArgs e)
     {
-        if (SongResultsListBox.SelectedItem is SongSummary selected && _songLibrary.Find(selected.Id) is SongRecord song)
+        if (_selectedSong is { } selected && _songLibrary.Find(selected.Id) is SongRecord song)
         {
             _session.Load(PresentationSnapshotBuilder.FromSong(song));
         }
@@ -1115,6 +1173,8 @@ public partial class MainWindow : Window
         CloseStageOutput("Cerrada");
         base.OnClosed(e);
     }
+
+    private sealed record SongCategoryGroup(string Label, IReadOnlyList<SongSummary> Songs);
 
     private sealed record PlaylistItemDisplay(PlaylistItemRecord Item, string Title);
 

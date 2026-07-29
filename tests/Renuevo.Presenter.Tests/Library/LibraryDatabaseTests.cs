@@ -35,4 +35,36 @@ public sealed class LibraryDatabaseTests
             File.Delete(path);
         }
     }
+
+    [Fact]
+    public void EnsureColumnAddsMissingColumnAndIsIdempotent()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"renuevo-presenter-tests-{Guid.NewGuid():N}.db");
+
+        try
+        {
+            using (var database = new LibraryDatabase(path))
+            {
+                Assert.True(ColumnExists(database, "songs", "category"));
+            }
+
+            // Reopening the same database file must not throw: EnsureColumn must check for the
+            // column's existence before attempting to ALTER TABLE a second time.
+            using var reopened = new LibraryDatabase(path);
+            Assert.True(ColumnExists(reopened, "songs", "category"));
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            File.Delete(path);
+        }
+    }
+
+    private static bool ColumnExists(LibraryDatabase database, string table, string column)
+    {
+        using var command = database.Connection.CreateCommand();
+        command.CommandText = $"SELECT COUNT(*) FROM pragma_table_info('{table}') WHERE name = $column;";
+        command.Parameters.AddWithValue("$column", column);
+        return (long)command.ExecuteScalar()! > 0;
+    }
 }

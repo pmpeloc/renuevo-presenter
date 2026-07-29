@@ -1,7 +1,8 @@
 <Window x:Class="Renuevo.Presenter.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Renuevo Presenter" Height="650" Width="900"
+        Title="Renuevo Presenter" Height="820" Width="900" MinHeight="600" MinWidth="800"
+        Background="{StaticResource BackgroundBrush}"
         PreviewKeyDown="OnPreviewKeyDown">
     <Grid x:Name="OperatorSurface" Margin="24" Focusable="True">
         <Grid.RowDefinitions>
@@ -56,106 +57,115 @@
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
 
-            <TabControl Margin="0,0,24,0">
-                <TabItem Header="Canciones">
-                    <DockPanel Margin="12">
-                        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,12,0,0">
-                            <Button x:Name="SongAddToPlaylistButton" Content="Agregar a la lista"
-                                    IsEnabled="False" Padding="12,6" Click="OnAddSongToPlaylist" />
-                            <Button Content="Cargar ahora" Padding="12,6" Margin="8,0,0,0" Click="OnLoadSongNow" />
-                        </StackPanel>
-                        <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-                            <Button Content="Importar de FreeShow…" Padding="12,6" Click="OnImportFreeShow" />
-                            <Button Content="Nueva canción…" Padding="12,6" Margin="8,0,0,0" Click="OnNewSong" />
-                            <Button x:Name="EditSongButton" Content="Editar" Padding="12,6" Margin="8,0,0,0"
-                                    IsEnabled="False" Click="OnEditSong" />
-                        </WrapPanel>
-                        <TextBox x:Name="SongSearchTextBox" DockPanel.Dock="Top"
-                                 TextChanged="OnSongSearchTextChanged" />
-                        <ScrollViewer Margin="0,8,0,0" VerticalScrollBarVisibility="Auto">
-                            <ItemsControl x:Name="SongResultsListBox">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Expander Header="{Binding Label}" IsExpanded="True" Margin="0,0,0,4">
-                                            <ListBox ItemsSource="{Binding Songs}" DisplayMemberPath="Title"
-                                                     SelectionChanged="OnSongGroupSelectionChanged" />
-                                        </Expander>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </ScrollViewer>
-                    </DockPanel>
-                </TabItem>
-                <TabItem Header="Biblia">
-                    <DockPanel Margin="12">
-                        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,12,0,0">
-                            <Button x:Name="BibleAddToPlaylistButton" Content="Agregar a la lista"
-                                    IsEnabled="False" Padding="12,6" Click="OnAddBibleVerseToPlaylist" />
-                            <Button Content="Cargar ahora" Padding="12,6" Margin="8,0,0,0"
-                                    Click="OnLoadBibleVerseNow" />
-                        </StackPanel>
-                        <StackPanel DockPanel.Dock="Top">
-                            <Button Content="Importar Biblia…" Padding="12,6"
-                                    HorizontalAlignment="Left" Margin="0,0,0,8" Click="OnImportBible" />
-                            <TextBlock Text="Versión" />
-                            <ComboBox x:Name="BibleVersionComboBox" DisplayMemberPath="Name" Margin="0,4,0,0"
-                                      SelectionChanged="OnBibleVersionSelectionChanged" />
-                            <TextBlock Text="Libro" Margin="0,8,0,0" />
-                            <ComboBox x:Name="BibleBookComboBox" Margin="0,4,0,0"
-                                      SelectionChanged="OnBibleBookSelectionChanged" />
-                            <TextBlock Text="Capítulo" Margin="0,8,0,0" />
-                            <DockPanel Margin="0,4,0,0">
-                                <Button DockPanel.Dock="Right" Content="Buscar capítulo" Padding="12,6"
-                                        Margin="8,0,0,0" Click="OnSearchBibleChapter" />
-                                <TextBox x:Name="BibleChapterTextBox" Text="1" VerticalContentAlignment="Center" />
-                            </DockPanel>
-                        </StackPanel>
-                        <ListBox x:Name="BibleVersesListBox" Margin="0,8,0,0"
-                                 SelectionChanged="OnBibleVerseSelectionChanged">
-                            <ListBox.ItemTemplate>
-                                <DataTemplate>
-                                    <DockPanel>
-                                        <TextBlock DockPanel.Dock="Left" Text="{Binding Verse}"
-                                                   FontWeight="SemiBold" Margin="0,0,6,0" />
-                                        <TextBlock Text="{Binding Text}" TextWrapping="Wrap" />
-                                    </DockPanel>
-                                </DataTemplate>
-                            </ListBox.ItemTemplate>
-                        </ListBox>
-                    </DockPanel>
-                </TabItem>
-            </TabControl>
-            <Grid Grid.Column="1">
+            <!-- Panel izquierdo: Lista del servicio arriba, Biblioteca (canciones con categorías)
+                 debajo; la Biblia queda en su propia pestaña, sin fusionarse al árbol de categorías. -->
+            <Grid Margin="0,0,24,0">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
-                    <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
-                <TextBlock Text="Lista de presentación" FontWeight="SemiBold" />
-                <ComboBox x:Name="PlaylistComboBox" Grid.Row="1" Margin="0,8,0,0"
-                          DisplayMemberPath="Name" SelectionChanged="OnPlaylistSelectionChanged" />
-                <DockPanel Grid.Row="2" Margin="0,8,0,0">
-                    <Button DockPanel.Dock="Right" Content="Nueva lista" Padding="12,6"
-                            Margin="8,0,0,0" Click="OnCreatePlaylist" />
-                    <TextBox x:Name="PlaylistNameTextBox" />
-                </DockPanel>
-                <ListBox x:Name="PlaylistItemsListBox" Grid.Row="3" Margin="0,8,0,0"
-                         DisplayMemberPath="Title" MouseDoubleClick="OnPlaylistItemDoubleClick" />
-                <WrapPanel Grid.Row="4" Margin="0,12,0,0">
-                    <Button Content="Subir" Padding="12,6" Click="OnMovePlaylistItemUp" />
-                    <Button Content="Bajar" Padding="12,6" Margin="8,0,0,0" Click="OnMovePlaylistItemDown" />
-                    <Button Content="Quitar" Padding="12,6" Margin="8,0,0,0" Click="OnRemovePlaylistItem" />
-                    <Button Content="Cargar" Padding="12,6" Margin="8,0,0,0" Click="OnLoadPlaylistItem" />
-                </WrapPanel>
+                <Grid Margin="0,0,0,16">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <TextBlock Text="Lista del servicio" FontWeight="SemiBold" />
+                    <ComboBox x:Name="PlaylistComboBox" Grid.Row="1" Margin="0,8,0,0"
+                              DisplayMemberPath="Name" SelectionChanged="OnPlaylistSelectionChanged" />
+                    <DockPanel Grid.Row="2" Margin="0,8,0,0">
+                        <Button DockPanel.Dock="Right" Content="Nueva lista" Padding="12,6"
+                                Margin="8,0,0,0" Click="OnCreatePlaylist" />
+                        <TextBox x:Name="PlaylistNameTextBox" />
+                    </DockPanel>
+                    <ListBox x:Name="PlaylistItemsListBox" Grid.Row="3" Margin="0,8,0,0" Height="110"
+                             DisplayMemberPath="Title" MouseDoubleClick="OnPlaylistItemDoubleClick" />
+                    <WrapPanel Grid.Row="4" Margin="0,12,0,0">
+                        <Button Content="Subir" Padding="12,6" Click="OnMovePlaylistItemUp" />
+                        <Button Content="Bajar" Padding="12,6" Margin="8,0,0,0" Click="OnMovePlaylistItemDown" />
+                        <Button Content="Quitar" Padding="12,6" Margin="8,0,0,0" Click="OnRemovePlaylistItem" />
+                        <Button Content="Cargar" Padding="12,6" Margin="8,0,0,0" Click="OnLoadPlaylistItem" />
+                    </WrapPanel>
+                </Grid>
+
+                <TabControl Grid.Row="1">
+                    <TabItem Header="Biblioteca">
+                        <DockPanel Margin="12">
+                            <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,12,0,0">
+                                <Button x:Name="SongAddToPlaylistButton" Content="Agregar a la lista"
+                                        IsEnabled="False" Padding="12,6" Click="OnAddSongToPlaylist" />
+                                <Button Content="Cargar ahora" Padding="12,6" Margin="8,0,0,0" Click="OnLoadSongNow" />
+                            </StackPanel>
+                            <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                                <Button Content="Importar de FreeShow…" Padding="12,6" Click="OnImportFreeShow" />
+                                <Button Content="Nueva canción…" Padding="12,6" Margin="8,0,0,0" Click="OnNewSong" />
+                                <Button x:Name="EditSongButton" Content="Editar" Padding="12,6" Margin="8,0,0,0"
+                                        IsEnabled="False" Click="OnEditSong" />
+                            </WrapPanel>
+                            <TextBox x:Name="SongSearchTextBox" DockPanel.Dock="Top"
+                                     TextChanged="OnSongSearchTextChanged" />
+                            <ScrollViewer Margin="0,8,0,0" VerticalScrollBarVisibility="Auto">
+                                <ItemsControl x:Name="SongResultsListBox">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Expander Header="{Binding Label}" IsExpanded="True" Margin="0,0,0,4">
+                                                <ListBox ItemsSource="{Binding Songs}" DisplayMemberPath="Title"
+                                                         SelectionChanged="OnSongGroupSelectionChanged" />
+                                            </Expander>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </DockPanel>
+                    </TabItem>
+                    <TabItem Header="Biblia">
+                        <DockPanel Margin="12">
+                            <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,12,0,0">
+                                <Button x:Name="BibleAddToPlaylistButton" Content="Agregar a la lista"
+                                        IsEnabled="False" Padding="12,6" Click="OnAddBibleVerseToPlaylist" />
+                                <Button Content="Cargar ahora" Padding="12,6" Margin="8,0,0,0"
+                                        Click="OnLoadBibleVerseNow" />
+                            </StackPanel>
+                            <StackPanel DockPanel.Dock="Top">
+                                <Button Content="Importar Biblia…" Padding="12,6"
+                                        HorizontalAlignment="Left" Margin="0,0,0,8" Click="OnImportBible" />
+                                <TextBlock Text="Versión" />
+                                <ComboBox x:Name="BibleVersionComboBox" DisplayMemberPath="Name" Margin="0,4,0,0"
+                                          SelectionChanged="OnBibleVersionSelectionChanged" />
+                                <TextBlock Text="Libro" Margin="0,8,0,0" />
+                                <ComboBox x:Name="BibleBookComboBox" Margin="0,4,0,0"
+                                          SelectionChanged="OnBibleBookSelectionChanged" />
+                                <TextBlock Text="Capítulo" Margin="0,8,0,0" />
+                                <DockPanel Margin="0,4,0,0">
+                                    <Button DockPanel.Dock="Right" Content="Buscar capítulo" Padding="12,6"
+                                            Margin="8,0,0,0" Click="OnSearchBibleChapter" />
+                                    <TextBox x:Name="BibleChapterTextBox" Text="1" VerticalContentAlignment="Center" />
+                                </DockPanel>
+                            </StackPanel>
+                            <ListBox x:Name="BibleVersesListBox" Margin="0,8,0,0"
+                                     SelectionChanged="OnBibleVerseSelectionChanged">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <DockPanel>
+                                            <TextBlock DockPanel.Dock="Left" Text="{Binding Verse}"
+                                                       FontWeight="SemiBold" Margin="0,0,6,0" />
+                                            <TextBlock Text="{Binding Text}" TextWrapping="Wrap" />
+                                        </DockPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </DockPanel>
+                    </TabItem>
+                </TabControl>
             </Grid>
 
-            <ScrollViewer Grid.Column="2" Margin="24,0,0,0"
+            <ScrollViewer Grid.Column="1" Margin="24,0,0,0"
                           VerticalScrollBarVisibility="Auto"
                           HorizontalScrollBarVisibility="Disabled">
                 <StackPanel>

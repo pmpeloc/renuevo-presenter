@@ -9,6 +9,8 @@ public sealed class PresentationSession : INotifyPropertyChanged
 
     public PresentationItemSnapshot? ActiveItem { get; private set; }
     public bool IsPublicBlackout { get; private set; }
+    public bool IsPublicTextCleared { get; private set; }
+    public bool IsPublicBackgroundCleared { get; private set; }
     public SlideSnapshot? Current => SlideAt(_slideIndex);
     public SlideSnapshot? Next => SlideAt(_slideIndex + 1);
 
@@ -55,6 +57,28 @@ public sealed class PresentationSession : INotifyPropertyChanged
 
         IsPublicBlackout = enabled;
         OnPropertyChanged(nameof(IsPublicBlackout));
+    }
+
+    public void SetPublicTextCleared(bool enabled)
+    {
+        if (IsPublicTextCleared == enabled)
+        {
+            return;
+        }
+
+        IsPublicTextCleared = enabled;
+        OnPropertyChanged(nameof(IsPublicTextCleared));
+    }
+
+    public void SetPublicBackgroundCleared(bool enabled)
+    {
+        if (IsPublicBackgroundCleared == enabled)
+        {
+            return;
+        }
+
+        IsPublicBackgroundCleared = enabled;
+        OnPropertyChanged(nameof(IsPublicBackgroundCleared));
     }
 
     private SlideSnapshot? SlideAt(int index) =>

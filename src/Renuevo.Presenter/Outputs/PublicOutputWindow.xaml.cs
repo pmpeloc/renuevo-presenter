@@ -25,6 +25,8 @@ public partial class PublicOutputWindow : Window
         DataContext = session;
         BackgroundPlayer = new BackgroundPlayer(VideoLayerA, VideoLayerB);
         ApplyBlackout();
+        ApplyTextCleared();
+        ApplyBackgroundCleared();
         session.PropertyChanged += OnSessionPropertyChanged;
     }
 
@@ -32,9 +34,17 @@ public partial class PublicOutputWindow : Window
 
     private void OnSessionPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(PresentationSession.IsPublicBlackout))
+        switch (e.PropertyName)
         {
-            ApplyBlackout();
+            case nameof(PresentationSession.IsPublicBlackout):
+                ApplyBlackout();
+                break;
+            case nameof(PresentationSession.IsPublicTextCleared):
+                ApplyTextCleared();
+                break;
+            case nameof(PresentationSession.IsPublicBackgroundCleared):
+                ApplyBackgroundCleared();
+                break;
         }
     }
 
@@ -50,6 +60,14 @@ public partial class PublicOutputWindow : Window
         BlackoutLayer.Visibility = Visibility.Collapsed;
         BackgroundPlayer.Resume();
     }
+
+    // Purely visual, unlike ApplyBlackout above: never touches BackgroundPlayer, so the
+    // background keeps playing in memory while its layer is hidden.
+    private void ApplyTextCleared() =>
+        TextLayer.Visibility = _session.IsPublicTextCleared ? Visibility.Collapsed : Visibility.Visible;
+
+    private void ApplyBackgroundCleared() =>
+        BackgroundLayer.Visibility = _session.IsPublicBackgroundCleared ? Visibility.Collapsed : Visibility.Visible;
 
     protected override void OnClosed(EventArgs e)
     {

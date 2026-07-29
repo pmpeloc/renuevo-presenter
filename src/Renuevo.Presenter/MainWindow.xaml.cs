@@ -639,6 +639,18 @@ public partial class MainWindow : Window
         FocusOperatorSurface();
     }
 
+    private void OnClearText(object sender, RoutedEventArgs e)
+    {
+        _session.SetPublicTextCleared(!_session.IsPublicTextCleared);
+        FocusOperatorSurface();
+    }
+
+    private void OnClearBackground(object sender, RoutedEventArgs e)
+    {
+        _session.SetPublicBackgroundCleared(!_session.IsPublicBackgroundCleared);
+        FocusOperatorSurface();
+    }
+
     private async void OnPlayMedia(object sender, RoutedEventArgs e)
     {
         if (sender is System.Windows.Controls.Button { Tag: Guid mediaId } &&

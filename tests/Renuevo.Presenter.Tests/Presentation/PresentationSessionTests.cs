@@ -125,6 +125,32 @@ public sealed class PresentationSessionTests
     }
 
     [Fact]
+    public void SetPublicTextClearedTogglesIndependentlyFromBackgroundAndBlackout()
+    {
+        var session = new PresentationSession();
+        session.Load(Item());
+        List<string?> textChanges = [];
+        session.PropertyChanged += (_, eventArgs) => textChanges.Add(eventArgs.PropertyName);
+
+        session.SetPublicTextCleared(true);
+
+        Assert.True(session.IsPublicTextCleared);
+        Assert.False(session.IsPublicBackgroundCleared);
+        Assert.False(session.IsPublicBlackout);
+        Assert.Equal([nameof(PresentationSession.IsPublicTextCleared)], textChanges);
+
+        List<string?> backgroundChanges = [];
+        session.PropertyChanged += (_, eventArgs) => backgroundChanges.Add(eventArgs.PropertyName);
+
+        session.SetPublicBackgroundCleared(true);
+
+        Assert.True(session.IsPublicBackgroundCleared);
+        Assert.True(session.IsPublicTextCleared);
+        Assert.False(session.IsPublicBlackout);
+        Assert.Equal([nameof(PresentationSession.IsPublicBackgroundCleared)], backgroundChanges);
+    }
+
+    [Fact]
     public void BlackoutNotifiesOnlyItsOwnState()
     {
         var session = new PresentationSession();

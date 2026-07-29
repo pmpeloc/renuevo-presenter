@@ -36,7 +36,10 @@
             <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0">
                 <Button x:Name="OpenOutputsButton" Content="Abrir salidas"
                         IsEnabled="False" Padding="18,8" Click="OnOpenOutputs" />
-                <Button Content="Blackout" Padding="18,8" Margin="8,0,0,0" Click="OnBlackout" />
+                <Button Content="Blackout" Padding="18,8" Margin="8,0,0,0" Click="OnBlackout"
+                        Background="{StaticResource DangerBrush}" />
+                <Button Content="Limpiar texto" Padding="18,8" Margin="8,0,0,0" Click="OnClearText" />
+                <Button Content="Limpiar fondo" Padding="18,8" Margin="8,0,0,0" Click="OnClearBackground" />
             </StackPanel>
             <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
                 <CheckBox x:Name="MuteCheckBox" Content="Mute" IsChecked="True"

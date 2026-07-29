@@ -4,18 +4,20 @@
         Title="Salida pública" Background="Black" ShowInTaskbar="False">
     <Viewbox Stretch="Uniform">
         <Grid Width="1920" Height="1080" Background="Black">
-            <Rectangle x:Name="VideoLayerA">
-                <Rectangle.Fill>
-                    <ImageBrush Stretch="UniformToFill" />
-                </Rectangle.Fill>
-            </Rectangle>
-            <Rectangle x:Name="VideoLayerB">
-                <Rectangle.Fill>
-                    <ImageBrush Stretch="UniformToFill" />
-                </Rectangle.Fill>
-            </Rectangle>
+            <Grid x:Name="BackgroundLayer">
+                <Rectangle x:Name="VideoLayerA">
+                    <Rectangle.Fill>
+                        <ImageBrush Stretch="UniformToFill" />
+                    </Rectangle.Fill>
+                </Rectangle>
+                <Rectangle x:Name="VideoLayerB">
+                    <Rectangle.Fill>
+                        <ImageBrush Stretch="UniformToFill" />
+                    </Rectangle.Fill>
+                </Rectangle>
+            </Grid>
 
-            <Grid>
+            <Grid x:Name="TextLayer">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="8*" />
                     <RowDefinition Height="84*" />

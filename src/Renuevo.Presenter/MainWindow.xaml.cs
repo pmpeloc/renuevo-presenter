@@ -1,4 +1,5 @@
 using Microsoft.Win32;
+using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Input;
@@ -33,6 +34,7 @@ public partial class MainWindow : Window
     private readonly string _mediaRootDirectory;
     private readonly DispatcherTimer _songSearchTimer;
     private readonly DispatcherTimer _mediaListTimer;
+    private readonly DispatcherTimer _mirrorClockTimer;
     private PlaylistRecord? _playlist;
     private PublicOutputWindow? _publicOutput;
     private StageOutputWindow? _stageOutput;
@@ -63,7 +65,15 @@ public partial class MainWindow : Window
         _songSearchTimer.Tick += OnSongSearchTimerTick;
         _mediaListTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
         _mediaListTimer.Tick += OnMediaListTimerTick;
+        _mirrorClockTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        _mirrorClockTimer.Tick += OnMirrorClockTimerTick;
         DataContext = _session;
+        _session.PropertyChanged += OnSessionPropertyChanged;
+        ApplyMirrorBlackout();
+        ApplyMirrorTextCleared();
+        ApplyMirrorBackgroundCleared();
+        MirrorStageClockText.Text = DateTime.Now.ToString("HH:mm");
+        _mirrorClockTimer.Start();
         SearchSongs();
         RefreshBibleVersions();
         RefreshPlaylists();
@@ -567,6 +577,10 @@ public partial class MainWindow : Window
             _publicOutput = new PublicOutputWindow(_session);
             _publicOutput.Closed += OnPublicOutputClosed;
             _publicOutput.BackgroundPlayer.PlaybackFailed += OnBackgroundPlaybackFailed;
+            _publicOutput.BackgroundPlayer.LayerAOpacityChanged += OnMirrorPublicLayerAOpacityChanged;
+            _publicOutput.BackgroundPlayer.LayerBOpacityChanged += OnMirrorPublicLayerBOpacityChanged;
+            MirrorPublicLayerA.Fill = _publicOutput.BackgroundPlayer.LayerABrush;
+            MirrorPublicLayerB.Fill = _publicOutput.BackgroundPlayer.LayerBBrush;
             _publicOutputDeviceName = display.DeviceName;
             _monitorService.Place(_publicOutput, display);
             _publicOutput.Show();
@@ -650,6 +664,37 @@ public partial class MainWindow : Window
         _session.SetPublicBackgroundCleared(!_session.IsPublicBackgroundCleared);
         FocusOperatorSurface();
     }
+
+    // Espejo PÚBLICO EN VIVO (Task 4): replica en el mirror el mismo estado de blackout/texto/fondo
+    // que PublicOutputWindow aplica a la salida real, a partir de las mismas propiedades de
+    // _session (ver PublicOutputWindow.xaml.cs para el patrón original).
+    private void OnSessionPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        switch (e.PropertyName)
+        {
+            case nameof(PresentationSession.IsPublicBlackout):
+                ApplyMirrorBlackout();
+                break;
+            case nameof(PresentationSession.IsPublicTextCleared):
+                ApplyMirrorTextCleared();
+                break;
+            case nameof(PresentationSession.IsPublicBackgroundCleared):
+                ApplyMirrorBackgroundCleared();
+                break;
+        }
+    }
+
+    private void ApplyMirrorBlackout() =>
+        MirrorPublicBlackoutLayer.Visibility = _session.IsPublicBlackout ? Visibility.Visible : Visibility.Collapsed;
+
+    private void ApplyMirrorTextCleared() =>
+        MirrorPublicTextLayer.Visibility = _session.IsPublicTextCleared ? Visibility.Collapsed : Visibility.Visible;
+
+    private void ApplyMirrorBackgroundCleared() =>
+        MirrorPublicBackgroundLayer.Visibility = _session.IsPublicBackgroundCleared ? Visibility.Collapsed : Visibility.Visible;
+
+    private void OnMirrorClockTimerTick(object? sender, EventArgs e) =>
+        MirrorStageClockText.Text = DateTime.Now.ToString("HH:mm");
 
     private async void OnPlayMedia(object sender, RoutedEventArgs e)
     {
@@ -749,6 +794,16 @@ public partial class MainWindow : Window
         output.BackgroundPlayer.Volume = VolumeSlider.Value / 100;
         output.BackgroundPlayer.IsMuted = MuteCheckBox.IsChecked != false;
     }
+
+    // Replica en el mirror la opacidad real de cada capa de BackgroundPlayer (Task 1), sin crear
+    // ningún MediaPlayer/BackgroundPlayer adicional: MirrorPublicLayerA/B ya comparten el brush de
+    // _publicOutput.BackgroundPlayer (asignado en OpenPublicOutput), sólo falta la opacidad porque
+    // BackgroundPlayer la aplica sobre sus propios Rectangle internos, no sobre los del mirror.
+    private void OnMirrorPublicLayerAOpacityChanged(object? sender, double opacity) =>
+        MirrorPublicLayerA.Opacity = opacity;
+
+    private void OnMirrorPublicLayerBOpacityChanged(object? sender, double opacity) =>
+        MirrorPublicLayerB.Opacity = opacity;
 
     private void OnBackgroundPlaybackFailed(object? sender, ExceptionEventArgs eventArgs)
     {
@@ -1146,6 +1201,12 @@ public partial class MainWindow : Window
 
         output.Closed -= OnPublicOutputClosed;
         output.BackgroundPlayer.PlaybackFailed -= OnBackgroundPlaybackFailed;
+        output.BackgroundPlayer.LayerAOpacityChanged -= OnMirrorPublicLayerAOpacityChanged;
+        output.BackgroundPlayer.LayerBOpacityChanged -= OnMirrorPublicLayerBOpacityChanged;
+        MirrorPublicLayerA.Fill = null;
+        MirrorPublicLayerA.Opacity = 0;
+        MirrorPublicLayerB.Fill = null;
+        MirrorPublicLayerB.Opacity = 0;
         _backgroundChangeCancellation?.Cancel();
         _publicOutput = null;
         _publicOutputDeviceName = null;
@@ -1178,6 +1239,9 @@ public partial class MainWindow : Window
         _songSearchTimer.Tick -= OnSongSearchTimerTick;
         _mediaListTimer.Stop();
         _mediaListTimer.Tick -= OnMediaListTimerTick;
+        _mirrorClockTimer.Stop();
+        _mirrorClockTimer.Tick -= OnMirrorClockTimerTick;
+        _session.PropertyChanged -= OnSessionPropertyChanged;
         ContentRendered -= OnContentRendered;
         _metrics.SnapshotUpdated -= OnMetricsUpdated;
         _metrics.Dispose();

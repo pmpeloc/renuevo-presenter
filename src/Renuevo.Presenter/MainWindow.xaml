@@ -168,10 +168,59 @@
                           VerticalScrollBarVisibility="Auto"
                           HorizontalScrollBarVisibility="Disabled">
                 <StackPanel>
-                <TextBlock Text="Actual" FontWeight="SemiBold" />
-                <TextBlock Text="{Binding Current.Text}" TextWrapping="Wrap" FontSize="28" Margin="0,8,0,0" />
-                <TextBlock Text="Siguiente" FontWeight="SemiBold" Margin="0,20,0,0" />
-                <TextBlock Text="{Binding Next.Text}" TextWrapping="Wrap" FontSize="22" Margin="0,8,0,0" />
+                <!-- Espejos en vivo (Task 4): miniaturas 16:9 renderizadas con el mismo DataContext
+                     (_session) y los mismos brushes de BackgroundPlayer que las salidas reales, sin
+                     crear ningún MediaPlayer nuevo. El reordenamiento final de esta columna y el
+                     ajuste fino de tamaños en los dos anchos de ventana quedan para la Task 6. -->
+                <StackPanel Orientation="Horizontal">
+                    <StackPanel>
+                        <TextBlock Text="PÚBLICO EN VIVO" FontWeight="SemiBold" />
+                        <Viewbox Width="224" Height="126" Margin="0,8,0,0">
+                            <Grid Width="1920" Height="1080" Background="Black">
+                                <Grid x:Name="MirrorPublicBackgroundLayer">
+                                    <Rectangle x:Name="MirrorPublicLayerA" Opacity="0" />
+                                    <Rectangle x:Name="MirrorPublicLayerB" Opacity="0" />
+                                </Grid>
+                                <Grid x:Name="MirrorPublicTextLayer">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="8*" />
+                                        <RowDefinition Height="84*" />
+                                        <RowDefinition Height="8*" />
+                                    </Grid.RowDefinitions>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="8*" />
+                                        <ColumnDefinition Width="84*" />
+                                        <ColumnDefinition Width="8*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Row="1" Grid.Column="1"
+                                               Text="{Binding Current.Text}"
+                                               FontSize="80" FontWeight="SemiBold" Foreground="White"
+                                               TextAlignment="Center" TextWrapping="Wrap"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Grid>
+                                <Border x:Name="MirrorPublicBlackoutLayer" Background="Black" Visibility="Collapsed" />
+                            </Grid>
+                        </Viewbox>
+                    </StackPanel>
+                    <StackPanel Margin="16,0,0,0">
+                        <TextBlock Text="ESCENARIO" FontWeight="SemiBold" />
+                        <Viewbox Width="224" Height="126" Margin="0,8,0,0">
+                            <Grid Width="1920" Height="1080" Background="Black" Margin="64">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="5*" />
+                                    <RowDefinition Height="3*" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <TextBlock Text="{Binding Current.Text}" FontSize="72" FontWeight="SemiBold"
+                                           Foreground="White" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                <TextBlock Grid.Row="1" Text="{Binding Next.Text}" FontSize="40"
+                                           Foreground="#B3FFFFFF" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                <TextBlock x:Name="MirrorStageClockText" Grid.Row="2" FontSize="34" Foreground="White"
+                                           HorizontalAlignment="Center" Margin="0,32,0,0" />
+                            </Grid>
+                        </Viewbox>
+                    </StackPanel>
+                </StackPanel>
 
                 <TextBlock Text="Fondo de video" FontWeight="SemiBold" Margin="0,24,0,0" />
                 <WrapPanel Margin="0,8,0,0" VerticalAlignment="Center">

@@ -95,15 +95,45 @@ public sealed class AppServer : IAsyncDisposable
             MapSync(app, sync, hub);
         }
 
+        // Los assets de Vite llevan hash en el nombre; el resto (index.html)
+        // debe revalidarse siempre o tras una actualización se ve la UI vieja.
+        var uiFiles = new StaticFileOptions
+        {
+            OnPrepareResponse = ctx =>
+            {
+                var immutable = ctx.Context.Request.Path.StartsWithSegments("/assets");
+                ctx.Context.Response.Headers.CacheControl = immutable
+                    ? "public, max-age=31536000, immutable"
+                    : "no-cache";
+            },
+        };
         app.UseDefaultFiles();
-        app.UseStaticFiles();
-        app.MapFallbackToFile("index.html");
+        app.UseStaticFiles(uiFiles);
+        app.MapFallbackToFile("index.html", uiFiles);
 
         await app.StartAsync();
 
         var address = app.Services.GetRequiredService<IServer>().Features
             .Get<IServerAddressesFeature>()!.Addresses.First();
         return new AppServer(app, new Uri(address.Replace("0.0.0.0", "127.0.0.1")));
+    }
+
+    // Solo interfaces con puerta de enlace: son las alcanzables desde el wifi real.
+    // Deja afuera adaptadores virtuales (WSL, Hyper-V) y direcciones APIPA 169.254.*.
+    private static string[] LanUrls(int port)
+    {
+        var up = System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
+            .Where(nic => nic.OperationalStatus == System.Net.NetworkInformation.OperationalStatus.Up)
+            .ToArray();
+        var withGateway = up.Where(nic => nic.GetIPProperties().GatewayAddresses.Count > 0).ToArray();
+        return (withGateway.Length > 0 ? withGateway : up)
+            .SelectMany(nic => nic.GetIPProperties().UnicastAddresses)
+            .Select(address => address.Address)
+            .Where(ip => ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork
+                && !System.Net.IPAddress.IsLoopback(ip)
+                && !ip.ToString().StartsWith("169.254.", StringComparison.Ordinal))
+            .Select(ip => $"http://{ip}:{port}")
+            .ToArray();
     }
 
     private sealed record AuthRequest(string Code);
@@ -145,13 +175,7 @@ public sealed class AppServer : IAsyncDisposable
             updateReady = auth.GetReadyUpdate?.Invoke(),
             supabaseUrl = auth.GetSupabase?.Invoke().Url,
             supabaseKeySet = auth.GetSupabase?.Invoke().KeySet ?? false,
-            lanUrls = System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
-                .Where(nic => nic.OperationalStatus == System.Net.NetworkInformation.OperationalStatus.Up)
-                .SelectMany(nic => nic.GetIPProperties().UnicastAddresses)
-                .Where(address => address.Address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork
-                    && !System.Net.IPAddress.IsLoopback(address.Address))
-                .Select(address => $"http://{address.Address}:{context.Request.Host.Port ?? 80}")
-                .ToArray(),
+            lanUrls = LanUrls(context.Request.Host.Port ?? 80),
         });
 
         if (auth.GetDisplayAssignment is not null && auth.SetDisplayAssignment is not null)

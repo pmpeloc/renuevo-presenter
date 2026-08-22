@@ -1,0 +1,217 @@
+import { For, Show, createEffect, createResource, createSignal, onCleanup } from 'solid-js';
+import { post } from './lib/api';
+import { formatClock } from './lib/clock';
+import { splitSlides } from './lib/slides';
+import { catalogServiceRev, projectionState } from './lib/state';
+
+interface ServiceItem {
+  id: string;
+  kind: string;
+  refId: string | null;
+  title: string;
+}
+
+interface Verse {
+  book: number;
+  chapter: number;
+  verse: number;
+  text: string;
+}
+
+// Control remoto desde el celular: lo justo para operar el servicio con el pulgar.
+export function RemoteView() {
+  const state = projectionState;
+  const [now, setNow] = createSignal(formatClock(new Date()));
+  const timer = setInterval(() => setNow(formatClock(new Date())), 1000);
+  onCleanup(() => clearInterval(timer));
+
+  const [service, { refetch: refetchService }] = createResource(
+    async () => (await (await fetch('/api/service')).json()) as ServiceItem[],
+  );
+  createEffect(() => {
+    void catalogServiceRev();
+    void refetchService();
+  });
+
+  const projectItem = async (item: ServiceItem) => {
+    if (item.kind === 'pptx' && item.refId) {
+      await post('projection/pptx', { hash: item.refId, title: item.title, index: 0 });
+    } else if (item.kind === 'song' && item.refId) {
+      const response = await fetch(`/api/songs/${item.refId}`);
+      if (!response.ok) return;
+      const song = (await response.json()) as { id: string; title: string; lyrics: string };
+      await post('projection/live', {
+        id: song.id,
+        title: song.title,
+        kind: 'song',
+        slides: splitSlides(song.lyrics).map((text) => ({ text })),
+      });
+    }
+  };
+
+  // búsqueda rápida de pasaje sobre la primera versión disponible
+  const [versions] = createResource(async () => (await (await fetch('/api/bibles')).json()) as { code: string }[]);
+  const [passage, setPassage] = createSignal('');
+  const projectPassage = async (event: Event) => {
+    event.preventDefault();
+    const version = versions()?.[0]?.code;
+    if (!version || passage().trim().length < 3) return;
+    const result = (await (await fetch(`/api/bibles/${version}/search?q=${encodeURIComponent(passage().trim())}`)).json()) as {
+      target: { book: number; chapter: number; verse: number | null } | null;
+      matches: Verse[];
+    };
+    const target = result.target ?? (result.matches[0] ? { book: result.matches[0].book, chapter: result.matches[0].chapter, verse: result.matches[0].verse } : null);
+    if (!target) return;
+    const verses = (await (await fetch(`/api/bibles/${version}/books/${target.book}/chapters/${target.chapter}`)).json()) as Verse[];
+    const index = target.verse ? Math.max(0, verses.findIndex((v) => v.verse === target.verse)) : 0;
+    await post('projection/live', {
+      id: `bible:${version}:${target.book}:${target.chapter}`,
+      title: `Pasaje ${target.book}:${target.chapter}`,
+      kind: 'bible',
+      slides: verses.map((verse) => ({ text: verse.text, reference: `${verse.chapter}:${verse.verse} · ${version}` })),
+      index,
+    });
+    setPassage('');
+  };
+
+  const bigButton = {
+    flex: '1',
+    display: 'flex',
+    'align-items': 'center',
+    'justify-content': 'center',
+    gap: '8px',
+    'border-radius': '14px',
+    background: '#1E1B18',
+    border: '1px solid #38332E',
+    color: '#F4F1EC',
+    'font-weight': '700',
+    cursor: 'pointer',
+    'font-family': 'inherit',
+  };
+
+  return (
+    <div
+      style={{
+        position: 'fixed',
+        inset: '0',
+        background: '#131110',
+        color: '#F4F1EC',
+        display: 'flex',
+        'flex-direction': 'column',
+        'font-family': "'Outfit', 'Segoe UI', system-ui, sans-serif",
+      }}
+    >
+      <div style={{ display: 'flex', 'align-items': 'center', gap: '10px', height: '56px', padding: '0 16px', 'border-bottom': '1px solid #2B2724', 'flex-shrink': '0' }}>
+        <span style={{ 'font-size': '16px', 'font-weight': '600' }}>Remoto</span>
+        <Show when={state()?.itemTitle}>
+          <div style={{ display: 'flex', 'align-items': 'center', gap: '6px', padding: '5px 10px', 'border-radius': '999px', background: 'rgba(255,106,26,0.12)', border: '1px solid rgba(255,106,26,0.35)' }}>
+            <div style={{ width: '7px', height: '7px', 'border-radius': '50%', background: '#FF6A1A' }}></div>
+            <span data-remote-pill style={{ 'font-size': '12px', 'font-weight': '600', color: '#FFB98C' }}>
+              {state()!.slideIndex + 1}/{state()!.slideCount}
+            </span>
+          </div>
+        </Show>
+        <div style={{ flex: '1' }}></div>
+        <span style={{ 'font-size': '20px', 'font-weight': '700', 'font-variant-numeric': 'tabular-nums' }}>{now()}</span>
+      </div>
+
+      <div style={{ display: 'flex', 'flex-direction': 'column', gap: '8px', padding: '12px 16px 0 16px', 'flex-shrink': '0' }}>
+        <span style={{ 'font-size': '12px', 'font-weight': '700', 'letter-spacing': '1.5px', color: '#A39B90' }}>SERVICIO</span>
+        <div style={{ display: 'flex', gap: '8px', 'overflow-x': 'auto', 'padding-bottom': '4px' }}>
+          <For each={service() ?? []}>
+            {(item) => {
+              const live = () =>
+                state()?.itemId === item.refId || state()?.itemId === `pptx:${item.refId}`;
+              return (
+                <button
+                  data-remote-chip
+                  onClick={() => void projectItem(item)}
+                  style={{
+                    display: 'flex',
+                    'align-items': 'center',
+                    gap: '7px',
+                    height: '44px',
+                    padding: '0 14px',
+                    'border-radius': '999px',
+                    background: live() ? 'rgba(255,106,26,0.15)' : '#1E1B18',
+                    border: live() ? '1px solid rgba(255,106,26,0.45)' : '1px solid #38332E',
+                    color: live() ? '#FFB98C' : '#C9C2B8',
+                    'font-size': '14px',
+                    'font-weight': live() ? '700' : '600',
+                    'white-space': 'nowrap',
+                    'flex-shrink': '0',
+                    cursor: 'pointer',
+                    'font-family': 'inherit',
+                  }}
+                >
+                  {item.title}
+                </button>
+              );
+            }}
+          </For>
+        </div>
+      </div>
+
+      <form onSubmit={(e) => void projectPassage(e)} style={{ padding: '10px 16px 0 16px', 'flex-shrink': '0' }}>
+        <input
+          data-remote-passage
+          placeholder="Buscar pasaje… (ej: Juan 3:16)"
+          value={passage()}
+          onInput={(e) => setPassage(e.currentTarget.value)}
+          style={{ width: '100%', 'box-sizing': 'border-box', height: '44px', background: '#1E1B18', border: '1px solid #38332E', 'border-radius': '10px', color: '#F4F1EC', 'font-size': '14px', padding: '0 14px', 'font-family': 'inherit' }}
+        />
+      </form>
+
+      <div style={{ display: 'grid', 'grid-template-columns': 'repeat(2, minmax(0, 1fr))', gap: '10px', padding: '12px 16px', 'overflow-y': 'auto', flex: '1', 'min-height': '0', 'align-content': 'start' }}>
+        <For each={state()?.slides ?? []}>
+          {(slide, index) => {
+            const live = () => state()?.slideIndex === index();
+            return (
+              <div
+                data-remote-slide
+                onClick={() => void post('projection/goto', { index: index() })}
+                style={{
+                  position: 'relative',
+                  'aspect-ratio': '16/9',
+                  background: live() ? '#26201A' : '#1E1B18',
+                  border: live() ? '2px solid #FF6A1A' : '1px solid #2B2724',
+                  'border-radius': '10px',
+                  overflow: 'hidden',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  'align-items': 'center',
+                  'justify-content': 'center',
+                  padding: '8px',
+                }}
+              >
+                <Show when={slide.image} fallback={<p style={{ margin: '0', 'font-size': '12px', 'line-height': '1.4', 'font-weight': '500', 'text-align': 'center', 'white-space': 'pre-line', overflow: 'hidden' }}>{slide.text}</p>}>
+                  <img src={slide.image!} alt="" style={{ position: 'absolute', inset: '0', width: '100%', height: '100%', 'object-fit': 'contain' }} />
+                </Show>
+                <span style={{ position: 'absolute', top: '4px', left: '8px', 'font-size': '11px', 'font-weight': '600', color: live() ? '#FF6A1A' : '#6E675E' }}>{index() + 1}</span>
+              </div>
+            );
+          }}
+        </For>
+      </div>
+
+      <div style={{ display: 'flex', 'flex-direction': 'column', gap: '10px', padding: '12px 16px 20px 16px', 'border-top': '1px solid #2B2724', 'flex-shrink': '0' }}>
+        <div style={{ display: 'flex', gap: '10px' }}>
+          <button data-remote-black onClick={() => void post('projection/black', { on: !state()?.black })} style={{ ...bigButton, height: '48px', 'font-size': '14px', ...(state()?.black ? { background: '#FF6A1A', border: '1px solid #FF6A1A', color: '#131110' } : {}) }}>
+            Pantalla negra
+          </button>
+          <button data-remote-clear onClick={() => void post('projection/clear', { on: !state()?.clear })} style={{ ...bigButton, height: '48px', 'font-size': '14px', ...(state()?.clear ? { background: '#FF6A1A', border: '1px solid #FF6A1A', color: '#131110' } : {}) }}>
+            Limpiar
+          </button>
+        </div>
+        <div style={{ display: 'flex', gap: '10px' }}>
+          <button data-remote-prev onClick={() => void post('projection/prev')} style={{ ...bigButton, height: '68px', 'font-size': '17px' }}>
+            ‹ Anterior
+          </button>
+          <button data-remote-next onClick={() => void post('projection/next')} style={{ ...bigButton, flex: '1.4', height: '68px', 'font-size': '17px', background: '#FF6A1A', border: '1px solid #FF6A1A', color: '#131110', 'font-weight': '800' }}>
+            Siguiente ›
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

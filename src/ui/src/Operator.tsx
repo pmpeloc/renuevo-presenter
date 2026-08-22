@@ -3,6 +3,7 @@ import { BibleTab } from './BibleTab';
 import { ImportPanel } from './ImportPanel';
 import { MediaPanel } from './MediaPanel';
 import { PptxTab } from './PptxTab';
+import { SettingsPanel } from './SettingsPanel';
 import { SlideView } from './SlideView';
 import { SongEditor } from './SongEditor';
 import { post } from './lib/api';
@@ -176,6 +177,7 @@ export function Operator() {
   // --- editor e importación ---
   const [editor, setEditor] = createSignal<{ songId?: string } | null>(null);
   const [importOpen, setImportOpen] = createSignal(false);
+  const [settingsOpen, setSettingsOpen] = createSignal(false);
 
   // --- pptx ---
   const [selectedPptx, setSelectedPptx] = createSignal<{ hash: string; title: string } | null>(null);
@@ -219,6 +221,9 @@ export function Operator() {
         </button>
         <button data-clear-btn style={state()?.clear ? activeButton : button} onClick={() => void post('projection/clear', { on: !state()?.clear })}>
           Limpiar
+        </button>
+        <button data-settings-btn style={{ ...button, color: '#A39B90' }} onClick={() => setSettingsOpen(true)}>
+          Ajustes
         </button>
       </div>
 
@@ -535,6 +540,9 @@ export function Operator() {
       </Show>
       <Show when={importOpen()}>
         <ImportPanel onClose={() => setImportOpen(false)} />
+      </Show>
+      <Show when={settingsOpen()}>
+        <SettingsPanel onClose={() => setSettingsOpen(false)} />
       </Show>
     </div>
   );

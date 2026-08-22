@@ -1,0 +1,79 @@
+import { For, Show, createResource, createSignal } from 'solid-js';
+
+interface SystemInfo {
+  churchCodeSet: boolean;
+  lanUrls: string[];
+}
+
+export function SettingsPanel(props: { onClose: () => void }) {
+  const [info, { refetch }] = createResource(
+    async () => (await (await fetch('/api/system/info')).json()) as SystemInfo,
+  );
+  const [code, setCode] = createSignal('');
+  const [saved, setSaved] = createSignal(false);
+
+  const save = async () => {
+    if (!code().trim()) return;
+    const response = await fetch('/api/system/church-code', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: code().trim() }),
+    });
+    if (response.ok) {
+      setSaved(true);
+      setCode('');
+      void refetch();
+    }
+  };
+
+  return (
+    <div style={{ position: 'fixed', inset: '0', background: 'rgba(0,0,0,0.6)', 'z-index': '50', display: 'grid', 'place-items': 'center' }}>
+      <div style={{ width: 'min(560px, 94vw)', background: '#1B1917', border: '1px solid #38332E', 'border-radius': '14px', padding: '22px', display: 'flex', 'flex-direction': 'column', gap: '18px', color: '#F4F1EC' }}>
+        <span style={{ 'font-size': '18px', 'font-weight': '700' }}>Ajustes</span>
+
+        <div style={{ display: 'flex', 'flex-direction': 'column', gap: '8px' }}>
+          <span style={{ 'font-size': '13px', 'font-weight': '700', 'letter-spacing': '1.5px', color: '#A39B90' }}>CÓDIGO DE IGLESIA</span>
+          <span style={{ 'font-size': '14px', color: '#A39B90' }}>
+            {info()?.churchCodeSet
+              ? 'Ya hay un código configurado. Escribí uno nuevo para reemplazarlo (los dispositivos deberán volver a ingresarlo).'
+              : 'Sin código no se puede entrar desde otros dispositivos (remoto y editor).'}
+          </span>
+          <div style={{ display: 'flex', gap: '8px' }}>
+            <input
+              data-settings-code
+              placeholder="Código nuevo"
+              value={code()}
+              onInput={(e) => setCode(e.currentTarget.value)}
+              style={{ flex: '1', height: '44px', background: '#131110', border: '1px solid #38332E', 'border-radius': '10px', color: '#F4F1EC', 'font-size': '15px', padding: '0 12px', 'font-family': 'inherit' }}
+            />
+            <button data-settings-save onClick={() => void save()} style={{ height: '44px', padding: '0 18px', background: '#FF6A1A', border: 'none', 'border-radius': '10px', color: '#131110', 'font-size': '14px', 'font-weight': '700', cursor: 'pointer', 'font-family': 'inherit' }}>
+              Guardar
+            </button>
+          </div>
+          <Show when={saved()}>
+            <span data-settings-saved style={{ 'font-size': '14px', color: '#6FBF73' }}>Código guardado</span>
+          </Show>
+        </div>
+
+        <div style={{ display: 'flex', 'flex-direction': 'column', gap: '8px', 'border-top': '1px solid #2B2724', 'padding-top': '16px' }}>
+          <span style={{ 'font-size': '13px', 'font-weight': '700', 'letter-spacing': '1.5px', color: '#A39B90' }}>ACCESO DESDE LA RED</span>
+          <span style={{ 'font-size': '14px', color: '#A39B90' }}>Desde un celular o PC en el mismo wifi:</span>
+          <For each={info()?.lanUrls ?? []}>
+            {(url) => (
+              <div style={{ display: 'flex', 'flex-direction': 'column', gap: '2px', padding: '8px 12px', background: '#131110', border: '1px solid #2B2724', 'border-radius': '10px' }}>
+                <span style={{ 'font-size': '14px', 'font-weight': '600' }}>Remoto: {url}/remote</span>
+                <span style={{ 'font-size': '14px', color: '#C9C2B8' }}>Editor de canciones: {url}/editor</span>
+              </div>
+            )}
+          </For>
+        </div>
+
+        <div style={{ display: 'flex', 'justify-content': 'flex-end' }}>
+          <button data-settings-close onClick={() => props.onClose()} style={{ height: '42px', padding: '0 20px', background: 'transparent', border: '1px solid #38332E', 'border-radius': '10px', color: '#C9C2B8', 'font-size': '14px', 'font-weight': '600', cursor: 'pointer', 'font-family': 'inherit' }}>
+            Cerrar
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

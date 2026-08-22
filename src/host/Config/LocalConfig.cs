@@ -12,6 +12,9 @@ public sealed class LocalConfig
     // false hasta que una página confirme decodificación HEVC; H.264 es el default seguro.
     public bool HevcSupported { get; set; }
 
+    // Código de iglesia: habilita remoto/editor desde la LAN (y en el futuro Supabase).
+    public string? ChurchCode { get; set; }
+
     public static string DefaultPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RenuevoPresenter", "config.json");
 

@@ -34,17 +34,25 @@ public sealed class AppServer : IAsyncDisposable
 
     public sealed record PptxOptions(Pptx.PowerPointController Controller, string PptxDir);
 
+    public sealed record AuthOptions(Func<string?> GetCode, Action<string> SetCode);
+
     public static async Task<AppServer> StartAsync(
         string wwwroot, int port,
         ProjectionService? projection = null, SongStore? songs = null, ServiceStore? service = null,
-        BibleStore? bibles = null, Database? db = null, MediaOptions? media = null, PptxOptions? pptx = null)
+        BibleStore? bibles = null, Database? db = null, MediaOptions? media = null, PptxOptions? pptx = null,
+        AuthOptions? auth = null)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { WebRootPath = wwwroot });
         builder.Logging.ClearProviders();
-        builder.WebHost.UseUrls($"http://127.0.0.1:{port}");
+        // con auth configurado se escucha en la LAN (remoto y editor); sin auth, solo local
+        builder.WebHost.UseUrls(auth is null ? $"http://127.0.0.1:{port}" : $"http://0.0.0.0:{port}");
         builder.WebHost.ConfigureKestrel(kestrel => kestrel.Limits.MaxRequestBodySize = null);
 
         var app = builder.Build();
+        if (auth is not null)
+        {
+            MapAuth(app, auth);
+        }
         app.MapGet("/healthz", () => "ok");
 
         var hub = new Hub();
@@ -85,7 +93,65 @@ public sealed class AppServer : IAsyncDisposable
 
         var address = app.Services.GetRequiredService<IServer>().Features
             .Get<IServerAddressesFeature>()!.Addresses.First();
-        return new AppServer(app, new Uri(address));
+        return new AppServer(app, new Uri(address.Replace("0.0.0.0", "127.0.0.1")));
+    }
+
+    private sealed record AuthRequest(string Code);
+    private sealed record ChurchCodeRequest(string Code);
+
+    private static void MapAuth(WebApplication app, AuthOptions auth)
+    {
+        app.Use(async (context, next) =>
+        {
+            var cookie = context.Request.Cookies[AccessGate.CookieName];
+            if (!AccessGate.IsAllowed(context.Connection.RemoteIpAddress, context.Request.Path, cookie, auth.GetCode()))
+            {
+                context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                return;
+            }
+            await next();
+        });
+
+        app.MapPost("/api/auth", (AuthRequest request, HttpContext context) =>
+        {
+            if (auth.GetCode() is { Length: > 0 } code && request.Code == code)
+            {
+                context.Response.Cookies.Append(AccessGate.CookieName, code, new CookieOptions
+                {
+                    Expires = DateTimeOffset.UtcNow.AddYears(5),
+                    SameSite = SameSiteMode.Lax,
+                });
+                return Results.Ok();
+            }
+            return Results.Unauthorized();
+        });
+
+        app.MapGet("/api/system/info", (HttpContext context) => new
+        {
+            churchCodeSet = !string.IsNullOrEmpty(auth.GetCode()),
+            lanUrls = System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
+                .Where(nic => nic.OperationalStatus == System.Net.NetworkInformation.OperationalStatus.Up)
+                .SelectMany(nic => nic.GetIPProperties().UnicastAddresses)
+                .Where(address => address.Address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork
+                    && !System.Net.IPAddress.IsLoopback(address.Address))
+                .Select(address => $"http://{address.Address}:{context.Request.Host.Port ?? 80}")
+                .ToArray(),
+        });
+
+        // el código solo se define/cambia desde el equipo local
+        app.MapPost("/api/system/church-code", (ChurchCodeRequest request, HttpContext context) =>
+        {
+            if (context.Connection.RemoteIpAddress is { } remote && !System.Net.IPAddress.IsLoopback(remote))
+            {
+                return Results.Unauthorized();
+            }
+            if (string.IsNullOrWhiteSpace(request.Code))
+            {
+                return Results.BadRequest("code required");
+            }
+            auth.SetCode(request.Code.Trim());
+            return Results.Ok();
+        });
     }
 
     /// <summary>Difusión de sobres JSON a todas las conexiones WebSocket.</summary>

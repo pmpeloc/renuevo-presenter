@@ -37,7 +37,14 @@ internal static class Program
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RenuevoPresenter", "pptx"));
         var pptxController = PowerPointController.IsAvailable() ? new PowerPointController() : null;
         var pptxOptions = pptxController is null ? null : new AppServer.PptxOptions(pptxController, pptxDir);
-        var server = StartServer(ResolveWwwroot(), projection, songs, service, bibles, db, mediaOptions, pptxOptions);
+        var auth = new AppServer.AuthOptions(
+            () => config.ChurchCode,
+            code =>
+            {
+                config.ChurchCode = code;
+                config.Save();
+            });
+        var server = StartServer(ResolveWwwroot(), projection, songs, service, bibles, db, mediaOptions, pptxOptions, auth);
         mediaOptions.Queue.Start();
 
         // Modo para tests E2E: solo el servidor, sin ventanas.
@@ -144,18 +151,19 @@ internal static class Program
 
     private static AppServer StartServer(
         string wwwroot, ProjectionService projection, SongStore songs, ServiceStore service,
-        BibleStore bibles, Database db, AppServer.MediaOptions media, AppServer.PptxOptions? pptx)
+        BibleStore bibles, Database db, AppServer.MediaOptions media, AppServer.PptxOptions? pptx,
+        AppServer.AuthOptions auth)
     {
         var port = int.TryParse(Environment.GetEnvironmentVariable("RENUEVO_PORT"), out var configured)
             ? configured
             : DefaultPort;
         try
         {
-            return AppServer.StartAsync(wwwroot, port, projection, songs, service, bibles, db, media, pptx).GetAwaiter().GetResult();
+            return AppServer.StartAsync(wwwroot, port, projection, songs, service, bibles, db, media, pptx, auth).GetAwaiter().GetResult();
         }
         catch (IOException)
         {
-            return AppServer.StartAsync(wwwroot, port: 0, projection, songs, service, bibles, db, media, pptx).GetAwaiter().GetResult();
+            return AppServer.StartAsync(wwwroot, port: 0, projection, songs, service, bibles, db, media, pptx, auth).GetAwaiter().GetResult();
         }
     }
 

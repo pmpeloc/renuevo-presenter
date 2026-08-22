@@ -1,5 +1,8 @@
+import { AccessGate } from './AccessGate';
+import { EditorPage } from './EditorPage';
 import { Operator } from './Operator';
 import { PublicOutput } from './PublicOutput';
+import { RemoteView } from './RemoteView';
 import { StageOutput } from './StageOutput';
 import { connectProjection } from './lib/state';
 
@@ -20,5 +23,17 @@ export function App() {
   const path = window.location.pathname;
   if (path.startsWith('/output/public')) return <PublicOutput />;
   if (path.startsWith('/output/stage')) return <StageOutput />;
+  if (path.startsWith('/remote'))
+    return (
+      <AccessGate>
+        <RemoteView />
+      </AccessGate>
+    );
+  if (path.startsWith('/editor'))
+    return (
+      <AccessGate>
+        <EditorPage />
+      </AccessGate>
+    );
   return <Operator />;
 }

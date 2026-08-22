@@ -192,3 +192,28 @@ de verificación ejecutada en la sesión.
   es trabajo de una sesión próxima con prueba física.
 - Suite completa: dotnet 57/57, vitest 13/13, Playwright 20/20,
   `git diff --check` limpio.
+
+## Etapa 7 — Remoto móvil y editor LAN — CERRADA (2026-08-22)
+
+- `AccessGate` (lógica pura testeada): loopback siempre entra; desde la
+  LAN solo con la cookie del código de iglesia; sin código configurado la
+  LAN queda negada por defecto; se protege solo /api y /ws (los estáticos
+  pasan para poder mostrar la pantalla de código); /api/auth siempre
+  alcanzable. El server escucha en 0.0.0.0 cuando hay auth configurado.
+- API: `/api/auth` (valida código, cookie 5 años), `/api/system/info`
+  (código configurado + URLs LAN reales), `/api/system/church-code`
+  (definir/cambiar código, solo desde el equipo local).
+- UI: pantalla de código (una vez por dispositivo), `/remote` (vista
+  móvil: chips de servicio que ponen en vivo, búsqueda de pasaje que
+  proyecta directo, grilla 2 columnas del ítem en vivo — texto o stills
+  pptx —, pánico y Anterior/Siguiente grande), `/editor` (solo CRUD de
+  canciones, mismo editor bloc de notas), panel Ajustes en el operador
+  (código de iglesia + URLs para el celular).
+- E2E (viewport 390x844): remoto pone canción en vivo, navega por chips/
+  botones/tap, proyecta "jn 3 17" buscado, pánico activo; editor LAN crea
+  canción y aparece en la búsqueda. Screenshots revisados contra mockup.
+- Pendiente físico: probar desde un celular real en el wifi (regla de
+  firewall de Windows para el puerto 7777 probablemente necesaria; el
+  instalador la agregará en etapa 9).
+- Suite completa: dotnet 62/62, vitest 13/13, Playwright 23/23,
+  `git diff --check` limpio.

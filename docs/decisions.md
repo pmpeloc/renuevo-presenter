@@ -107,14 +107,15 @@ salvo pedido expreso del dueño del producto.
    compartido por salida pública, previa del operador y miniaturas: la
    previa es exactamente lo que sale. Módulos de soporte: cliente WebSocket
    con reconexión, cliente REST, formularios de edición.
-7. **Modelo de datos sincronizado** (Supabase ↔ SQLite): `songs` (uuid,
-   título, autores, etiquetas, secciones ordenadas tipadas, `updated_at`,
-   `deleted_at`), `services` (listas con ítems ordenados: canción, pasaje
-   bíblico, medio o texto libre, con overrides por ítem), `media` (hash,
-   tipo, archivo procesado, dimensiones/duración, estado). Biblias:
-   metadata en Postgres, versículos como archivo en Storage importado a
-   SQLite (no se sincronizan fila a fila). Local puro sin sync: monitores,
-   código de acceso, cola de push, cola FFmpeg, estado de caché.
+7. **Modelo de datos** (corregido al cerrar Funcionamiento): se sincronizan
+   únicamente **canciones, biblias y medios**. `songs` (uuid, título,
+   slides de texto plano ordenados — sin tipos de sección —, `updated_at`,
+   `deleted_at`), `media` (hash, tipo, archivo procesado,
+   dimensiones/duración, estado). Biblias: metadata en Postgres,
+   versículos como archivo en Storage importado a SQLite (no se
+   sincronizan fila a fila). **Local puro sin sync**: la lista de SERVICIO
+   (acceso directo a canciones y pptx de la reunión), los archivos pptx,
+   monitores, código de acceso, cola de push, cola FFmpeg, estado de caché.
 8. **Flujo de sincronización**: pull delta por `updated_at` al arrancar,
    Realtime después; sin internet la app opera 100 % con SQLite + caché.
    Toda escritura local va a SQLite y a una cola de push persistida; si el
@@ -125,6 +126,59 @@ salvo pedido expreso del dueño del producto.
    servidor escribiendo por la misma API REST → SQLite → cola de push.
    El control de acceso se define en Funcionamiento.
 
-## 3. Funcionamiento — pendiente
+## 3. Funcionamiento — CERRADO (2026-08-22)
+
+1. **Contenido en vivo editado**: cartel "hay una versión más nueva" con
+   botón "Actualizar" → recarga el snapshot manteniendo la posición (misma
+   estrofa) y actualiza la pantalla al instante. Si la edición eliminó el
+   slide actual, se queda en el anterior que sobreviva.
+2. **Editor LAN**: protegido con el código de iglesia, escrito una vez por
+   dispositivo y recordado. Alcance: crear, editar y borrar canciones,
+   nada más (ni medios, ni biblias, ni servicio, ni proyección).
+3. **Carga de canciones**: editor tipo bloc de notas de texto plano; línea
+   en blanco = nuevo slide; sin tipos de sección ni detección inteligente.
+   Doble vista en vivo: texto a la izquierda, slides renderizados a la
+   derecha con el renderizador real de la salida; en pantalla angosta las
+   vistas se apilan o alternan (responsivo, mismo editor). Guardar
+   requiere solo título + letra; cero metadata.
+4. **Vista del operador**: layout tipo ProPresenter (3 columnas
+   horizontales, 2 franjas verticales). Columna izquierda: arriba la lista
+   de SERVICIO, abajo buscador de canciones con filtrado en vivo por
+   título y por palabras de la letra. Se agrega arrastrando del resultado
+   al servicio; se reordena arrastrando; botones para vaciar la lista
+   completa o eliminar ítems de a uno. El servicio admite canciones y
+   pptx, y es solo local.
+5. **Avance y pánico**: avance por clic en diapositiva o flechas del
+   teclado. Dos botones de pánico: pantalla negra y limpiar diapositiva
+   (queda solo el fondo).
+6. **PPTX**: se reproduce con PowerPoint real vía COM (animaciones,
+   transiciones y videos tal cual), en ventana sin borde fullscreen sobre
+   la salida pública; la app controla el avance. Requiere PowerPoint
+   instalado; LibreOffice descartado. Escenario: plan A, captura de la
+   ventana del slideshow (API de captura de Windows) + reloj superpuesto;
+   plan B si tironea en la UHD 620, imagen fija de la diapositiva actual +
+   reloj (las imágenes se exportan igual al importar, para la grilla del
+   operador). Botón "Agregar PPTX" en la lista de SERVICIO. El archivo no
+   se sube a la nube.
+7. **Biblia**: dos caminos de búsqueda — select libro → capítulo, o
+   búsqueda libre que matchea referencia o texto del versículo listando
+   resultados al escribir. El capítulo se ve como slides de versículos y
+   se avanza/retrocede de a uno con clic o flechas. Versiones: RVR1960,
+   NTV, NVI, TLA, con selector siempre visible (se usa seguido en vivo);
+   cambiar de versión conserva el pasaje actual.
+8. **Medios**: panel con dos pestañas (videos / imágenes), botón agregar y
+   arrastrar-y-soltar; cada medio muestra el progreso de la cola de
+   optimización hasta quedar listo. El fondo se cambia al vuelo.
+9. **Salida de escenario**: slide actual en grande + slide siguiente +
+   reloj. En pptx, ver punto 6.
+10. **FreeShow**: migración de una vez, pero el importador queda como
+    función permanente re-ejecutable. Etiquetas de sección descartadas
+    (slides planos).
+11. **Monitores**: la app recuerda la asignación y arranca directo; si
+    falta un monitor, esa salida no se abre y se avisa. Configuración solo
+    en ajustes, sin asistente.
+12. **Conflictos de sync**: cartel con las dos versiones lado a lado y dos
+    botones — "quedarme con la mía" / "quedarme con la otra". Sin merge ni
+    historial.
 
 ## 4. Interfaz — pendiente

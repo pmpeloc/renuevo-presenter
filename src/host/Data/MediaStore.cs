@@ -93,6 +93,60 @@ public sealed class MediaStore(Database db)
         return reader.Read() ? Map(reader) : null;
     }
 
+    // --- soporte de sincronización ---
+
+    /// <summary>Listos para subir: convertidos localmente y aún no sincronizados.</summary>
+    public IReadOnlyList<MediaRecord> ListDirtyReady()
+    {
+        using var command = db.Command(
+            $"SELECT {Columns} FROM media WHERE dirty = 1 AND status = 'ready' ORDER BY updated_at");
+        using var reader = command.ExecuteReader();
+        var results = new List<MediaRecord>();
+        while (reader.Read())
+        {
+            results.Add(Map(reader));
+        }
+        return results;
+    }
+
+    public int CountDirtyReady()
+    {
+        using var command = db.Command("SELECT COUNT(*) FROM media WHERE dirty = 1 AND status = 'ready'");
+        return Convert.ToInt32(command.ExecuteScalar());
+    }
+
+    public void MarkSynced(string id)
+    {
+        lock (db.WriteLock)
+        {
+            using var command = db.Command("UPDATE media SET dirty = 0 WHERE id = $id");
+            command.Parameters.AddWithValue("$id", id);
+            command.ExecuteNonQuery();
+        }
+    }
+
+    /// <summary>Registra un medio que llegó de la nube (archivo ya descargado): queda limpio.</summary>
+    public void ApplyRemote(string id, string hash, string kind, string originalName, string file)
+    {
+        lock (db.WriteLock)
+        {
+            using var command = db.Command(
+                """
+                INSERT INTO media (id, hash, kind, original_name, file, status, error, updated_at, dirty)
+                VALUES ($id, $hash, $kind, $originalName, $file, 'ready', NULL, $updatedAt, 0)
+                ON CONFLICT(hash) DO NOTHING
+                """);
+            command.Parameters.AddWithValue("$id", id);
+            command.Parameters.AddWithValue("$hash", hash);
+            command.Parameters.AddWithValue("$kind", kind);
+            command.Parameters.AddWithValue("$originalName", originalName);
+            command.Parameters.AddWithValue("$file", file);
+            command.Parameters.AddWithValue("$updatedAt", Now());
+            command.ExecuteNonQuery();
+        }
+        Changed?.Invoke(id);
+    }
+
     private static MediaRecord Map(SqliteDataReader reader) => new(
         reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3),
         reader.IsDBNull(4) ? null : reader.GetString(4), reader.GetString(5),

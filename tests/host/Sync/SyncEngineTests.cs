@@ -1,0 +1,330 @@
+using RenuevoPresenter.Host.Data;
+using RenuevoPresenter.Host.Sync;
+
+namespace RenuevoPresenter.Host.Tests.Sync;
+
+/// <summary>Transporte en memoria que simula Supabase (canciones).</summary>
+public sealed class FakeTransport : ISyncTransport
+{
+    public readonly Dictionary<string, RemoteSong> Songs = [];
+    public readonly Dictionary<string, RemoteMedia> Media = [];
+    public readonly Dictionary<string, string> Uploads = []; // "bucket/path" -> archivo local
+    public readonly Dictionary<string, string> Settings = [];
+    public readonly List<RemoteBibleVersion> BibleVersions = [];
+    public bool Offline;
+    private int _clock = 1000;
+
+    public string Tick() => $"2026-08-23T00:00:00.{_clock++:D4}+00:00";
+
+    private void ThrowIfOffline()
+    {
+        if (Offline)
+        {
+            throw new HttpRequestException("offline");
+        }
+    }
+
+    public Task<IReadOnlyList<RemoteSong>> GetSongsSinceAsync(string? sinceIso)
+    {
+        ThrowIfOffline();
+        var results = Songs.Values
+            .Where(s => sinceIso is null || string.CompareOrdinal(s.UpdatedAt, sinceIso) > 0)
+            .OrderBy(s => s.UpdatedAt, StringComparer.Ordinal)
+            .ToList();
+        return Task.FromResult<IReadOnlyList<RemoteSong>>(results);
+    }
+
+    public Task<RemoteSong?> GetSongAsync(string id)
+    {
+        ThrowIfOffline();
+        return Task.FromResult(Songs.GetValueOrDefault(id));
+    }
+
+    public Task<string?> UpsertSongAsync(RemoteSong song, string? baseUpdatedAt)
+    {
+        ThrowIfOffline();
+        var current = Songs.GetValueOrDefault(song.Id);
+        if (current?.UpdatedAt != baseUpdatedAt)
+        {
+            return Task.FromResult<string?>(null);
+        }
+        var stamp = Tick();
+        Songs[song.Id] = song with { UpdatedAt = stamp };
+        return Task.FromResult<string?>(stamp);
+    }
+
+    public Task<string> ForceUpsertSongAsync(RemoteSong song)
+    {
+        ThrowIfOffline();
+        var stamp = Tick();
+        Songs[song.Id] = song with { UpdatedAt = stamp };
+        return Task.FromResult(stamp);
+    }
+
+    public Task<IReadOnlyList<RemoteMedia>> GetMediaSinceAsync(string? sinceIso)
+    {
+        ThrowIfOffline();
+        var results = Media.Values
+            .Where(m => sinceIso is null || string.CompareOrdinal(m.UpdatedAt, sinceIso) > 0)
+            .OrderBy(m => m.UpdatedAt, StringComparer.Ordinal)
+            .ToList();
+        return Task.FromResult<IReadOnlyList<RemoteMedia>>(results);
+    }
+
+    public Task<string> ForceUpsertMediaAsync(RemoteMedia media)
+    {
+        ThrowIfOffline();
+        var stamp = Tick();
+        Media[media.Id] = media with { UpdatedAt = stamp };
+        return Task.FromResult(stamp);
+    }
+
+    public Task UploadFileAsync(string bucket, string path, string localFile)
+    {
+        ThrowIfOffline();
+        Uploads[$"{bucket}/{path}"] = localFile;
+        return Task.CompletedTask;
+    }
+
+    public Task DownloadFileAsync(string bucket, string path, string localFile)
+    {
+        ThrowIfOffline();
+        if (!Uploads.ContainsKey($"{bucket}/{path}"))
+        {
+            throw new HttpRequestException("404");
+        }
+        File.WriteAllText(localFile, $"contenido {path}");
+        return Task.CompletedTask;
+    }
+
+    public Task<IReadOnlyList<RemoteBibleVersion>> GetBibleVersionsAsync()
+    {
+        ThrowIfOffline();
+        return Task.FromResult<IReadOnlyList<RemoteBibleVersion>>(BibleVersions.ToList());
+    }
+
+    public Task UpsertBibleVersionAsync(RemoteBibleVersion version)
+    {
+        ThrowIfOffline();
+        BibleVersions.RemoveAll(v => v.Code == version.Code);
+        BibleVersions.Add(version);
+        return Task.CompletedTask;
+    }
+
+    public Task<string?> GetSettingAsync(string key)
+    {
+        ThrowIfOffline();
+        return Task.FromResult(Settings.GetValueOrDefault(key));
+    }
+
+    public Task SetSettingAsync(string key, string json)
+    {
+        ThrowIfOffline();
+        Settings[key] = json;
+        return Task.CompletedTask;
+    }
+}
+
+public class SyncEngineTests : IDisposable
+{
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "renuevo-tests", Guid.NewGuid().ToString("N"));
+    private readonly Database _db;
+    private readonly SongStore _songs;
+    private readonly MediaStore _media;
+    private readonly FakeTransport _remote = new();
+    private readonly SyncEngine _engine;
+
+    public SyncEngineTests()
+    {
+        Directory.CreateDirectory(_root);
+        _db = new Database(Path.Combine(_root, "test.db"));
+        _songs = new SongStore(_db);
+        _media = new MediaStore(_db);
+        _engine = new SyncEngine(_db, _songs, _media, _remote, Path.Combine(_root, "media"));
+    }
+
+    public void Dispose()
+    {
+        _db.Dispose();
+        Directory.Delete(_root, recursive: true);
+    }
+
+    [Fact]
+    public async Task LocalCreate_IsPushed()
+    {
+        var song = _songs.Create("Nueva", "letra");
+
+        await _engine.SyncOnceAsync();
+
+        Assert.Equal("Nueva", _remote.Songs[song.Id].Title);
+        Assert.Empty(_engine.Conflicts());
+        // sin cambios pendientes: otro sync no re-empuja
+        var stamp = _remote.Songs[song.Id].UpdatedAt;
+        await _engine.SyncOnceAsync();
+        Assert.Equal(stamp, _remote.Songs[song.Id].UpdatedAt);
+    }
+
+    [Fact]
+    public async Task RemoteCreate_IsPulled()
+    {
+        _remote.Songs["abc"] = new RemoteSong("abc", "Remota", "letra remota", _remote.Tick(), null);
+
+        await _engine.SyncOnceAsync();
+
+        var local = _songs.Get("abc");
+        Assert.NotNull(local);
+        Assert.Equal("Remota", local.Title);
+    }
+
+    [Fact]
+    public async Task LocalEdit_AfterSync_PushesWithoutConflict()
+    {
+        var song = _songs.Create("Original", "v1");
+        await _engine.SyncOnceAsync();
+
+        _songs.Update(song.Id, "Editada", "v2");
+        await _engine.SyncOnceAsync();
+
+        Assert.Equal("Editada", _remote.Songs[song.Id].Title);
+        Assert.Empty(_engine.Conflicts());
+    }
+
+    [Fact]
+    public async Task RemoteEdit_IsApplied_WhenLocalIsClean()
+    {
+        var song = _songs.Create("Original", "v1");
+        await _engine.SyncOnceAsync();
+
+        _remote.Songs[song.Id] = _remote.Songs[song.Id] with { Lyrics = "editada afuera", UpdatedAt = _remote.Tick() };
+        await _engine.SyncOnceAsync();
+
+        Assert.Equal("editada afuera", _songs.Get(song.Id)!.Lyrics);
+    }
+
+    [Fact]
+    public async Task ConcurrentEdit_ProducesConflict_AndKeepsBothVersions()
+    {
+        var song = _songs.Create("Original", "v1");
+        await _engine.SyncOnceAsync();
+
+        _remote.Songs[song.Id] = _remote.Songs[song.Id] with { Lyrics = "cambio remoto", UpdatedAt = _remote.Tick() };
+        _songs.Update(song.Id, "Original", "cambio local");
+        await _engine.SyncOnceAsync();
+
+        var conflict = Assert.Single(_engine.Conflicts());
+        Assert.Equal("cambio local", conflict.LocalLyrics);
+        Assert.Equal("cambio remoto", conflict.RemoteLyrics);
+        // nada se sobrescribió en silencio
+        Assert.Equal("cambio remoto", _remote.Songs[song.Id].Lyrics);
+        Assert.Equal("cambio local", _songs.Get(song.Id)!.Lyrics);
+    }
+
+    [Fact]
+    public async Task ResolveMine_ForcesLocalToRemote()
+    {
+        var song = await MakeConflict();
+
+        await _engine.ResolveConflictAsync(song, keepMine: true);
+        await _engine.SyncOnceAsync();
+
+        Assert.Equal("cambio local", _remote.Songs[song].Lyrics);
+        Assert.Empty(_engine.Conflicts());
+    }
+
+    [Fact]
+    public async Task ResolveTheirs_AppliesRemoteLocally()
+    {
+        var song = await MakeConflict();
+
+        await _engine.ResolveConflictAsync(song, keepMine: false);
+
+        Assert.Equal("cambio remoto", _songs.Get(song)!.Lyrics);
+        Assert.Empty(_engine.Conflicts());
+        // y no queda nada pendiente que re-empuje lo viejo
+        await _engine.SyncOnceAsync();
+        Assert.Equal("cambio remoto", _remote.Songs[song].Lyrics);
+    }
+
+    [Fact]
+    public async Task Offline_KeepsPendingChanges_AndRecovers()
+    {
+        var song = _songs.Create("Sin red", "letra");
+        _remote.Offline = true;
+
+        await _engine.SyncOnceAsync();
+        Assert.True(_engine.Status.Offline);
+        Assert.Empty(_remote.Songs);
+
+        _remote.Offline = false;
+        await _engine.SyncOnceAsync();
+        Assert.False(_engine.Status.Offline);
+        Assert.Equal("Sin red", _remote.Songs[song.Id].Title);
+    }
+
+    [Fact]
+    public async Task LocalDelete_PropagatesAsSoftDelete()
+    {
+        var song = _songs.Create("Borrable", "x");
+        await _engine.SyncOnceAsync();
+
+        _songs.Delete(song.Id);
+        await _engine.SyncOnceAsync();
+
+        Assert.NotNull(_remote.Songs[song.Id].DeletedAt);
+    }
+
+    [Fact]
+    public async Task RemoteDelete_HidesLocally()
+    {
+        var song = _songs.Create("Borrada afuera", "x");
+        await _engine.SyncOnceAsync();
+
+        _remote.Songs[song.Id] = _remote.Songs[song.Id] with { DeletedAt = "2026-08-23T00:00:00+00:00", UpdatedAt = _remote.Tick() };
+        await _engine.SyncOnceAsync();
+
+        Assert.Null(_songs.Get(song.Id));
+    }
+
+    [Fact]
+    public async Task ReadyMedia_IsUploadedWithMetadata()
+    {
+        Directory.CreateDirectory(Path.Combine(_root, "media"));
+        await File.WriteAllTextAsync(Path.Combine(_root, "media", "hash1.webp"), "img");
+        var media = _media.Create("hash1", "image", "foto.png");
+        _media.SetReady(media.Id, "hash1.webp");
+
+        await _engine.SyncOnceAsync();
+
+        Assert.Equal("hash1", _remote.Media[media.Id].Hash);
+        Assert.True(_remote.Uploads.ContainsKey("media/hash1.webp"));
+        // segundo sync no re-sube
+        _remote.Uploads.Clear();
+        await _engine.SyncOnceAsync();
+        Assert.Empty(_remote.Uploads);
+    }
+
+    [Fact]
+    public async Task RemoteMedia_IsDownloadedToCache()
+    {
+        _remote.Uploads["media/hx.webp"] = "origen";
+        _remote.Media["m1"] = new RemoteMedia("m1", "hx", "image", "cielo.png", "hx.webp", _remote.Tick(), null);
+
+        await _engine.SyncOnceAsync();
+
+        var local = _media.GetByHash("hx");
+        Assert.NotNull(local);
+        Assert.Equal("ready", local.Status);
+        Assert.True(File.Exists(Path.Combine(_root, "media", "hx.webp")));
+    }
+
+    private async Task<string> MakeConflict()
+    {
+        var song = _songs.Create("Original", "v1");
+        await _engine.SyncOnceAsync();
+        _remote.Songs[song.Id] = _remote.Songs[song.Id] with { Lyrics = "cambio remoto", UpdatedAt = _remote.Tick() };
+        _songs.Update(song.Id, "Original", "cambio local");
+        await _engine.SyncOnceAsync();
+        Assert.Single(_engine.Conflicts());
+        return song.Id;
+    }
+}

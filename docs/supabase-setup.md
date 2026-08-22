@@ -58,9 +58,17 @@ alter table public.bible_versions enable row level security;
 alter table public.app_settings enable row level security;
 alter table public.church enable row level security;
 
+-- Permisos de tabla para el rol anon (RLS decide después fila por fila).
+grant usage on schema public to anon;
+grant select, insert, update, delete
+  on public.songs, public.media, public.bible_versions, public.app_settings
+  to anon;
+
 -- Toda operación exige el código correcto en el header de la petición.
+-- security definer: la función lee church con privilegios del dueño;
+-- anon no tiene grant sobre esa tabla y no puede leerla directamente.
 create or replace function public.has_church_code() returns boolean
-language sql stable as $$
+language sql stable security definer set search_path = public as $$
   select exists (
     select 1 from public.church
     where access_code = current_setting('request.headers', true)::json->>'x-church-code'
@@ -88,13 +96,13 @@ instalaciones, como quedó decidido.
 
 1. Storage → New bucket → nombre `media`, **privado**.
 2. New bucket → nombre `bibles`, **privado**.
-3. En SQL Editor, políticas de storage:
-
-```sql
-create policy "media_rw" on storage.objects for all
-  using (bucket_id in ('media', 'bibles') and public.has_church_code())
-  with check (bucket_id in ('media', 'bibles') and public.has_church_code());
-```
+3. Las políticas de Storage NO se pueden crear por SQL en proyectos nuevos
+   ("must be owner of table objects"); se crean desde la interfaz:
+   Storage → Policies → bajo cada bucket → New policy → "from scratch":
+   - Nombre: `media_rw` (y `bibles_rw` en el otro bucket)
+   - Operaciones: SELECT, INSERT, UPDATE y DELETE
+   - Target roles: `anon`
+   - Expresión (USING y WITH CHECK): `public.has_church_code()`
 
 ## 4. Realtime
 

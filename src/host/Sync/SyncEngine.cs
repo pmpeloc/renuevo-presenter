@@ -1,0 +1,358 @@
+using System.Text.Json;
+using RenuevoPresenter.Host.Data;
+using RenuevoPresenter.Host.Import;
+using RenuevoPresenter.Host.Projection;
+
+namespace RenuevoPresenter.Host.Sync;
+
+/// <summary>
+/// Sincronización Supabase ↔ SQLite: push de cambios locales (dirty), pull
+/// incremental por updated_at, conflictos decididos por el operador, medios por
+/// hash a la caché y biblias por archivo en Storage. Sin internet, todo local.
+/// </summary>
+public sealed class SyncEngine(
+    Database db,
+    SongStore songs,
+    MediaStore media,
+    ISyncTransport transport,
+    string mediaDir,
+    BibleStore? bibles = null,
+    Func<DisplaySettings>? getDisplay = null,
+    Action<DisplaySettings>? applyDisplay = null) : IDisposable
+{
+    private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly SemaphoreSlim _signal = new(0);
+    private readonly CancellationTokenSource _cts = new();
+
+    public SyncStatus Status { get; private set; } = new(false, null, 0, 0);
+
+    public event Action<SyncStatus>? StatusChanged;
+
+    public void Start()
+    {
+        _ = Task.Run(async () =>
+        {
+            while (!_cts.IsCancellationRequested)
+            {
+                try
+                {
+                    await _signal.WaitAsync(TimeSpan.FromSeconds(30), _cts.Token);
+                    await Task.Delay(TimeSpan.FromSeconds(1), _cts.Token); // coalescer ráfagas
+                    while (_signal.CurrentCount > 0)
+                    {
+                        await _signal.WaitAsync(0);
+                    }
+                    await SyncOnceAsync();
+                }
+                catch (OperationCanceledException)
+                {
+                }
+            }
+        }, _cts.Token);
+    }
+
+    public void Poke() => _signal.Release();
+
+    public async Task SyncOnceAsync()
+    {
+        await _gate.WaitAsync();
+        try
+        {
+            try
+            {
+                await PushSongsAsync();
+                await PullSongsAsync();
+                await PushMediaAsync();
+                await PullMediaAsync();
+                await SyncBiblesAsync();
+                await SyncSettingsAsync();
+                SetStatus(offline: false, DateTime.UtcNow.ToString("O"));
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or JsonException)
+            {
+                SetStatus(offline: true, Status.LastSync);
+            }
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    // --- canciones ---
+
+    private async Task PushSongsAsync()
+    {
+        foreach (var row in songs.ListDirty())
+        {
+            if (HasConflict(row.Id))
+            {
+                continue; // esperando decisión del operador; jamás sobrescribir solo
+            }
+            var remoteSong = new RemoteSong(row.Id, row.Title, row.Lyrics, row.UpdatedAt, row.DeletedAt);
+            if (row.RemoteUpdatedAt is null)
+            {
+                songs.MarkSynced(row.Id, await transport.ForceUpsertSongAsync(remoteSong));
+                continue;
+            }
+            var stamp = await transport.UpsertSongAsync(remoteSong, row.RemoteUpdatedAt);
+            if (stamp is not null)
+            {
+                songs.MarkSynced(row.Id, stamp);
+            }
+            else if (await transport.GetSongAsync(row.Id) is { } remote)
+            {
+                RecordConflict(row, remote);
+            }
+            else
+            {
+                songs.MarkSynced(row.Id, await transport.ForceUpsertSongAsync(remoteSong));
+            }
+        }
+    }
+
+    private async Task PullSongsAsync()
+    {
+        var since = GetState("songs_since");
+        foreach (var remote in await transport.GetSongsSinceAsync(since))
+        {
+            var local = songs.GetSyncRow(remote.Id);
+            if (local is null)
+            {
+                songs.ApplyRemote(remote.Id, remote.Title, remote.Lyrics, remote.UpdatedAt, remote.DeletedAt);
+            }
+            else if (local.Dirty)
+            {
+                if (remote.UpdatedAt != local.RemoteUpdatedAt)
+                {
+                    RecordConflict(local, remote);
+                }
+            }
+            else if (remote.UpdatedAt != local.RemoteUpdatedAt)
+            {
+                songs.ApplyRemote(remote.Id, remote.Title, remote.Lyrics, remote.UpdatedAt, remote.DeletedAt);
+            }
+            since = remote.UpdatedAt;
+        }
+        SetState("songs_since", since);
+    }
+
+    // --- conflictos ---
+
+    public IReadOnlyList<SongConflict> Conflicts()
+    {
+        using var command = db.Command(
+            """
+            SELECT id, local_title, local_lyrics, remote_title, remote_lyrics, remote_updated_at, remote_deleted_at
+            FROM sync_conflicts ORDER BY created_at
+            """);
+        using var reader = command.ExecuteReader();
+        var conflicts = new List<SongConflict>();
+        while (reader.Read())
+        {
+            conflicts.Add(new SongConflict(reader.GetString(0), reader.GetString(1), reader.GetString(2),
+                reader.GetString(3), reader.GetString(4), reader.GetString(5),
+                reader.IsDBNull(6) ? null : reader.GetString(6)));
+        }
+        return conflicts;
+    }
+
+    public async Task ResolveConflictAsync(string id, bool keepMine)
+    {
+        var conflict = Conflicts().FirstOrDefault(c => c.Id == id);
+        if (conflict is null)
+        {
+            return;
+        }
+        if (keepMine)
+        {
+            var local = songs.GetSyncRow(id);
+            if (local is not null)
+            {
+                var stamp = await transport.ForceUpsertSongAsync(
+                    new RemoteSong(id, local.Title, local.Lyrics, local.UpdatedAt, local.DeletedAt));
+                songs.MarkSynced(id, stamp);
+            }
+        }
+        else
+        {
+            songs.ApplyRemote(id, conflict.RemoteTitle, conflict.RemoteLyrics,
+                conflict.RemoteUpdatedAt, conflict.RemoteDeletedAt);
+        }
+        DeleteConflict(id);
+        RefreshCounts();
+    }
+
+    private bool HasConflict(string id)
+    {
+        using var command = db.Command("SELECT 1 FROM sync_conflicts WHERE id = $id");
+        command.Parameters.AddWithValue("$id", id);
+        return command.ExecuteScalar() is not null;
+    }
+
+    private void RecordConflict(SongStore.SongSyncRow local, RemoteSong remote)
+    {
+        lock (db.WriteLock)
+        {
+            using var command = db.Command(
+                """
+                INSERT OR REPLACE INTO sync_conflicts
+                    (id, local_title, local_lyrics, remote_title, remote_lyrics, remote_updated_at, remote_deleted_at, created_at)
+                VALUES ($id, $lt, $ll, $rt, $rl, $ru, $rd, $now)
+                """);
+            command.Parameters.AddWithValue("$id", local.Id);
+            command.Parameters.AddWithValue("$lt", local.Title);
+            command.Parameters.AddWithValue("$ll", local.Lyrics);
+            command.Parameters.AddWithValue("$rt", remote.Title);
+            command.Parameters.AddWithValue("$rl", remote.Lyrics);
+            command.Parameters.AddWithValue("$ru", remote.UpdatedAt);
+            command.Parameters.AddWithValue("$rd", (object?)remote.DeletedAt ?? DBNull.Value);
+            command.Parameters.AddWithValue("$now", DateTime.UtcNow.ToString("O"));
+            command.ExecuteNonQuery();
+        }
+    }
+
+    private void DeleteConflict(string id)
+    {
+        lock (db.WriteLock)
+        {
+            using var command = db.Command("DELETE FROM sync_conflicts WHERE id = $id");
+            command.Parameters.AddWithValue("$id", id);
+            command.ExecuteNonQuery();
+        }
+    }
+
+    // --- medios ---
+
+    private async Task PushMediaAsync()
+    {
+        foreach (var record in media.ListDirtyReady())
+        {
+            await transport.UploadFileAsync("media", record.File!, Path.Combine(mediaDir, record.File!));
+            var thumbnail = Path.Combine(mediaDir, $"{record.Hash}.jpg");
+            if (record.Kind == "video" && File.Exists(thumbnail))
+            {
+                await transport.UploadFileAsync("media", $"{record.Hash}.jpg", thumbnail);
+            }
+            await transport.ForceUpsertMediaAsync(new RemoteMedia(
+                record.Id, record.Hash, record.Kind, record.OriginalName, record.File, record.UpdatedAt, null));
+            media.MarkSynced(record.Id);
+        }
+    }
+
+    private async Task PullMediaAsync()
+    {
+        Directory.CreateDirectory(mediaDir);
+        var since = GetState("media_since");
+        foreach (var remote in await transport.GetMediaSinceAsync(since))
+        {
+            since = remote.UpdatedAt;
+            if (remote.File is null || remote.DeletedAt is not null || media.GetByHash(remote.Hash) is not null)
+            {
+                continue;
+            }
+            await transport.DownloadFileAsync("media", remote.File, Path.Combine(mediaDir, remote.File));
+            if (remote.Kind == "video")
+            {
+                try
+                {
+                    await transport.DownloadFileAsync("media", $"{remote.Hash}.jpg",
+                        Path.Combine(mediaDir, $"{remote.Hash}.jpg"));
+                }
+                catch (HttpRequestException)
+                {
+                    // sin miniatura remota: no bloquea
+                }
+            }
+            media.ApplyRemote(remote.Id, remote.Hash, remote.Kind, remote.OriginalName, remote.File);
+        }
+        SetState("media_since", since);
+    }
+
+    // --- biblias ---
+
+    private async Task SyncBiblesAsync()
+    {
+        if (bibles is null)
+        {
+            return;
+        }
+        var remoteVersions = await transport.GetBibleVersionsAsync();
+        var localVersions = bibles.Versions();
+
+        foreach (var local in localVersions.Where(l => remoteVersions.All(r => r.Code != l.Code)))
+        {
+            var temp = Path.Combine(Path.GetTempPath(), $"renuevo-bible-{local.Code}.xml");
+            BibleExporter.Export(db, local.Code, temp);
+            await transport.UploadFileAsync("bibles", $"{local.Code}.xml", temp);
+            await transport.UpsertBibleVersionAsync(new RemoteBibleVersion(local.Code, local.Name, $"{local.Code}.xml"));
+            File.Delete(temp);
+        }
+        foreach (var remote in remoteVersions.Where(r => localVersions.All(l => l.Code != r.Code)))
+        {
+            var temp = Path.Combine(Path.GetTempPath(), $"renuevo-bible-{remote.Code}.xml");
+            await transport.DownloadFileAsync("bibles", remote.StoragePath, temp);
+            BibleImporter.Import(db, temp, remote.Code, remote.Name);
+            File.Delete(temp);
+        }
+    }
+
+    // --- ajustes de pantalla (fuente, tamaño, posición) ---
+
+    private async Task SyncSettingsAsync()
+    {
+        if (getDisplay is null || applyDisplay is null)
+        {
+            return;
+        }
+        var current = JsonSerializer.Serialize(getDisplay(), JsonSerializerOptions.Web);
+        var lastSynced = GetState("display_synced");
+        var remote = await transport.GetSettingAsync("display");
+
+        if (remote is not null && remote != lastSynced && remote != current)
+        {
+            applyDisplay(JsonSerializer.Deserialize<DisplaySettings>(remote, JsonSerializerOptions.Web)!);
+            SetState("display_synced", remote);
+        }
+        else if (current != lastSynced)
+        {
+            await transport.SetSettingAsync("display", current);
+            SetState("display_synced", current);
+        }
+    }
+
+    // --- estado ---
+
+    private string? GetState(string key)
+    {
+        using var command = db.Command("SELECT value FROM sync_state WHERE key = $key");
+        command.Parameters.AddWithValue("$key", key);
+        return command.ExecuteScalar() as string;
+    }
+
+    private void SetState(string key, string? value)
+    {
+        if (value is null)
+        {
+            return;
+        }
+        lock (db.WriteLock)
+        {
+            using var command = db.Command(
+                "INSERT INTO sync_state (key, value) VALUES ($key, $value) ON CONFLICT(key) DO UPDATE SET value = $value");
+            command.Parameters.AddWithValue("$key", key);
+            command.Parameters.AddWithValue("$value", value);
+            command.ExecuteNonQuery();
+        }
+    }
+
+    private void SetStatus(bool offline, string? lastSync)
+    {
+        Status = new SyncStatus(offline, lastSync, songs.CountDirty() + media.CountDirtyReady(), Conflicts().Count);
+        StatusChanged?.Invoke(Status);
+    }
+
+    private void RefreshCounts() => SetStatus(Status.Offline, Status.LastSync);
+
+    public void Dispose() => _cts.Cancel();
+}

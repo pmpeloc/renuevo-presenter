@@ -37,6 +37,21 @@ const [serviceRev, setServiceRev] = createSignal(0);
 const [mediaRev, setMediaRev] = createSignal(0);
 const [mediaProgress, setMediaProgress] = createSignal<Record<string, number>>({});
 
+export interface SyncStatus {
+  offline: boolean;
+  lastSync: string | null;
+  pending: number;
+  conflicts: number;
+}
+
+const [syncStatus, setSyncStatus] = createSignal<SyncStatus | null>(null);
+export const currentSyncStatus = syncStatus;
+
+export async function fetchSyncStatus(): Promise<void> {
+  const response = await fetch('/api/sync/status');
+  if (response.ok) setSyncStatus(await response.json());
+}
+
 export const projectionState = state;
 export const catalogSongsRev = songsRev;
 export const lastChangedSongId = changedSongId;
@@ -61,6 +76,8 @@ export function connectProjection(): void {
         setMediaRev((r) => r + 1);
       } else if (envelope.type === 'mediaProgress') {
         setMediaProgress((map) => ({ ...map, [envelope.id]: envelope.progress }));
+      } else if (envelope.type === 'sync') {
+        setSyncStatus(envelope.status);
       }
     };
     ws.onclose = () => setTimeout(open, 1000);

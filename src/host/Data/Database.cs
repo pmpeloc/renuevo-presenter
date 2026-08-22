@@ -52,7 +52,40 @@ public sealed class Database : IDisposable
                 text_norm TEXT NOT NULL,
                 PRIMARY KEY (version, book, chapter, verse)
             );
+            CREATE TABLE IF NOT EXISTS sync_state (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS sync_conflicts (
+                id TEXT PRIMARY KEY,
+                local_title TEXT NOT NULL,
+                local_lyrics TEXT NOT NULL,
+                remote_title TEXT NOT NULL,
+                remote_lyrics TEXT NOT NULL,
+                remote_updated_at TEXT NOT NULL,
+                remote_deleted_at TEXT NULL,
+                created_at TEXT NOT NULL
+            );
             """);
+        // dirty=1 por defecto: lo ya existente (catálogo importado antes de la
+        // sync) se considera pendiente de subir en la primera sincronización.
+        EnsureColumn("songs", "dirty", "dirty INTEGER NOT NULL DEFAULT 1");
+        EnsureColumn("songs", "remote_updated_at", "remote_updated_at TEXT NULL");
+        EnsureColumn("media", "dirty", "dirty INTEGER NOT NULL DEFAULT 1");
+    }
+
+    private void EnsureColumn(string table, string column, string ddl)
+    {
+        using var command = Command($"PRAGMA table_info({table})");
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            if (string.Equals(reader.GetString(1), column, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+        }
+        Execute($"ALTER TABLE {table} ADD COLUMN {ddl}");
     }
 
     public static string DefaultPath => Path.Combine(

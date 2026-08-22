@@ -3,6 +3,7 @@ import { BibleTab } from './BibleTab';
 import { ImportPanel } from './ImportPanel';
 import { MediaPanel } from './MediaPanel';
 import { PptxTab } from './PptxTab';
+import { ConflictsPanel } from './ConflictsPanel';
 import { SettingsPanel } from './SettingsPanel';
 import { SlideView } from './SlideView';
 import { SongEditor } from './SongEditor';
@@ -12,6 +13,8 @@ import { matchIndex, splitSlides } from './lib/slides';
 import {
   catalogServiceRev,
   catalogSongsRev,
+  currentSyncStatus,
+  fetchSyncStatus,
   lastChangedSongId,
   projectionState,
   type DisplaySettings,
@@ -178,6 +181,18 @@ export function Operator() {
   const [editor, setEditor] = createSignal<{ songId?: string } | null>(null);
   const [importOpen, setImportOpen] = createSignal(false);
   const [settingsOpen, setSettingsOpen] = createSignal(false);
+  const [conflictsOpen, setConflictsOpen] = createSignal(false);
+  void fetchSyncStatus();
+  const syncLabel = () => {
+    const status = currentSyncStatus();
+    if (!status) return null;
+    void now(); // re-evaluar "hace X min" con el reloj
+    if (status.offline) return `Sin conexión · ${status.pending} pendientes`;
+    if (!status.lastSync) return 'Sincronizando…';
+    const minutes = Math.max(0, Math.round((Date.now() - Date.parse(status.lastSync)) / 60000));
+    const ago = minutes === 0 ? 'recién' : `hace ${minutes} min`;
+    return status.pending > 0 ? `Sincronizando · ${status.pending} pendientes` : `Sincronizado · ${ago}`;
+  };
 
   // --- pptx ---
   const [selectedPptx, setSelectedPptx] = createSignal<{ hash: string; title: string } | null>(null);
@@ -357,6 +372,17 @@ export function Operator() {
                 )}
               </For>
             </div>
+            <Show when={syncLabel()}>
+              <div style={{ padding: '8px 16px', 'border-top': '1px solid #2B2724', display: 'flex', 'align-items': 'center', gap: '8px' }}>
+                <div style={{ width: '8px', height: '8px', 'border-radius': '50%', 'flex-shrink': '0', background: currentSyncStatus()!.offline ? '#8A8279' : '#6FBF73' }}></div>
+                <span data-sync-label style={{ flex: '1', 'font-size': '13px', color: '#A39B90', overflow: 'hidden', 'text-overflow': 'ellipsis', 'white-space': 'nowrap' }}>{syncLabel()}</span>
+                <Show when={(currentSyncStatus()?.conflicts ?? 0) > 0}>
+                  <button data-conflicts-btn onClick={() => setConflictsOpen(true)} style={{ background: 'rgba(255,106,26,0.15)', border: '1px solid rgba(255,106,26,0.45)', 'border-radius': '999px', color: '#FFB98C', 'font-size': '12px', 'font-weight': '700', padding: '4px 10px', cursor: 'pointer', 'font-family': 'inherit' }}>
+                    {currentSyncStatus()!.conflicts} conflicto{currentSyncStatus()!.conflicts > 1 ? 's' : ''}
+                  </button>
+                </Show>
+              </div>
+            </Show>
           </div>
         </div>
 
@@ -543,6 +569,9 @@ export function Operator() {
       </Show>
       <Show when={settingsOpen()}>
         <SettingsPanel onClose={() => setSettingsOpen(false)} />
+      </Show>
+      <Show when={conflictsOpen()}>
+        <ConflictsPanel onClose={() => setConflictsOpen(false)} />
       </Show>
     </div>
   );

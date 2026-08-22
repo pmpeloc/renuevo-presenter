@@ -36,6 +36,82 @@ public sealed class SongStore(Database db)
     /// <summary>Aviso único al final de una importación masiva.</summary>
     public void NotifyBulkChange() => Changed?.Invoke("");
 
+    // --- soporte de sincronización ---
+
+    public sealed record SongSyncRow(
+        string Id, string Title, string Lyrics, string UpdatedAt, string? DeletedAt,
+        bool Dirty, string? RemoteUpdatedAt);
+
+    public IReadOnlyList<SongSyncRow> ListDirty()
+    {
+        using var command = db.Command(
+            "SELECT id, title, lyrics, updated_at, deleted_at, dirty, remote_updated_at FROM songs WHERE dirty = 1");
+        using var reader = command.ExecuteReader();
+        var rows = new List<SongSyncRow>();
+        while (reader.Read())
+        {
+            rows.Add(MapSyncRow(reader));
+        }
+        return rows;
+    }
+
+    public SongSyncRow? GetSyncRow(string id)
+    {
+        using var command = db.Command(
+            "SELECT id, title, lyrics, updated_at, deleted_at, dirty, remote_updated_at FROM songs WHERE id = $id");
+        command.Parameters.AddWithValue("$id", id);
+        using var reader = command.ExecuteReader();
+        return reader.Read() ? MapSyncRow(reader) : null;
+    }
+
+    public int CountDirty()
+    {
+        using var command = db.Command("SELECT COUNT(*) FROM songs WHERE dirty = 1");
+        return Convert.ToInt32(command.ExecuteScalar());
+    }
+
+    public void MarkSynced(string id, string remoteUpdatedAt)
+    {
+        lock (db.WriteLock)
+        {
+            using var command = db.Command(
+                "UPDATE songs SET dirty = 0, remote_updated_at = $remote WHERE id = $id");
+            command.Parameters.AddWithValue("$id", id);
+            command.Parameters.AddWithValue("$remote", remoteUpdatedAt);
+            command.ExecuteNonQuery();
+        }
+    }
+
+    /// <summary>Aplica una versión remota tal cual (pull o resolución "la otra"): queda limpia.</summary>
+    public void ApplyRemote(string id, string title, string lyrics, string remoteUpdatedAt, string? deletedAt)
+    {
+        lock (db.WriteLock)
+        {
+            using var command = db.Command(
+                """
+                INSERT INTO songs (id, title, lyrics, title_norm, lyrics_norm, updated_at, deleted_at, dirty, remote_updated_at)
+                VALUES ($id, $title, $lyrics, $titleNorm, $lyricsNorm, $updatedAt, $deletedAt, 0, $updatedAt)
+                ON CONFLICT(id) DO UPDATE SET
+                    title = $title, lyrics = $lyrics, title_norm = $titleNorm, lyrics_norm = $lyricsNorm,
+                    updated_at = $updatedAt, deleted_at = $deletedAt, dirty = 0, remote_updated_at = $updatedAt
+                """);
+            command.Parameters.AddWithValue("$id", id);
+            command.Parameters.AddWithValue("$title", title);
+            command.Parameters.AddWithValue("$lyrics", lyrics);
+            command.Parameters.AddWithValue("$titleNorm", Normalize(title));
+            command.Parameters.AddWithValue("$lyricsNorm", Normalize(lyrics));
+            command.Parameters.AddWithValue("$updatedAt", remoteUpdatedAt);
+            command.Parameters.AddWithValue("$deletedAt", (object?)deletedAt ?? DBNull.Value);
+            command.ExecuteNonQuery();
+        }
+        Changed?.Invoke(id);
+    }
+
+    private static SongSyncRow MapSyncRow(SqliteDataReader reader) => new(
+        reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3),
+        reader.IsDBNull(4) ? null : reader.GetString(4), reader.GetInt32(5) == 1,
+        reader.IsDBNull(6) ? null : reader.GetString(6));
+
     public bool ExistsByTitle(string title)
     {
         using var command = db.Command(
@@ -51,7 +127,7 @@ public sealed class SongStore(Database db)
             using var command = db.Command(
                 """
                 UPDATE songs SET title = $title, lyrics = $lyrics, title_norm = $titleNorm,
-                    lyrics_norm = $lyricsNorm, updated_at = $updatedAt
+                    lyrics_norm = $lyricsNorm, updated_at = $updatedAt, dirty = 1
                 WHERE id = $id AND deleted_at IS NULL
                 """);
             Bind(command, new SongRecord(id, title, lyrics, Now()));
@@ -64,7 +140,7 @@ public sealed class SongStore(Database db)
     {
         lock (db.WriteLock)
         {
-            using var command = db.Command("UPDATE songs SET deleted_at = $now, updated_at = $now WHERE id = $id");
+            using var command = db.Command("UPDATE songs SET deleted_at = $now, updated_at = $now, dirty = 1 WHERE id = $id");
             command.Parameters.AddWithValue("$id", id);
             command.Parameters.AddWithValue("$now", Now());
             command.ExecuteNonQuery();

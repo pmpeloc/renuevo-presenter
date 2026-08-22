@@ -40,7 +40,7 @@ public sealed class AppServer : IAsyncDisposable
         string wwwroot, int port,
         ProjectionService? projection = null, SongStore? songs = null, ServiceStore? service = null,
         BibleStore? bibles = null, Database? db = null, MediaOptions? media = null, PptxOptions? pptx = null,
-        AuthOptions? auth = null)
+        AuthOptions? auth = null, Sync.SyncEngine? sync = null)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { WebRootPath = wwwroot });
         builder.Logging.ClearProviders();
@@ -83,6 +83,10 @@ public sealed class AppServer : IAsyncDisposable
         if (pptx is not null && projection is not null && service is not null)
         {
             MapPptx(app, pptx, projection, service);
+        }
+        if (sync is not null)
+        {
+            MapSync(app, sync, hub);
         }
 
         app.UseDefaultFiles();
@@ -473,6 +477,23 @@ public sealed class AppServer : IAsyncDisposable
             media.SetHevcSupported(request.Supported);
             return Results.Ok();
         });
+    }
+
+    private sealed record ResolveRequest(string Id, bool KeepMine);
+
+    private static void MapSync(WebApplication app, Sync.SyncEngine sync, Hub hub)
+    {
+        sync.StatusChanged += status => hub.Broadcast(new { type = "sync", status });
+
+        app.MapGet("/api/sync/status", () => sync.Status);
+        app.MapGet("/api/sync/conflicts", () => sync.Conflicts());
+        app.MapPost("/api/sync/resolve", async (ResolveRequest request) =>
+        {
+            await sync.ResolveConflictAsync(request.Id, request.KeepMine);
+            sync.Poke();
+            return Results.Ok();
+        });
+        app.MapPost("/api/sync/now", () => { sync.Poke(); return Results.Ok(); });
     }
 
     private static async Task PumpAsync(WebSocket socket, Hub hub, object initialEnvelope, CancellationToken aborted)

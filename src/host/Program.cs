@@ -3,6 +3,7 @@ using RenuevoPresenter.Host.Data;
 using RenuevoPresenter.Host.Displays;
 using RenuevoPresenter.Host.Media;
 using RenuevoPresenter.Host.Pptx;
+using RenuevoPresenter.Host.Sync;
 using RenuevoPresenter.Host.Projection;
 using RenuevoPresenter.Host.Server;
 using RenuevoPresenter.Host.Windows;
@@ -37,6 +38,27 @@ internal static class Program
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RenuevoPresenter", "pptx"));
         var pptxController = PowerPointController.IsAvailable() ? new PowerPointController() : null;
         var pptxOptions = pptxController is null ? null : new AppServer.PptxOptions(pptxController, pptxDir);
+
+        // Sync Supabase: solo con credenciales configuradas; sin ellas, todo sigue local.
+        SyncEngine? sync = null;
+        if (!string.IsNullOrEmpty(config.SupabaseUrl) && !string.IsNullOrEmpty(config.SupabaseAnonKey)
+            && Environment.GetEnvironmentVariable("RENUEVO_NO_SYNC") is null)
+        {
+            var transport = new SupabaseTransport(config.SupabaseUrl, config.SupabaseAnonKey, () => config.ChurchCode);
+            sync = new SyncEngine(db, songs, mediaOptions.Store, transport, mediaOptions.MediaDir, bibles,
+                () => projection.State.Display, display => projection.SetDisplay(display));
+            songs.Changed += _ => sync.Poke();
+            mediaOptions.Store.Changed += _ => sync.Poke();
+            var lastDisplay = projection.State.Display;
+            projection.Changed += state =>
+            {
+                if (!Equals(state.Display, lastDisplay))
+                {
+                    lastDisplay = state.Display;
+                    sync.Poke();
+                }
+            };
+        }
         var auth = new AppServer.AuthOptions(
             () => config.ChurchCode,
             code =>
@@ -44,8 +66,13 @@ internal static class Program
                 config.ChurchCode = code;
                 config.Save();
             });
-        var server = StartServer(ResolveWwwroot(), projection, songs, service, bibles, db, mediaOptions, pptxOptions, auth);
+        var server = StartServer(ResolveWwwroot(), projection, songs, service, bibles, db, mediaOptions, pptxOptions, auth, sync);
         mediaOptions.Queue.Start();
+        if (sync is not null)
+        {
+            sync.Start();
+            sync.Poke(); // pull inicial al arrancar
+        }
 
         // Modo para tests E2E: solo el servidor, sin ventanas.
         if (args.Contains("--server-only"))
@@ -106,6 +133,7 @@ internal static class Program
         }
 
         Application.Run(operatorWindow);
+        sync?.Dispose();
         pptxController?.Dispose();
         server.DisposeAsync().AsTask().GetAwaiter().GetResult();
     }
@@ -152,18 +180,18 @@ internal static class Program
     private static AppServer StartServer(
         string wwwroot, ProjectionService projection, SongStore songs, ServiceStore service,
         BibleStore bibles, Database db, AppServer.MediaOptions media, AppServer.PptxOptions? pptx,
-        AppServer.AuthOptions auth)
+        AppServer.AuthOptions auth, SyncEngine? sync)
     {
         var port = int.TryParse(Environment.GetEnvironmentVariable("RENUEVO_PORT"), out var configured)
             ? configured
             : DefaultPort;
         try
         {
-            return AppServer.StartAsync(wwwroot, port, projection, songs, service, bibles, db, media, pptx, auth).GetAwaiter().GetResult();
+            return AppServer.StartAsync(wwwroot, port, projection, songs, service, bibles, db, media, pptx, auth, sync).GetAwaiter().GetResult();
         }
         catch (IOException)
         {
-            return AppServer.StartAsync(wwwroot, port: 0, projection, songs, service, bibles, db, media, pptx, auth).GetAwaiter().GetResult();
+            return AppServer.StartAsync(wwwroot, port: 0, projection, songs, service, bibles, db, media, pptx, auth, sync).GetAwaiter().GetResult();
         }
     }
 

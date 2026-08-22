@@ -245,3 +245,53 @@ de verificación ejecutada en la sesión.
 - Nada quedó a medias dentro de las etapas cerradas; los pendientes
   físicos y el plan A del escenario pptx (espejo en vivo por captura)
   están anotados en sus etapas.
+
+## Etapa 8 — Sincronización Supabase — CERRADA (2026-08-22)
+
+- Proyecto Supabase creado por el dueño y verificado de punta a punta
+  (REST y Storage escriben solo con el código de iglesia en
+  `x-church-code`; sin código, rechazado). Correcciones a la guía de
+  setup descubiertas en vivo: grants de tabla al rol `anon`, función
+  `has_church_code()` con `security definer`, y políticas de Storage por
+  interfaz (el SQL directo da "must be owner"). Credenciales solo en la
+  config local, nunca en el repo.
+- `SyncEngine` con TDD (12 tests, transporte falso): push de cambios
+  locales (columna `dirty`; el catálogo pre-existente nace dirty y migra
+  solo), pull incremental por `updated_at` con marca de agua, detección
+  de conflicto por base optimista (PATCH condicionado a
+  `updated_at=eq.base`), conflictos guardados para decisión del operador
+  (nunca sobrescritura silenciosa), borrado lógico bidireccional, medios
+  por hash (subida del convertido + miniatura, descarga a caché) y
+  ajustes de pantalla (fuente/tamaño/posición) por `app_settings`.
+  Biblias: `BibleExporter` reconstruye el XML Beblia desde SQLite y lo
+  sube a Storage; la otra instancia lo descarga e importa con el
+  importador existente.
+- `SupabaseTransport` real (PostgREST + Storage, args separados, Prefer
+  merge-duplicates/return=representation, marcas de agua canónicas del
+  servidor). Bucle cada 30 s + poke inmediato en cada cambio local.
+  `RENUEVO_NO_SYNC` para E2E (jamás tocan el Supabase real).
+- UI: indicador de sync en la columna del servicio (Sincronizado ·
+  hace X / Sin conexión · N pendientes) y panel de conflictos lado a
+  lado ("esta computadora" / "la otra versión").
+- **Bug real encontrado y corregido en la causa**: Postgres canonicaliza
+  uuid con guiones y los ids locales van sin guiones → el pull duplicaba
+  el catálogo entero (verificado: 536→1073). Fix: normalización en el
+  único borde con el remoto (`Undash` en el transporte); limpieza
+  puntual de la biblioteca real (1073→536) y re-pull completo validado
+  sin duplicados.
+- **Verificación real con dos instancias contra el Supabase del dueño**:
+  migración inicial subió 536 canciones + 4 biblias; instancia B vacía
+  recibió todo (mismas búsquedas, Juan 3 con 36 versículos — roundtrip
+  XML validado con datos reales); alta en B llegó a A; edición
+  concurrente produjo exactamente 1 conflicto en B con ambas versiones
+  intactas; "quedarme con la mía" en B se impuso y A la recibió; borrado
+  en A ocultó la canción en B; cambio de posición/caja en A se aplicó en
+  B. Realtime quedó como polling de 30 s + poke (la decisión pedía
+  Realtime; con RLS por header los eventos postgres_changes no son
+  visibles para anon — si 30 s no alcanza en la práctica, se agrega un
+  canal broadcast como nudge).
+- Pendiente de observación natural: primer medio (video/imagen) subido
+  con sync activa — la lógica está cubierta por tests, falta verla con
+  un archivo real.
+- Suite completa: dotnet 74/74, vitest 13/13, Playwright 23/23,
+  `git diff --check` limpio.

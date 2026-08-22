@@ -23,6 +23,7 @@ internal static class Program
 
         var config = LocalConfig.Load();
         var updater = new Update.AppUpdater(config.UpdateUrl);
+        var startupUpdate = updater.RunStartupUpdateAsync();
         updater.Start();
         var projection = new ProjectionService(config.Display);
         projection.Changed += state =>
@@ -78,6 +79,13 @@ internal static class Program
             {
                 config.PublicDevice = publicDevice;
                 config.StageDevice = stageDevice;
+                config.Save();
+            },
+            () => (config.SupabaseUrl, !string.IsNullOrEmpty(config.SupabaseAnonKey)),
+            (url, anonKey) =>
+            {
+                config.SupabaseUrl = url;
+                config.SupabaseAnonKey = anonKey;
                 config.Save();
             });
         var server = StartServer(ResolveWwwroot(), projection, songs, service, bibles, db, mediaOptions, pptxOptions, auth, sync);
@@ -173,13 +181,20 @@ internal static class Program
             operatorWindow.Text = $"Renuevo Presenter — sin monitor para: {string.Join(", ", plan.Missing)}";
         }
 
-        // Splash de 2 s: la proyección (salidas) ya está arriba; el operador aparece después.
+        // Splash: mínimo 2 s, y además espera (acotado) el chequeo de actualización
+        // de arranque — si hay versión nueva, el proceso se reinicia ya actualizado.
         var splash = new SplashForm(updater.CurrentVersion);
         splash.Show();
         splash.Refresh();
-        var splashTimer = new System.Windows.Forms.Timer { Interval = 2000 };
+        var splashStart = Environment.TickCount64;
+        var splashTimer = new System.Windows.Forms.Timer { Interval = 250 };
         splashTimer.Tick += (_, _) =>
         {
+            var elapsed = Environment.TickCount64 - splashStart;
+            if (elapsed < 2000 || (!startupUpdate.IsCompleted && elapsed < 70_000))
+            {
+                return;
+            }
             splashTimer.Stop();
             operatorWindow.Show();
             splash.Close();

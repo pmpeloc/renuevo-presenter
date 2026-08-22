@@ -13,6 +13,8 @@ interface SystemInfo {
   churchCodeSet: boolean;
   version: string;
   updateReady: string | null;
+  supabaseUrl: string | null;
+  supabaseKeySet: boolean;
   lanUrls: string[];
 }
 
@@ -101,6 +103,23 @@ export function SettingsPanel(props: { onClose: () => void }) {
   );
   const [code, setCode] = createSignal('');
   const [saved, setSaved] = createSignal(false);
+  const [supabaseUrl, setSupabaseUrl] = createSignal('');
+  const [supabaseKey, setSupabaseKey] = createSignal('');
+  const [supabaseSaved, setSupabaseSaved] = createSignal(false);
+
+  const saveSupabase = async () => {
+    if (!supabaseUrl().trim() || !supabaseKey().trim()) return;
+    const response = await fetch('/api/system/supabase', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url: supabaseUrl().trim(), anonKey: supabaseKey().trim() }),
+    });
+    if (response.ok) {
+      setSupabaseSaved(true);
+      setSupabaseKey('');
+      void refetch();
+    }
+  };
 
   const save = async () => {
     if (!code().trim()) return;
@@ -150,6 +169,42 @@ export function SettingsPanel(props: { onClose: () => void }) {
           </div>
           <Show when={saved()}>
             <span data-settings-saved style={{ 'font-size': '14px', color: '#6FBF73' }}>Código guardado</span>
+          </Show>
+        </div>
+
+        <div style={{ display: 'flex', 'flex-direction': 'column', gap: '8px', 'border-top': '1px solid #2B2724', 'padding-top': '16px' }}>
+          <span style={{ 'font-size': '13px', 'font-weight': '700', 'letter-spacing': '1.5px', color: '#A39B90' }}>SINCRONIZACIÓN (SUPABASE)</span>
+          <span style={{ 'font-size': '14px', color: '#A39B90' }}>
+            {info()?.supabaseKeySet
+              ? `Configurada: ${info()!.supabaseUrl} (clave guardada). Para cambiarla, completá los dos campos.`
+              : 'Sin configurar: la app funciona solo local. Pegá la URL del proyecto y la clave anónima (anon public) de Supabase.'}
+          </span>
+          <input
+            data-supabase-url
+            placeholder="https://xxxx.supabase.co"
+            value={supabaseUrl()}
+            onInput={(e) => setSupabaseUrl(e.currentTarget.value)}
+            style={{ height: '44px', background: '#131110', border: '1px solid #38332E', 'border-radius': '10px', color: '#F4F1EC', 'font-size': '14px', padding: '0 12px', 'font-family': 'inherit' }}
+          />
+          <div style={{ display: 'flex', gap: '8px' }}>
+            <input
+              data-supabase-key
+              type="password"
+              placeholder="Clave anónima (anon public)"
+              value={supabaseKey()}
+              onInput={(e) => setSupabaseKey(e.currentTarget.value)}
+              style={{ flex: '1', height: '44px', background: '#131110', border: '1px solid #38332E', 'border-radius': '10px', color: '#F4F1EC', 'font-size': '14px', padding: '0 12px', 'font-family': 'inherit' }}
+            />
+            <button
+              data-supabase-save
+              onClick={() => void saveSupabase()}
+              style={{ height: '44px', padding: '0 18px', background: '#FF6A1A', border: 'none', 'border-radius': '10px', color: '#131110', 'font-size': '14px', 'font-weight': '700', cursor: 'pointer', 'font-family': 'inherit' }}
+            >
+              Guardar
+            </button>
+          </div>
+          <Show when={supabaseSaved()}>
+            <span data-supabase-saved style={{ 'font-size': '13px', color: '#FFB98C' }}>Guardado — se aplica al reiniciar la app</span>
           </Show>
         </div>
 

@@ -38,7 +38,9 @@ public sealed class AppServer : IAsyncDisposable
         Func<string?> GetCode, Action<string> SetCode,
         Func<string>? GetVersion = null, Func<string?>? GetReadyUpdate = null,
         Func<(string? PublicDevice, string? StageDevice)>? GetDisplayAssignment = null,
-        Action<string?, string?>? SetDisplayAssignment = null);
+        Action<string?, string?>? SetDisplayAssignment = null,
+        Func<(string? Url, bool KeySet)>? GetSupabase = null,
+        Action<string, string>? SetSupabase = null);
 
     public static async Task<AppServer> StartAsync(
         string wwwroot, int port,
@@ -107,6 +109,7 @@ public sealed class AppServer : IAsyncDisposable
     private sealed record AuthRequest(string Code);
     private sealed record ChurchCodeRequest(string Code);
     private sealed record DisplayAssignRequest(string? PublicDevice, string? StageDevice);
+    private sealed record SupabaseRequest(string Url, string AnonKey);
 
     private static void MapAuth(WebApplication app, AuthOptions auth)
     {
@@ -140,6 +143,8 @@ public sealed class AppServer : IAsyncDisposable
             churchCodeSet = !string.IsNullOrEmpty(auth.GetCode()),
             version = auth.GetVersion?.Invoke() ?? "dev",
             updateReady = auth.GetReadyUpdate?.Invoke(),
+            supabaseUrl = auth.GetSupabase?.Invoke().Url,
+            supabaseKeySet = auth.GetSupabase?.Invoke().KeySet ?? false,
             lanUrls = System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
                 .Where(nic => nic.OperationalStatus == System.Net.NetworkInformation.OperationalStatus.Up)
                 .SelectMany(nic => nic.GetIPProperties().UnicastAddresses)
@@ -177,6 +182,24 @@ public sealed class AppServer : IAsyncDisposable
                 auth.SetDisplayAssignment(
                     string.IsNullOrEmpty(request.PublicDevice) ? null : request.PublicDevice,
                     string.IsNullOrEmpty(request.StageDevice) ? null : request.StageDevice);
+                return Results.Ok();
+            });
+        }
+
+        if (auth.SetSupabase is not null)
+        {
+            // credenciales de sync: solo desde el equipo local; se aplican al reiniciar
+            app.MapPost("/api/system/supabase", (SupabaseRequest request, HttpContext context) =>
+            {
+                if (context.Connection.RemoteIpAddress is { } remote && !System.Net.IPAddress.IsLoopback(remote))
+                {
+                    return Results.Unauthorized();
+                }
+                if (string.IsNullOrWhiteSpace(request.Url) || string.IsNullOrWhiteSpace(request.AnonKey))
+                {
+                    return Results.BadRequest("url y anonKey requeridos");
+                }
+                auth.SetSupabase(request.Url.Trim().TrimEnd('/'), request.AnonKey.Trim());
                 return Results.Ok();
             });
         }

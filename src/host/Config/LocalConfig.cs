@@ -1,0 +1,29 @@
+using System.Text.Json;
+
+namespace RenuevoPresenter.Host.Config;
+
+public sealed class LocalConfig
+{
+    public string? PublicDevice { get; set; }
+    public string? StageDevice { get; set; }
+
+    public static string DefaultPath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RenuevoPresenter", "config.json");
+
+    public static LocalConfig Load(string? path = null)
+    {
+        path ??= DefaultPath;
+        if (!File.Exists(path))
+        {
+            return new LocalConfig();
+        }
+        return JsonSerializer.Deserialize<LocalConfig>(File.ReadAllText(path)) ?? new LocalConfig();
+    }
+
+    public void Save(string? path = null)
+    {
+        path ??= DefaultPath;
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+    }
+}

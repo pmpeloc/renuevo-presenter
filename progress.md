@@ -19,3 +19,23 @@ de verificación ejecutada en la sesión.
 - Verificación ejecutada: `dotnet build` 0 errores; `dotnet test` 1/1;
   `npm run build` OK (dist generado); `vitest run` 1/1; `git diff --check`
   limpio.
+
+## Etapa 1 — Servidor embebido y ventanas — CERRADA (2026-08-22)
+
+- `AppServer` (ASP.NET Minimal API in-process): estáticos de `src/ui/dist`,
+  `/healthz`, fallback SPA a index.html, puerto fijo 7777 (efímero si está
+  ocupado) para que la URL LAN sea estable.
+- `MonitorAssignment.Plan`: lógica pura testeada — sin config usa los
+  monitores no primarios (público primero, escenario segundo); un
+  dispositivo configurado ausente se reporta como faltante, nunca se
+  reasigna en silencio.
+- `WebWindow` (WinForms + WebView2, entorno compartido): operador
+  maximizado, salidas sin borde fullscreen en su monitor. `LocalConfig`
+  JSON en %APPDATA%. Modo dev vía `RENUEVO_UI_DEV_URL`.
+- TDD: RED registrado (CS0246/tipos inexistentes al compilar los tests
+  nuevos), GREEN 9/9.
+- Humo sobre la app real: exe lanzado, `/healthz` 200 "ok", `/operator`
+  200; con el segundo monitor apagado el título mostró "sin monitor para:
+  Public" (comportamiento esperado validado en vivo). Prueba con el
+  segundo monitor encendido pendiente para cuando esté conectado.
+- Suite completa: dotnet 9/9, vitest 1/1, `git diff --check` limpio.

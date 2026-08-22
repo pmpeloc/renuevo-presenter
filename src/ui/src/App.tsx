@@ -1,20 +1,13 @@
-const page = {
-  background: '#131110',
-  color: '#F4F1EC',
-  'min-height': '100vh',
-  display: 'grid',
-  'place-items': 'center',
-  'font-family': "'Segoe UI', system-ui, sans-serif",
-};
+import { Operator } from './Operator';
+import { PublicOutput } from './PublicOutput';
+import { StageOutput } from './StageOutput';
+import { connectProjection } from './lib/state';
 
-// ponytail: router por pathname; con 4 rutas fijas no hace falta librería.
+// ponytail: router por pathname; con rutas fijas no hace falta librería.
 export function App() {
+  connectProjection();
   const path = window.location.pathname;
-  if (path.startsWith('/output/public')) return <div style={{ ...page, background: '#000' }}>salida pública</div>;
-  if (path.startsWith('/output/stage')) return <div style={{ ...page, background: '#000' }}>escenario</div>;
-  return (
-    <div style={page}>
-      <h1>Renuevo Presenter — operador</h1>
-    </div>
-  );
+  if (path.startsWith('/output/public')) return <PublicOutput />;
+  if (path.startsWith('/output/stage')) return <StageOutput />;
+  return <Operator />;
 }

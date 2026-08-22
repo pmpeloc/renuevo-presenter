@@ -1,0 +1,94 @@
+namespace RenuevoPresenter.Host.Projection;
+
+public sealed record SlideData(string Text, string? Reference = null);
+
+/// <summary>Snapshot del contenido puesto en vivo: ediciones posteriores no lo mutan.</summary>
+public sealed record LiveItem(string Title, string Kind, IReadOnlyList<SlideData> Slides);
+
+public sealed record DisplaySettings(string Position, bool BlackBox, string FontFamily, int SizeVh)
+{
+    public static DisplaySettings Default => new("middle", true, "Outfit", 10);
+}
+
+public sealed record ProjectionState(
+    string? ItemTitle,
+    string? ItemKind,
+    int SlideIndex,
+    int SlideCount,
+    string? CurrentText,
+    string? NextText,
+    string? Reference,
+    string? BackgroundUrl,
+    bool Black,
+    bool Clear,
+    DisplaySettings Display)
+{
+    public static ProjectionState Empty(DisplaySettings display) =>
+        new(null, null, -1, 0, null, null, null, null, false, false, display);
+}
+
+public sealed class ProjectionService
+{
+    private readonly Lock _lock = new();
+    private LiveItem? _item;
+
+    public event Action<ProjectionState>? Changed;
+
+    public ProjectionState State { get; private set; } = ProjectionState.Empty(DisplaySettings.Default);
+
+    public ProjectionService(DisplaySettings? display = null)
+    {
+        if (display is not null)
+        {
+            State = ProjectionState.Empty(display);
+        }
+    }
+
+    public void SetLive(LiveItem item) => Mutate(state =>
+    {
+        _item = item;
+        return Resolve(item, 0, state) with { Clear = false };
+    });
+
+    public void GoTo(int index) => Mutate(state =>
+        _item is null ? state : Resolve(_item, Math.Clamp(index, 0, _item.Slides.Count - 1), state));
+
+    public void Next() => Mutate(state =>
+        _item is null ? state : Resolve(_item, Math.Min(state.SlideIndex + 1, _item.Slides.Count - 1), state));
+
+    public void Prev() => Mutate(state =>
+        _item is null ? state : Resolve(_item, Math.Max(state.SlideIndex - 1, 0), state));
+
+    public void SetBlack(bool on) => Mutate(state => state with { Black = on });
+
+    public void SetClear(bool on) => Mutate(state => state with { Clear = on });
+
+    public void SetDisplay(DisplaySettings display) => Mutate(state => state with { Display = display });
+
+    private static ProjectionState Resolve(LiveItem item, int index, ProjectionState state)
+    {
+        var current = item.Slides[index];
+        var next = index + 1 < item.Slides.Count ? item.Slides[index + 1] : null;
+        return state with
+        {
+            ItemTitle = item.Title,
+            ItemKind = item.Kind,
+            SlideIndex = index,
+            SlideCount = item.Slides.Count,
+            CurrentText = current.Text,
+            NextText = next?.Text,
+            Reference = current.Reference,
+        };
+    }
+
+    private void Mutate(Func<ProjectionState, ProjectionState> change)
+    {
+        ProjectionState newState;
+        lock (_lock)
+        {
+            newState = change(State);
+            State = newState;
+        }
+        Changed?.Invoke(newState);
+    }
+}

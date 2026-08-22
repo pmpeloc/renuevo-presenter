@@ -1,0 +1,16 @@
+import { defineConfig } from '@playwright/test';
+
+export default defineConfig({
+  testDir: './e2e',
+  timeout: 30_000,
+  use: {
+    baseURL: 'http://127.0.0.1:7788',
+    viewport: { width: 1920, height: 1080 },
+  },
+  webServer: {
+    command: '..\\host\\bin\\Debug\\net10.0-windows\\RenuevoPresenter.Host.exe --server-only',
+    url: 'http://127.0.0.1:7788/healthz',
+    reuseExistingServer: true,
+    env: { RENUEVO_PORT: '7788' },
+  },
+});

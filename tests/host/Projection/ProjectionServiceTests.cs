@@ -1,0 +1,114 @@
+using RenuevoPresenter.Host.Projection;
+
+namespace RenuevoPresenter.Host.Tests.Projection;
+
+public class ProjectionServiceTests
+{
+    private static LiveItem Song => new("Sublime gracia", "song",
+    [
+        new SlideData("uno"),
+        new SlideData("dos"),
+        new SlideData("tres"),
+    ]);
+
+    [Fact]
+    public void InitialState_HasNothingLive()
+    {
+        var service = new ProjectionService();
+        Assert.Null(service.State.ItemTitle);
+        Assert.Equal(-1, service.State.SlideIndex);
+        Assert.False(service.State.Black);
+        Assert.False(service.State.Clear);
+    }
+
+    [Fact]
+    public void SetLive_StartsAtFirstSlide_AndResolvesTexts()
+    {
+        var service = new ProjectionService();
+        service.SetLive(Song);
+
+        Assert.Equal("Sublime gracia", service.State.ItemTitle);
+        Assert.Equal(0, service.State.SlideIndex);
+        Assert.Equal(3, service.State.SlideCount);
+        Assert.Equal("uno", service.State.CurrentText);
+        Assert.Equal("dos", service.State.NextText);
+    }
+
+    [Fact]
+    public void Next_AdvancesAndClampsAtEnd()
+    {
+        var service = new ProjectionService();
+        service.SetLive(Song);
+        service.Next();
+        service.Next();
+        service.Next();
+
+        Assert.Equal(2, service.State.SlideIndex);
+        Assert.Equal("tres", service.State.CurrentText);
+        Assert.Null(service.State.NextText);
+    }
+
+    [Fact]
+    public void Prev_GoesBackAndClampsAtStart()
+    {
+        var service = new ProjectionService();
+        service.SetLive(Song);
+        service.Prev();
+
+        Assert.Equal(0, service.State.SlideIndex);
+    }
+
+    [Fact]
+    public void GoTo_OutOfRange_IsClamped()
+    {
+        var service = new ProjectionService();
+        service.SetLive(Song);
+        service.GoTo(99);
+        Assert.Equal(2, service.State.SlideIndex);
+        service.GoTo(-5);
+        Assert.Equal(0, service.State.SlideIndex);
+    }
+
+    [Fact]
+    public void SetLive_ClearsClearFlag_ButKeepsBlack()
+    {
+        var service = new ProjectionService();
+        service.SetBlack(true);
+        service.SetClear(true);
+        service.SetLive(Song);
+
+        Assert.True(service.State.Black);
+        Assert.False(service.State.Clear);
+    }
+
+    [Fact]
+    public void BibleSlides_CarryTheirOwnReference()
+    {
+        var service = new ProjectionService();
+        service.SetLive(new LiveItem("Juan 3", "bible",
+        [
+            new SlideData("texto 16", "Juan 3:16 · RVR1960"),
+            new SlideData("texto 17", "Juan 3:17 · RVR1960"),
+        ]));
+
+        Assert.Equal("Juan 3:16 · RVR1960", service.State.Reference);
+        service.Next();
+        Assert.Equal("Juan 3:17 · RVR1960", service.State.Reference);
+    }
+
+    [Fact]
+    public void EveryMutation_RaisesChangedWithNewState()
+    {
+        var service = new ProjectionService();
+        var events = new List<ProjectionState>();
+        service.Changed += events.Add;
+
+        service.SetLive(Song);
+        service.Next();
+        service.SetBlack(true);
+        service.SetDisplay(service.State.Display with { Position = "bottom" });
+
+        Assert.Equal(4, events.Count);
+        Assert.Equal("bottom", events[^1].Display.Position);
+    }
+}

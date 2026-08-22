@@ -1,4 +1,5 @@
 using System.Text.Json;
+using RenuevoPresenter.Host.Projection;
 
 namespace RenuevoPresenter.Host.Config;
 
@@ -6,6 +7,7 @@ public sealed class LocalConfig
 {
     public string? PublicDevice { get; set; }
     public string? StageDevice { get; set; }
+    public DisplaySettings? Display { get; set; }
 
     public static string DefaultPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RenuevoPresenter", "config.json");

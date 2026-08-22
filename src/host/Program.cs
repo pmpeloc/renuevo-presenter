@@ -1,5 +1,6 @@
 using RenuevoPresenter.Host.Config;
 using RenuevoPresenter.Host.Displays;
+using RenuevoPresenter.Host.Projection;
 using RenuevoPresenter.Host.Server;
 using RenuevoPresenter.Host.Windows;
 using Microsoft.Web.WebView2.Core;
@@ -9,12 +10,29 @@ namespace RenuevoPresenter.Host;
 internal static class Program
 {
     [STAThread]
-    private static void Main()
+    private static void Main(string[] args)
     {
         ApplicationConfiguration.Initialize();
 
         var config = LocalConfig.Load();
-        var server = StartServer(ResolveWwwroot());
+        var projection = new ProjectionService(config.Display);
+        projection.Changed += state =>
+        {
+            if (!Equals(state.Display, config.Display))
+            {
+                config.Display = state.Display;
+                config.Save();
+            }
+        };
+        var server = StartServer(ResolveWwwroot(), projection);
+
+        // Modo para tests E2E: solo el servidor, sin ventanas.
+        if (args.Contains("--server-only"))
+        {
+            Application.Run(new ApplicationContext());
+            server.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            return;
+        }
         var uiBase = DevUiBaseOr(server.BaseUri);
 
         var environment = CoreWebView2Environment.CreateAsync(userDataFolder: Path.Combine(
@@ -46,15 +64,18 @@ internal static class Program
     // Puerto fijo para que la URL del remoto/editor LAN sea estable; efímero si está ocupado.
     private const int DefaultPort = 7777;
 
-    private static AppServer StartServer(string wwwroot)
+    private static AppServer StartServer(string wwwroot, ProjectionService projection)
     {
+        var port = int.TryParse(Environment.GetEnvironmentVariable("RENUEVO_PORT"), out var configured)
+            ? configured
+            : DefaultPort;
         try
         {
-            return AppServer.StartAsync(wwwroot, DefaultPort).GetAwaiter().GetResult();
+            return AppServer.StartAsync(wwwroot, port, projection).GetAwaiter().GetResult();
         }
         catch (IOException)
         {
-            return AppServer.StartAsync(wwwroot, port: 0).GetAwaiter().GetResult();
+            return AppServer.StartAsync(wwwroot, port: 0, projection).GetAwaiter().GetResult();
         }
     }
 

@@ -34,12 +34,9 @@ public sealed class SplashForm : Form
         using var orange = new SolidBrush(Color.FromArgb(255, 106, 26));
         g.FillPath(orange, path);
         using var dark = new SolidBrush(Color.FromArgb(19, 17, 16));
-        g.FillPolygon(dark,
-        [
-            new PointF(x + size * 0.38f, y + size * 0.28f),
-            new PointF(x + size * 0.38f, y + size * 0.72f),
-            new PointF(x + size * 0.75f, y + size * 0.5f),
-        ]);
+        using var logoFont = new Font("Segoe UI Black", size * 0.42f, FontStyle.Bold, GraphicsUnit.Pixel);
+        using var centered = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+        g.DrawString("R", logoFont, dark, new RectangleF(x, y + 1, size, size), centered);
 
         using var title = new Font("Segoe UI", 19f, FontStyle.Bold);
         using var white = new SolidBrush(Color.FromArgb(244, 241, 236));

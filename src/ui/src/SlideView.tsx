@@ -57,6 +57,7 @@ export function SlideView(props: {
             'font-weight': '700',
             'text-align': 'center',
             'line-height': '1.3',
+            'text-transform': props.display.uppercase ? 'uppercase' : 'none',
             'white-space': 'pre-line',
             'max-width': '100%',
             'text-shadow': props.display.blackBox ? 'none' : '0 0.05em 0.15em rgba(0,0,0,0.8)',

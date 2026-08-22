@@ -72,7 +72,14 @@ internal static class Program
                 config.Save();
             },
             () => updater.CurrentVersion,
-            () => updater.ReadyVersion);
+            () => updater.ReadyVersion,
+            () => (config.PublicDevice, config.StageDevice),
+            (publicDevice, stageDevice) =>
+            {
+                config.PublicDevice = publicDevice;
+                config.StageDevice = stageDevice;
+                config.Save();
+            });
         var server = StartServer(ResolveWwwroot(), projection, songs, service, bibles, db, mediaOptions, pptxOptions, auth, sync);
         mediaOptions.Queue.Start();
         if (sync is not null)

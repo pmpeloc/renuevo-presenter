@@ -1,11 +1,98 @@
 import { toDataURL } from 'qrcode';
 import { For, Show, createResource, createSignal } from 'solid-js';
+import { post } from './lib/api';
+import { projectionState } from './lib/state';
+
+interface DisplaysInfo {
+  displays: { device: string; width: number; height: number; primary: boolean }[];
+  publicDevice: string | null;
+  stageDevice: string | null;
+}
 
 interface SystemInfo {
   churchCodeSet: boolean;
   version: string;
   updateReady: string | null;
   lanUrls: string[];
+}
+
+function PantallasSection() {
+  const state = projectionState;
+  const [info, { refetch }] = createResource(
+    async () => (await (await fetch('/api/system/displays')).json()) as DisplaysInfo,
+  );
+  const [restartNote, setRestartNote] = createSignal(false);
+
+  const assign = async (role: 'public' | 'stage', device: string) => {
+    await fetch('/api/system/displays', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        publicDevice: role === 'public' ? device : (info()?.publicDevice ?? ''),
+        stageDevice: role === 'stage' ? device : (info()?.stageDevice ?? ''),
+      }),
+    });
+    setRestartNote(true);
+    void refetch();
+  };
+
+  const label = (d: { device: string; width: number; height: number; primary: boolean }) =>
+    `${d.device.replace('\\\\.\\', '')} — ${d.width}×${d.height}${d.primary ? ' (principal)' : ''}`;
+  const selectStyle = {
+    height: '42px',
+    background: '#131110',
+    border: '1px solid #38332E',
+    'border-radius': '10px',
+    color: '#F4F1EC',
+    'font-size': '14px',
+    padding: '0 10px',
+    'font-family': 'inherit',
+    flex: '1',
+  };
+
+  const toggleUppercase = () => {
+    const display = state()?.display;
+    if (display) void post('projection/display', { ...display, uppercase: !(display.uppercase ?? false) });
+  };
+
+  return (
+    <div style={{ display: 'flex', 'flex-direction': 'column', gap: '10px', 'border-top': '1px solid #2B2724', 'padding-top': '16px' }}>
+      <span style={{ 'font-size': '13px', 'font-weight': '700', 'letter-spacing': '1.5px', color: '#A39B90' }}>PANTALLAS</span>
+      <Show when={info()}>
+        <div style={{ display: 'flex', gap: '10px', 'align-items': 'center' }}>
+          <span style={{ 'font-size': '14px', width: '110px' }}>Salida pública</span>
+          <select data-display-public style={selectStyle} onChange={(e) => void assign('public', e.currentTarget.value)}>
+            <option value="" selected={!info()!.publicDevice}>Automática (primer monitor secundario)</option>
+            <For each={info()!.displays}>
+              {(d) => <option value={d.device} selected={info()!.publicDevice === d.device}>{label(d)}</option>}
+            </For>
+          </select>
+        </div>
+        <div style={{ display: 'flex', gap: '10px', 'align-items': 'center' }}>
+          <span style={{ 'font-size': '14px', width: '110px' }}>Escenario</span>
+          <select data-display-stage style={selectStyle} onChange={(e) => void assign('stage', e.currentTarget.value)}>
+            <option value="" selected={!info()!.stageDevice}>Automática (segundo monitor secundario)</option>
+            <For each={info()!.displays}>
+              {(d) => <option value={d.device} selected={info()!.stageDevice === d.device}>{label(d)}</option>}
+            </For>
+          </select>
+        </div>
+        <Show when={restartNote()}>
+          <span data-display-restart style={{ 'font-size': '13px', color: '#FFB98C' }}>Guardado — se aplica al reiniciar la app</span>
+        </Show>
+      </Show>
+      <label style={{ display: 'flex', 'align-items': 'center', gap: '10px', 'font-size': '14px', cursor: 'pointer', 'margin-top': '4px' }}>
+        <input
+          data-uppercase-check
+          type="checkbox"
+          checked={state()?.display.uppercase ?? false}
+          onChange={toggleUppercase}
+          style={{ width: '18px', height: '18px', 'accent-color': '#FF6A1A' }}
+        />
+        Mostrar las letras de las canciones en MAYÚSCULAS (editor, miniaturas y en vivo)
+      </label>
+    </div>
+  );
 }
 
 export function SettingsPanel(props: { onClose: () => void }) {
@@ -65,6 +152,8 @@ export function SettingsPanel(props: { onClose: () => void }) {
             <span data-settings-saved style={{ 'font-size': '14px', color: '#6FBF73' }}>Código guardado</span>
           </Show>
         </div>
+
+        <PantallasSection />
 
         <div style={{ display: 'flex', 'flex-direction': 'column', gap: '8px', 'border-top': '1px solid #2B2724', 'padding-top': '16px' }}>
           <span style={{ 'font-size': '13px', 'font-weight': '700', 'letter-spacing': '1.5px', color: '#A39B90' }}>ACCESO DESDE LA RED</span>

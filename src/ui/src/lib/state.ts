@@ -5,6 +5,7 @@ export interface DisplaySettings {
   blackBox: boolean;
   fontFamily: string;
   sizeVh: number;
+  uppercase?: boolean;
 }
 
 export interface SlideData {

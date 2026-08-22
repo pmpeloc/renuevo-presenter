@@ -36,7 +36,9 @@ public sealed class AppServer : IAsyncDisposable
 
     public sealed record AuthOptions(
         Func<string?> GetCode, Action<string> SetCode,
-        Func<string>? GetVersion = null, Func<string?>? GetReadyUpdate = null);
+        Func<string>? GetVersion = null, Func<string?>? GetReadyUpdate = null,
+        Func<(string? PublicDevice, string? StageDevice)>? GetDisplayAssignment = null,
+        Action<string?, string?>? SetDisplayAssignment = null);
 
     public static async Task<AppServer> StartAsync(
         string wwwroot, int port,
@@ -104,6 +106,7 @@ public sealed class AppServer : IAsyncDisposable
 
     private sealed record AuthRequest(string Code);
     private sealed record ChurchCodeRequest(string Code);
+    private sealed record DisplayAssignRequest(string? PublicDevice, string? StageDevice);
 
     private static void MapAuth(WebApplication app, AuthOptions auth)
     {
@@ -145,6 +148,38 @@ public sealed class AppServer : IAsyncDisposable
                 .Select(address => $"http://{address.Address}:{context.Request.Host.Port ?? 80}")
                 .ToArray(),
         });
+
+        if (auth.GetDisplayAssignment is not null && auth.SetDisplayAssignment is not null)
+        {
+            app.MapGet("/api/system/displays", () =>
+            {
+                var (publicDevice, stageDevice) = auth.GetDisplayAssignment();
+                return new
+                {
+                    displays = Screen.AllScreens.Select(screen => new
+                    {
+                        device = screen.DeviceName,
+                        width = screen.Bounds.Width,
+                        height = screen.Bounds.Height,
+                        primary = screen.Primary,
+                    }),
+                    publicDevice,
+                    stageDevice,
+                };
+            });
+            // asignación de monitores: solo desde el equipo local; se aplica al reiniciar
+            app.MapPost("/api/system/displays", (DisplayAssignRequest request, HttpContext context) =>
+            {
+                if (context.Connection.RemoteIpAddress is { } remote && !System.Net.IPAddress.IsLoopback(remote))
+                {
+                    return Results.Unauthorized();
+                }
+                auth.SetDisplayAssignment(
+                    string.IsNullOrEmpty(request.PublicDevice) ? null : request.PublicDevice,
+                    string.IsNullOrEmpty(request.StageDevice) ? null : request.StageDevice);
+                return Results.Ok();
+            });
+        }
 
         // el código solo se define/cambia desde el equipo local
         app.MapPost("/api/system/church-code", (ChurchCodeRequest request, HttpContext context) =>

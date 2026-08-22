@@ -5,7 +5,8 @@ public sealed record SlideData(string Text, string? Reference = null, string? Im
 /// <summary>Snapshot del contenido puesto en vivo: ediciones posteriores no lo mutan.</summary>
 public sealed record LiveItem(string Title, string Kind, IReadOnlyList<SlideData> Slides, string? Id = null);
 
-public sealed record DisplaySettings(string Position, bool BlackBox, string FontFamily, int SizeVh)
+public sealed record DisplaySettings(
+    string Position, bool BlackBox, string FontFamily, int SizeVh, bool Uppercase = false)
 {
     public static DisplaySettings Default => new("middle", true, "Outfit", 10);
 }

@@ -258,14 +258,15 @@ export function Operator() {
       {/* Tres columnas */}
       <div style={{ flex: '1', display: 'flex', 'min-height': '0' }}>
         {/* Izquierda: SERVICIO + buscador */}
-        <div style={{ width: '300px', 'flex-shrink': '0', display: 'flex', 'flex-direction': 'column', 'border-right': '1px solid #2B2724' }}>
+        <div style={{ width: '320px', 'flex-shrink': '0', display: 'flex', 'flex-direction': 'column', 'border-right': '1px solid #2B2724' }}>
+          <div style={{ height: '50%', 'min-height': '0', display: 'flex', 'flex-direction': 'column' }}>
           <div style={{ display: 'flex', 'align-items': 'center', 'justify-content': 'space-between', padding: '14px 16px 8px 16px' }}>
             <span style={sectionLabel}>SERVICIO</span>
             <button data-clear-service style={{ ...button, height: '30px', padding: '0 10px', 'font-size': '13px', color: confirmClear() ? '#FF6A1A' : '#A39B90' }} onClick={clearService}>
               {confirmClear() ? '¿Vaciar todo?' : 'Vaciar'}
             </button>
           </div>
-          <div style={{ display: 'flex', 'flex-direction': 'column', gap: '4px', padding: '4px 10px', 'overflow-y': 'auto', 'max-height': '40%' }}>
+          <div style={{ display: 'flex', 'flex-direction': 'column', gap: '4px', padding: '4px 10px', 'overflow-y': 'auto', flex: '1', 'min-height': '0' }}>
             <For each={service() ?? []}>
               {(item) => {
                 const live = () => item.refId !== null && item.refId === state()?.itemId;
@@ -329,6 +330,7 @@ export function Operator() {
                 e.currentTarget.value = '';
               }}
             />
+          </div>
           </div>
 
           <div style={{ 'margin-top': '14px', 'border-top': '1px solid #2B2724', display: 'flex', 'flex-direction': 'column', flex: '1', 'min-height': '0' }}>
@@ -483,7 +485,7 @@ export function Operator() {
                         cursor: 'pointer',
                       }}
                     >
-                      <SlideView text={slide} display={{ position: 'middle', blackBox: false, fontFamily: 'Outfit', sizeVh: 14 }} />
+                      <SlideView text={slide} display={{ position: 'middle', blackBox: false, fontFamily: 'Outfit', sizeVh: 14, uppercase: display()?.uppercase ?? false }} />
                       <span style={{ position: 'absolute', top: '6px', left: '10px', 'font-size': '12px', 'font-weight': '600', color: isLive() ? '#FF6A1A' : '#6E675E' }}>{index() + 1}</span>
                       <Show when={isLive()}>
                         <span data-live-chip style={{ position: 'absolute', top: '6px', right: '8px', padding: '3px 9px', 'border-radius': '999px', background: '#FF6A1A', color: '#131110', 'font-size': '11px', 'font-weight': '800' }}>
@@ -545,7 +547,12 @@ export function Operator() {
               <Show when={state()!.slides[state()!.slideIndex]?.image}>
                 <img src={state()!.slides[state()!.slideIndex]!.image!} alt="" style={{ position: 'absolute', inset: '0', width: '100%', height: '100%', 'object-fit': 'contain' }} />
               </Show>
-              <SlideView text={state()!.currentText} reference={state()!.reference} display={display()!} hidden={state()!.clear} />
+              <SlideView
+                text={state()!.currentText}
+                reference={state()!.reference}
+                display={{ ...display()!, uppercase: (display()!.uppercase ?? false) && state()!.itemKind === 'song' }}
+                hidden={state()!.clear}
+              />
               <Show when={state()!.black}>
                 <div style={{ position: 'absolute', inset: '0', background: '#000000' }}></div>
               </Show>

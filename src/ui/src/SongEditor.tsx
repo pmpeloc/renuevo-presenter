@@ -2,9 +2,15 @@ import { For, Show, createResource, createSignal } from 'solid-js';
 import { SlideView } from './SlideView';
 import { post } from './lib/api';
 import { splitSlides } from './lib/slides';
-import type { DisplaySettings } from './lib/state';
+import { projectionState, type DisplaySettings } from './lib/state';
 
-const previewDisplay: DisplaySettings = { position: 'middle', blackBox: false, fontFamily: 'Outfit', sizeVh: 16 };
+const previewDisplay = (): DisplaySettings => ({
+  position: 'middle',
+  blackBox: false,
+  fontFamily: 'Outfit',
+  sizeVh: 16,
+  uppercase: projectionState()?.display.uppercase ?? false,
+});
 
 async function fetchSong(id: string) {
   const response = await fetch(`/api/songs/${id}`);
@@ -145,7 +151,7 @@ export function SongEditor(props: { songId?: string; onClose: (saved: boolean) =
                       overflow: 'hidden',
                     }}
                   >
-                    <SlideView text={slide} display={previewDisplay} />
+                    <SlideView text={slide} display={previewDisplay()} />
                     <span style={{ position: 'absolute', top: '4px', left: '8px', 'font-size': '11px', color: '#6E675E' }}>{index() + 1}</span>
                     <Show when={lines > 3}>
                       <span data-too-long style={{ position: 'absolute', top: '4px', right: '8px', 'font-size': '10px', 'font-weight': '700', color: '#E0A100' }}>

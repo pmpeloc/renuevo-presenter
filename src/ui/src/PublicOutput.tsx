@@ -72,7 +72,7 @@ export function PublicOutput() {
             <SlideView
               text={s().currentText}
               reference={s().reference}
-              display={s().display}
+              display={{ ...s().display, uppercase: (s().display.uppercase ?? false) && s().itemKind === 'song' }}
               hidden={s().clear}
             />
             <Show when={s().black}>

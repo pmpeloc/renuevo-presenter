@@ -30,7 +30,7 @@ export function StageOutput() {
         <span style={{ 'font-size': '3vh', 'font-weight': '600', opacity: '0.7' }}>
           {state()?.itemTitle ?? ''}
         </span>
-        <span data-clock style={{ 'font-size': '7vh', 'font-weight': '700', color: '#FF6A1A', 'font-variant-numeric': 'tabular-nums' }}>
+        <span data-clock style={{ 'font-size': '7vh', 'font-weight': '700', color: '#FF6A1A', 'font-variant-numeric': 'tabular-nums', background: '#000000', padding: '0.5vh 1.5vh', 'border-radius': '1vh', 'z-index': '2' }}>
           {now()}
         </span>
       </div>
@@ -47,14 +47,14 @@ export function StageOutput() {
           </div>
         }
       >
-        <div data-current style={{ flex: '1', display: 'flex', 'align-items': 'center', 'font-size': '7.5vh', 'font-weight': '700', 'line-height': '1.25', 'white-space': 'pre-line' }}>
+        <div data-current style={{ flex: '1', display: 'flex', 'align-items': 'center', 'font-size': '7.5vh', 'font-weight': '700', 'line-height': '1.25', 'white-space': 'pre-line', 'text-transform': (state()?.display.uppercase ?? false) && state()?.itemKind === 'song' ? 'uppercase' : 'none' }}>
           {state()?.currentText ?? ''}
         </div>
       </Show>
       <Show when={state()?.nextText}>
         <div style={{ 'border-top': '1px solid #333', padding: '2vh 0 0 0' }}>
           <div style={{ 'font-size': '2vh', 'font-weight': '700', 'letter-spacing': '0.2em', opacity: '0.5' }}>SIGUIENTE</div>
-          <div data-next style={{ 'font-size': '4vh', 'font-weight': '500', opacity: '0.65', 'line-height': '1.25', 'white-space': 'pre-line' }}>
+          <div data-next style={{ 'font-size': '4vh', 'font-weight': '500', opacity: '0.65', 'line-height': '1.25', 'white-space': 'pre-line', 'text-transform': (state()?.display.uppercase ?? false) && state()?.itemKind === 'song' ? 'uppercase' : 'none' }}>
             {state()?.nextText}
           </div>
         </div>

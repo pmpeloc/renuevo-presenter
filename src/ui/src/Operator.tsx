@@ -1,6 +1,7 @@
 import { For, Show, createEffect, createResource, createSignal, onCleanup, untrack } from 'solid-js';
 import { BibleTab } from './BibleTab';
 import { ImportPanel } from './ImportPanel';
+import { MediaPanel } from './MediaPanel';
 import { SlideView } from './SlideView';
 import { SongEditor } from './SongEditor';
 import { post } from './lib/api';
@@ -446,6 +447,13 @@ export function Operator() {
               </button>
             </div>
             <div style={{ position: 'relative', 'aspect-ratio': '16/9', background: '#0a1220', 'border-radius': '10px', overflow: 'hidden', border: '1px solid #38332E' }}>
+              <Show when={state()!.backgroundUrl}>
+                <img
+                  src={state()!.backgroundKind === 'video' ? state()!.backgroundUrl!.replace(/\.mp4$/, '.jpg') : state()!.backgroundUrl!}
+                  alt=""
+                  style={{ position: 'absolute', inset: '0', width: '100%', height: '100%', 'object-fit': 'cover' }}
+                />
+              </Show>
               <SlideView text={state()!.currentText} reference={state()!.reference} display={display()!} hidden={state()!.clear} />
               <Show when={state()!.black}>
                 <div style={{ position: 'absolute', inset: '0', background: '#000000' }}></div>
@@ -454,6 +462,18 @@ export function Operator() {
           </Show>
 
           <div style={{ height: '10px' }}></div>
+          <Show when={state()?.backgroundUrl}>
+            <span style={sectionLabel}>FONDO ACTUAL</span>
+            <div style={{ display: 'flex', 'align-items': 'center', gap: '10px', padding: '8px 10px', 'border-radius': '10px', background: '#1B1917', border: '1px solid #2B2724' }}>
+              <span data-current-bg style={{ flex: '1', 'font-size': '13px', color: '#C9C2B8', overflow: 'hidden', 'text-overflow': 'ellipsis', 'white-space': 'nowrap' }}>
+                {state()!.backgroundKind === 'video' ? 'Video en loop' : 'Imagen'}
+              </span>
+              <button data-clear-bg onClick={() => void post('projection/background', { mediaId: null })} style={{ background: 'none', border: 'none', color: '#8A8279', cursor: 'pointer', 'font-size': '13px', 'font-weight': '600', 'font-family': 'inherit' }}>
+                Quitar
+              </button>
+            </div>
+            <div style={{ height: '10px' }}></div>
+          </Show>
           <span style={sectionLabel}>ESCENARIO</span>
           <div style={{ position: 'relative', 'aspect-ratio': '16/9', background: '#000000', 'border-radius': '10px', border: '1px solid #38332E', display: 'flex', 'flex-direction': 'column', 'justify-content': 'center', gap: '8px', padding: '12px', overflow: 'hidden' }}>
             <span style={{ position: 'absolute', top: '8px', right: '12px', 'font-size': '13px', 'font-weight': '700', color: '#FF6A1A', 'font-variant-numeric': 'tabular-nums' }}>{now()}</span>
@@ -467,6 +487,8 @@ export function Operator() {
           </div>
         </div>
       </div>
+
+      <MediaPanel />
 
       <Show when={editor()}>
         <SongEditor

@@ -9,6 +9,9 @@ public sealed class LocalConfig
     public string? StageDevice { get; set; }
     public DisplaySettings? Display { get; set; }
 
+    // false hasta que una página confirme decodificación HEVC; H.264 es el default seguro.
+    public bool HevcSupported { get; set; }
+
     public static string DefaultPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RenuevoPresenter", "config.json");
 

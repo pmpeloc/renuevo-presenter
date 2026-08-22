@@ -29,6 +29,16 @@ public sealed class Database : IDisposable
                 title TEXT NOT NULL,
                 position INTEGER NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS media (
+                id TEXT PRIMARY KEY,
+                hash TEXT NOT NULL UNIQUE,
+                kind TEXT NOT NULL,
+                original_name TEXT NOT NULL,
+                file TEXT NULL,
+                status TEXT NOT NULL,
+                error TEXT NULL,
+                updated_at TEXT NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS bible_versions (
                 code TEXT PRIMARY KEY,
                 name TEXT NOT NULL

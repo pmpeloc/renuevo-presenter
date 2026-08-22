@@ -21,12 +21,13 @@ public sealed record ProjectionState(
     string? NextText,
     string? Reference,
     string? BackgroundUrl,
+    string? BackgroundKind,
     bool Black,
     bool Clear,
     DisplaySettings Display)
 {
     public static ProjectionState Empty(DisplaySettings display) =>
-        new(null, null, null, [], -1, 0, null, null, null, null, false, false, display);
+        new(null, null, null, [], -1, 0, null, null, null, null, null, false, false, display);
 }
 
 public sealed class ProjectionService
@@ -60,6 +61,9 @@ public sealed class ProjectionService
 
     public void Prev() => Mutate(state =>
         _item is null ? state : Resolve(_item, Math.Max(state.SlideIndex - 1, 0), state));
+
+    public void SetBackground(string? url, string? kind) =>
+        Mutate(state => state with { BackgroundUrl = url, BackgroundKind = kind });
 
     public void SetBlack(bool on) => Mutate(state => state with { Black = on });
 

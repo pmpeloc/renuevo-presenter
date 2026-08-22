@@ -9,6 +9,23 @@ export function PublicOutput() {
       <Show when={state()}>
         {(s) => (
           <>
+            <Show when={s().backgroundUrl && s().backgroundKind === 'video'}>
+              <video
+                data-background
+                src={s().backgroundUrl!}
+                autoplay
+                loop
+                style={{ position: 'absolute', inset: '0', width: '100%', height: '100%', 'object-fit': 'cover' }}
+              ></video>
+            </Show>
+            <Show when={s().backgroundUrl && s().backgroundKind === 'image'}>
+              <img
+                data-background
+                src={s().backgroundUrl!}
+                alt=""
+                style={{ position: 'absolute', inset: '0', width: '100%', height: '100%', 'object-fit': 'cover' }}
+              />
+            </Show>
             <SlideView
               text={s().currentText}
               reference={s().reference}

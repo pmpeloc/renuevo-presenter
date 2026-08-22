@@ -1,6 +1,7 @@
 using RenuevoPresenter.Host.Config;
 using RenuevoPresenter.Host.Data;
 using RenuevoPresenter.Host.Displays;
+using RenuevoPresenter.Host.Media;
 using RenuevoPresenter.Host.Projection;
 using RenuevoPresenter.Host.Server;
 using RenuevoPresenter.Host.Windows;
@@ -30,7 +31,9 @@ internal static class Program
         var songs = new SongStore(db);
         var service = new ServiceStore(db);
         var bibles = new BibleStore(db);
-        var server = StartServer(ResolveWwwroot(), projection, songs, service, bibles, db);
+        var mediaOptions = BuildMedia(db, config, projection);
+        var server = StartServer(ResolveWwwroot(), projection, songs, service, bibles, db, mediaOptions);
+        mediaOptions.Queue.Start();
 
         // Modo para tests E2E: solo el servidor, sin ventanas.
         if (args.Contains("--server-only"))
@@ -41,8 +44,15 @@ internal static class Program
         }
         var uiBase = DevUiBaseOr(server.BaseUri);
 
-        var environment = CoreWebView2Environment.CreateAsync(userDataFolder: Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RenuevoPresenter", "WebView2"))
+        var environment = CoreWebView2Environment.CreateAsync(
+            browserExecutableFolder: null,
+            userDataFolder: Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RenuevoPresenter", "WebView2"),
+            options: new CoreWebView2EnvironmentOptions
+            {
+                // los fondos de video con audio arrancan solos, sin gesto del usuario
+                AdditionalBrowserArguments = "--autoplay-policy=no-user-gesture-required",
+            })
             .GetAwaiter().GetResult();
 
         var displays = Screen.AllScreens
@@ -67,22 +77,59 @@ internal static class Program
         server.DisposeAsync().AsTask().GetAwaiter().GetResult();
     }
 
+    private static AppServer.MediaOptions BuildMedia(Database db, LocalConfig config, ProjectionService projection)
+    {
+        var mediaDir = Path.GetFullPath(Environment.GetEnvironmentVariable("RENUEVO_MEDIA") ?? Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RenuevoPresenter", "media"));
+        var store = new MediaStore(db);
+        var tools = Ffmpeg.ToolsDir();
+        var converter = tools is null ? null : new MediaConverter(tools, mediaDir, () => config.HevcSupported);
+
+        // ponytail: proyección activa = hay slide en vivo y sin pantalla negra; si algún
+        // día hace falta más fino (detectar salidas conectadas), se ajusta acá.
+        var queue = new IngestQueue(store,
+            projectionActive: () => projection.State.SlideIndex >= 0 && !projection.State.Black,
+            convert: async media =>
+            {
+                if (converter is null)
+                {
+                    throw new InvalidOperationException("FFmpeg no disponible (tools/ffmpeg)");
+                }
+                var original = Directory.GetFiles(mediaDir, $"{media.Hash}.orig.*").FirstOrDefault()
+                    ?? Directory.GetFiles(mediaDir, $"{media.Hash}.orig*").FirstOrDefault()
+                    ?? throw new FileNotFoundException("original no encontrado");
+                var file = await converter.ConvertAsync(media, original);
+                File.Delete(original);
+                return file;
+            });
+
+        return new AppServer.MediaOptions(store, queue, mediaDir, supported =>
+        {
+            if (config.HevcSupported != supported)
+            {
+                config.HevcSupported = supported;
+                config.Save();
+            }
+        }, converter);
+    }
+
     // Puerto fijo para que la URL del remoto/editor LAN sea estable; efímero si está ocupado.
     private const int DefaultPort = 7777;
 
     private static AppServer StartServer(
-        string wwwroot, ProjectionService projection, SongStore songs, ServiceStore service, BibleStore bibles, Database db)
+        string wwwroot, ProjectionService projection, SongStore songs, ServiceStore service,
+        BibleStore bibles, Database db, AppServer.MediaOptions media)
     {
         var port = int.TryParse(Environment.GetEnvironmentVariable("RENUEVO_PORT"), out var configured)
             ? configured
             : DefaultPort;
         try
         {
-            return AppServer.StartAsync(wwwroot, port, projection, songs, service, bibles, db).GetAwaiter().GetResult();
+            return AppServer.StartAsync(wwwroot, port, projection, songs, service, bibles, db, media).GetAwaiter().GetResult();
         }
         catch (IOException)
         {
-            return AppServer.StartAsync(wwwroot, port: 0, projection, songs, service, bibles, db).GetAwaiter().GetResult();
+            return AppServer.StartAsync(wwwroot, port: 0, projection, songs, service, bibles, db, media).GetAwaiter().GetResult();
         }
     }
 

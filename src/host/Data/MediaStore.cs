@@ -1,0 +1,102 @@
+using Microsoft.Data.Sqlite;
+
+namespace RenuevoPresenter.Host.Data;
+
+public sealed record MediaRecord(
+    string Id, string Hash, string Kind, string OriginalName, string? File,
+    string Status, string? Error, string UpdatedAt);
+
+public sealed class MediaStore(Database db)
+{
+    public event Action<string>? Changed;
+
+    public MediaRecord Create(string hash, string kind, string originalName)
+    {
+        var media = new MediaRecord(Guid.NewGuid().ToString("N"), hash, kind, originalName, null,
+            "pending", null, Now());
+        lock (db.WriteLock)
+        {
+            using var command = db.Command(
+                """
+                INSERT INTO media (id, hash, kind, original_name, file, status, error, updated_at)
+                VALUES ($id, $hash, $kind, $originalName, NULL, 'pending', NULL, $updatedAt)
+                """);
+            command.Parameters.AddWithValue("$id", media.Id);
+            command.Parameters.AddWithValue("$hash", media.Hash);
+            command.Parameters.AddWithValue("$kind", media.Kind);
+            command.Parameters.AddWithValue("$originalName", media.OriginalName);
+            command.Parameters.AddWithValue("$updatedAt", media.UpdatedAt);
+            command.ExecuteNonQuery();
+        }
+        Changed?.Invoke(media.Id);
+        return media;
+    }
+
+    public void SetProcessing(string id) => SetStatus(id, "processing", file: null, error: null);
+
+    public void SetReady(string id, string file) => SetStatus(id, "ready", file, error: null);
+
+    public void SetError(string id, string error) => SetStatus(id, "error", file: null, error: error);
+
+    private void SetStatus(string id, string status, string? file, string? error)
+    {
+        lock (db.WriteLock)
+        {
+            using var command = db.Command(
+                """
+                UPDATE media SET status = $status, file = COALESCE($file, file), error = $error, updated_at = $updatedAt
+                WHERE id = $id
+                """);
+            command.Parameters.AddWithValue("$id", id);
+            command.Parameters.AddWithValue("$status", status);
+            command.Parameters.AddWithValue("$file", (object?)file ?? DBNull.Value);
+            command.Parameters.AddWithValue("$error", (object?)error ?? DBNull.Value);
+            command.Parameters.AddWithValue("$updatedAt", Now());
+            command.ExecuteNonQuery();
+        }
+        Changed?.Invoke(id);
+    }
+
+    public MediaRecord? Get(string id) => QueryOne("id = $value", id);
+
+    public MediaRecord? GetByHash(string hash) => QueryOne("hash = $value", hash);
+
+    public MediaRecord? NextPending()
+    {
+        using var command = db.Command(
+            $"SELECT {Columns} FROM media WHERE status = 'pending' ORDER BY updated_at, id LIMIT 1");
+        using var reader = command.ExecuteReader();
+        return reader.Read() ? Map(reader) : null;
+    }
+
+    public IReadOnlyList<MediaRecord> List(string kind)
+    {
+        using var command = db.Command(
+            $"SELECT {Columns} FROM media WHERE kind = $kind ORDER BY updated_at DESC, id DESC");
+        command.Parameters.AddWithValue("$kind", kind);
+        using var reader = command.ExecuteReader();
+        var results = new List<MediaRecord>();
+        while (reader.Read())
+        {
+            results.Add(Map(reader));
+        }
+        return results;
+    }
+
+    private const string Columns = "id, hash, kind, original_name, file, status, error, updated_at";
+
+    private MediaRecord? QueryOne(string where, string value)
+    {
+        using var command = db.Command($"SELECT {Columns} FROM media WHERE {where}");
+        command.Parameters.AddWithValue("$value", value);
+        using var reader = command.ExecuteReader();
+        return reader.Read() ? Map(reader) : null;
+    }
+
+    private static MediaRecord Map(SqliteDataReader reader) => new(
+        reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3),
+        reader.IsDBNull(4) ? null : reader.GetString(4), reader.GetString(5),
+        reader.IsDBNull(6) ? null : reader.GetString(6), reader.GetString(7));
+
+    private static string Now() => DateTime.UtcNow.ToString("O");
+}

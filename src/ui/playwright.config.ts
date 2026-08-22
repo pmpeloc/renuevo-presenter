@@ -14,6 +14,6 @@ export default defineConfig({
     command: '..\\host\\bin\\Debug\\net10.0-windows\\RenuevoPresenter.Host.exe --server-only',
     url: 'http://127.0.0.1:7788/healthz',
     reuseExistingServer: true,
-    env: { RENUEVO_PORT: '7788', RENUEVO_DB: 'e2e-library.db' },
+    env: { RENUEVO_PORT: '7788', RENUEVO_DB: 'e2e-library.db', RENUEVO_MEDIA: 'e2e-media' },
   },
 });

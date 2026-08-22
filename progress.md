@@ -126,3 +126,37 @@ de verificación ejecutada en la sesión.
   en FreeShow real).
 - Suite completa: dotnet 46/46, vitest 13/13, Playwright 16/16 con
   screenshots revisados, `git diff --check` limpio.
+
+## Etapa 5 — Medios, cola FFmpeg y fondos — CERRADA (2026-08-22)
+
+- FFmpeg 9.0.1 essentials descargado a `tools/ffmpeg` (gitignored; el
+  instalador lo empaquetará en etapa 9).
+- `MediaStore` (hash único, estados pending/processing/ready/error) +
+  `IngestQueue` (FIFO en background, pausada con proyección activa,
+  errores no frenan la cola) + `MediaConverter` real: video →
+  x265 CRF 22 máx 1080p30 AAC 128k con `-tag:v hvc1` (H.264 mientras la
+  máquina no confirme HEVC — default seguro, la página reporta
+  `canPlayType` a `/api/system/hevc` y queda en config), imagen → WebP
+  q82 lado mayor 1920, miniatura jpg para videos, progreso parseado del
+  stderr y difundido por WS (throttle 400 ms). Argumentos siempre
+  separados (ArgumentList), sin shell.
+- API: `/api/media` (list), `/api/media/upload` (multipart, dedupe por
+  SHA-256, original borrado tras convertir), `/api/projection/background`
+  (fondo al vuelo por mediaId, null lo quita), estáticos en `/media`.
+- UI: footer con pestañas Videos/Imágenes, agregar + drag&drop, progreso
+  visible, EN USO, clic proyecta/quita fondo; salida pública renderiza
+  video en loop con audio (autoplay habilitado por argumento de WebView2)
+  o imagen; preview del operador muestra el fondo; caja FONDO ACTUAL con
+  Quitar.
+- Bug real encontrado por E2E y corregido en la causa: el gate de
+  "proyección activa" usaba `ItemId` (que puede ser null con ítems sin
+  id); ahora usa `SlideIndex >= 0 && !Black`. Fix adicional:
+  `RENUEVO_MEDIA` relativa rompía PhysicalFileProvider (GetFullPath).
+- TDD: RED registrados (CS0234 Media inexistente), GREEN 56/56 incluyendo
+  conversión real verificada con ffprobe (h264+aac, webp 1920px,
+  miniatura, progreso creciente).
+- Pendiente físico para la mañana: ver el video de fondo reproduciéndose
+  con audio en la app real (el Chromium de Playwright no trae códecs
+  h264; las aserciones cubren elemento/src/loop).
+- Suite completa: dotnet 56/56, vitest 13/13, Playwright 19/19,
+  `git diff --check` limpio.

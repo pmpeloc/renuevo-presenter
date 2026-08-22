@@ -25,14 +25,22 @@ public sealed class AppServer : IAsyncDisposable
         BaseUri = baseUri;
     }
 
+    public sealed record MediaOptions(
+        MediaStore Store,
+        Media.IngestQueue Queue,
+        string MediaDir,
+        Action<bool> SetHevcSupported,
+        Media.MediaConverter? Converter = null);
+
     public static async Task<AppServer> StartAsync(
         string wwwroot, int port,
         ProjectionService? projection = null, SongStore? songs = null, ServiceStore? service = null,
-        BibleStore? bibles = null, Database? db = null)
+        BibleStore? bibles = null, Database? db = null, MediaOptions? media = null)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { WebRootPath = wwwroot });
         builder.Logging.ClearProviders();
         builder.WebHost.UseUrls($"http://127.0.0.1:{port}");
+        builder.WebHost.ConfigureKestrel(kestrel => kestrel.Limits.MaxRequestBodySize = null);
 
         var app = builder.Build();
         app.MapGet("/healthz", () => "ok");
@@ -57,6 +65,10 @@ public sealed class AppServer : IAsyncDisposable
         if (songs is not null && db is not null)
         {
             MapImport(app, songs, db);
+        }
+        if (media is not null && projection is not null)
+        {
+            MapMedia(app, media, projection, hub);
         }
 
         app.UseDefaultFiles();
@@ -217,6 +229,101 @@ public sealed class AppServer : IAsyncDisposable
             }
             var verses = Import.BibleImporter.Import(db, request.Path, request.Code, request.Name);
             return Results.Ok(new { verses });
+        });
+    }
+
+    private sealed record BackgroundRequest(string? MediaId);
+    private sealed record HevcRequest(bool Supported);
+
+    private static readonly string[] VideoExtensions = [".mp4", ".mov", ".avi", ".mkv", ".webm", ".m4v", ".wmv"];
+    private static readonly string[] ImageExtensions = [".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif"];
+
+    private static void MapMedia(WebApplication app, MediaOptions media, ProjectionService projection, Hub hub)
+    {
+        media.Store.Changed += id => hub.Broadcast(new { type = "media", id });
+        if (media.Converter is not null)
+        {
+            var lastSent = new System.Collections.Concurrent.ConcurrentDictionary<string, DateTime>();
+            media.Converter.Progress += (id, progress) =>
+            {
+                var now = DateTime.UtcNow;
+                if (progress >= 1 || !lastSent.TryGetValue(id, out var last) || (now - last).TotalMilliseconds > 400)
+                {
+                    lastSent[id] = now;
+                    hub.Broadcast(new { type = "mediaProgress", id, progress });
+                }
+            };
+        }
+
+        Directory.CreateDirectory(media.MediaDir);
+        app.UseStaticFiles(new StaticFileOptions
+        {
+            RequestPath = "/media",
+            FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(media.MediaDir),
+        });
+
+        app.MapGet("/api/media", (string kind) => media.Store.List(kind));
+
+        app.MapPost("/api/media/upload", async (HttpRequest request) =>
+        {
+            var form = await request.ReadFormAsync();
+            var accepted = 0;
+            var rejected = new List<string>();
+            foreach (var file in form.Files)
+            {
+                var extension = Path.GetExtension(file.FileName).ToLowerInvariant();
+                var kind = VideoExtensions.Contains(extension) ? "video"
+                    : ImageExtensions.Contains(extension) ? "image" : null;
+                if (kind is null)
+                {
+                    rejected.Add(file.FileName);
+                    continue;
+                }
+                var temp = Path.Combine(media.MediaDir, $"upload-{Guid.NewGuid():N}{extension}");
+                await using (var target = File.Create(temp))
+                {
+                    await file.CopyToAsync(target);
+                }
+                string hash;
+                await using (var source = File.OpenRead(temp))
+                {
+                    hash = Convert.ToHexStringLower(
+                        await System.Security.Cryptography.SHA256.HashDataAsync(source));
+                }
+                if (media.Store.GetByHash(hash) is not null)
+                {
+                    File.Delete(temp);
+                    accepted++; // ya estaba: no se reprocesa
+                    continue;
+                }
+                File.Move(temp, Path.Combine(media.MediaDir, $"{hash}.orig{extension}"));
+                media.Store.Create(hash, kind, file.FileName);
+                accepted++;
+            }
+            media.Queue.Poke();
+            return Results.Ok(new { accepted, rejected });
+        });
+
+        app.MapPost("/api/projection/background", (BackgroundRequest request) =>
+        {
+            if (request.MediaId is null)
+            {
+                projection.SetBackground(null, null);
+                return Results.Ok();
+            }
+            var record = media.Store.Get(request.MediaId);
+            if (record is not { Status: "ready", File: { } file })
+            {
+                return Results.BadRequest("media not ready");
+            }
+            projection.SetBackground($"/media/{file}", record.Kind);
+            return Results.Ok();
+        });
+
+        app.MapPost("/api/system/hevc", (HevcRequest request) =>
+        {
+            media.SetHevcSupported(request.Supported);
+            return Results.Ok();
         });
     }
 

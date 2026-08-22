@@ -1,0 +1,74 @@
+using RenuevoPresenter.Host.Data;
+using RenuevoPresenter.Host.Media;
+
+namespace RenuevoPresenter.Host.Tests.Media;
+
+public class IngestQueueTests : IDisposable
+{
+    private readonly string _dbPath = Path.Combine(Path.GetTempPath(), "renuevo-tests", $"{Guid.NewGuid():N}.db");
+    private readonly Database _db;
+    private readonly MediaStore _store;
+    private bool _active;
+    private readonly List<string> _converted = [];
+
+    public IngestQueueTests()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(_dbPath)!);
+        _db = new Database(_dbPath);
+        _store = new MediaStore(_db);
+    }
+
+    public void Dispose()
+    {
+        _db.Dispose();
+        File.Delete(_dbPath);
+    }
+
+    private IngestQueue Queue(Func<MediaRecord, Task<string>>? convert = null) =>
+        new(_store, () => _active, media =>
+        {
+            _converted.Add(media.Hash);
+            return convert is null ? Task.FromResult($"{media.Hash}.out") : convert(media);
+        });
+
+    [Fact]
+    public async Task ProcessPending_ConvertsInOrder_AndMarksReady()
+    {
+        var a = _store.Create("h1", "video", "a.mp4");
+        var b = _store.Create("h2", "image", "b.jpg");
+
+        await Queue().ProcessPendingAsync();
+
+        Assert.Equal(["h1", "h2"], _converted);
+        Assert.Equal("ready", _store.Get(a.Id)!.Status);
+        Assert.Equal("h1.out", _store.Get(a.Id)!.File);
+        Assert.Equal("ready", _store.Get(b.Id)!.Status);
+    }
+
+    [Fact]
+    public async Task WhileProjectionActive_NothingIsProcessed()
+    {
+        _store.Create("h1", "video", "a.mp4");
+        _active = true;
+
+        await Queue().ProcessPendingAsync();
+
+        Assert.Empty(_converted);
+        Assert.NotNull(_store.NextPending());
+    }
+
+    [Fact]
+    public async Task ConversionError_MarksErrorAndContinues()
+    {
+        var bad = _store.Create("malo", "video", "a.mp4");
+        var good = _store.Create("bueno", "video", "b.mp4");
+
+        await Queue(media => media.Hash == "malo"
+            ? Task.FromException<string>(new InvalidOperationException("codec"))
+            : Task.FromResult($"{media.Hash}.out")).ProcessPendingAsync();
+
+        Assert.Equal("error", _store.Get(bad.Id)!.Status);
+        Assert.Contains("codec", _store.Get(bad.Id)!.Error);
+        Assert.Equal("ready", _store.Get(good.Id)!.Status);
+    }
+}

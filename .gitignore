@@ -11,3 +11,4 @@ src/ui/coverage/
 src/ui/test-results/
 src/ui/playwright-report/
 src/ui/e2e-library.db*
+src/ui/e2e-media/

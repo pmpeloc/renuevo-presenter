@@ -73,7 +73,7 @@ export function StageOutput() {
     >
       <div style={{ display: 'flex', 'justify-content': 'space-between', 'align-items': 'center' }}>
         <span data-current-label style={sectionLabel}>ACTUAL</span>
-        <span data-clock style={{ 'font-size': '28vh', 'font-weight': '700', color: '#FF6A1A', 'font-variant-numeric': 'tabular-nums', 'line-height': '1', background: '#000000', padding: '0.5vh 1.5vh', 'border-radius': '1vh', 'z-index': '2' }}>
+        <span data-clock style={{ 'font-size': '14vh', 'font-weight': '700', color: '#FF6A1A', 'font-variant-numeric': 'tabular-nums', 'line-height': '1', background: '#000000', padding: '0.5vh 1.5vh', 'border-radius': '1vh', 'z-index': '2' }}>
           {now()}
         </span>
       </div>

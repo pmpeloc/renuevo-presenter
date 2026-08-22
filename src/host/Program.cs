@@ -29,7 +29,8 @@ internal static class Program
         var db = new Database(Environment.GetEnvironmentVariable("RENUEVO_DB") ?? Database.DefaultPath);
         var songs = new SongStore(db);
         var service = new ServiceStore(db);
-        var server = StartServer(ResolveWwwroot(), projection, songs, service);
+        var bibles = new BibleStore(db);
+        var server = StartServer(ResolveWwwroot(), projection, songs, service, bibles, db);
 
         // Modo para tests E2E: solo el servidor, sin ventanas.
         if (args.Contains("--server-only"))
@@ -69,18 +70,19 @@ internal static class Program
     // Puerto fijo para que la URL del remoto/editor LAN sea estable; efímero si está ocupado.
     private const int DefaultPort = 7777;
 
-    private static AppServer StartServer(string wwwroot, ProjectionService projection, SongStore songs, ServiceStore service)
+    private static AppServer StartServer(
+        string wwwroot, ProjectionService projection, SongStore songs, ServiceStore service, BibleStore bibles, Database db)
     {
         var port = int.TryParse(Environment.GetEnvironmentVariable("RENUEVO_PORT"), out var configured)
             ? configured
             : DefaultPort;
         try
         {
-            return AppServer.StartAsync(wwwroot, port, projection, songs, service).GetAwaiter().GetResult();
+            return AppServer.StartAsync(wwwroot, port, projection, songs, service, bibles, db).GetAwaiter().GetResult();
         }
         catch (IOException)
         {
-            return AppServer.StartAsync(wwwroot, port: 0, projection, songs, service).GetAwaiter().GetResult();
+            return AppServer.StartAsync(wwwroot, port: 0, projection, songs, service, bibles, db).GetAwaiter().GetResult();
         }
     }
 

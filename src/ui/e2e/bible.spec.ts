@@ -1,0 +1,80 @@
+import { expect, test } from '@playwright/test';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+const base = 'http://127.0.0.1:7788';
+
+async function api(path: string, body: unknown = {}) {
+  const response = await fetch(`${base}/api/${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) throw new Error(`${path}: ${response.status}`);
+  const text = await response.text();
+  return text ? JSON.parse(text) : null;
+}
+
+const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<bible translation="Prueba">
+  <testament name="New">
+    <book number="43">
+      <chapter number="3">
+        <verse number="16">Porque de tal manera amó Dios al mundo</verse>
+        <verse number="17">Porque no envió Dios a su Hijo para condenar al mundo</verse>
+        <verse number="18">El que en él cree no es condenado</verse>
+      </chapter>
+    </book>
+  </testament>
+</bible>`;
+
+test.beforeAll(async () => {
+  mkdirSync('test-results', { recursive: true });
+  const path = resolve('test-results/e2e-bible.xml');
+  writeFileSync(path, xml, 'utf8');
+  await api('import/bible', { path, code: 'PRUEBA', name: 'Versión de prueba' });
+  await api('import/bible', { path, code: 'OTRA', name: 'Otra versión' });
+});
+
+test('la pestaña Biblias proyecta un versículo con su referencia', async ({ page }) => {
+  await page.goto('/operator');
+  await page.locator('[data-tab="bible"]').click();
+  await expect(page.locator('[data-version="PRUEBA"]')).toBeVisible();
+
+  const cards = page.locator('[data-verse-card]');
+  await expect(cards).toHaveCount(3);
+  await cards.nth(1).click();
+  await expect(page.locator('[data-live-pill]')).toContainText('Juan 3 · 2/3');
+  await expect(cards.nth(1).locator('[data-live-chip]')).toBeVisible();
+  await page.screenshot({ path: 'test-results/bible-tab.png' });
+});
+
+test('buscar por referencia salta al versículo', async ({ page }) => {
+  await page.goto('/operator');
+  await page.locator('[data-tab="bible"]').click();
+  await page.locator('[data-bible-search]').fill('jn 3 18');
+  const highlighted = page.locator('[data-verse-card]', { hasText: 'no es condenado' });
+  await expect(highlighted).toHaveCSS('border-color', 'rgb(163, 155, 144)');
+});
+
+test('buscar por texto lista coincidencias y navega', async ({ page }) => {
+  await page.goto('/operator');
+  await page.locator('[data-tab="bible"]').click();
+  await page.locator('[data-bible-search]').fill('condenar al mundo');
+  const match = page.locator('[data-match]');
+  await expect(match).toHaveCount(1);
+  await expect(match).toContainText('Juan 3:17');
+  await match.click();
+  await expect(page.locator('[data-verse-card]')).toHaveCount(3);
+});
+
+test('cambiar de versión conserva el pasaje en vivo', async ({ page }) => {
+  await page.goto('/operator');
+  await page.locator('[data-tab="bible"]').click();
+  await page.locator('[data-verse-card]').nth(1).click();
+  await expect(page.locator('[data-live-pill]')).toContainText('Juan 3 · 2/3');
+
+  await page.locator('[data-version="OTRA"]').click();
+  await expect(page.locator('[data-live-pill]')).toContainText('Juan 3 · 2/3');
+  await expect(page.locator('[data-verse-card]').nth(1).locator('[data-live-chip]')).toBeVisible();
+});

@@ -27,7 +27,8 @@ public sealed class AppServer : IAsyncDisposable
 
     public static async Task<AppServer> StartAsync(
         string wwwroot, int port,
-        ProjectionService? projection = null, SongStore? songs = null, ServiceStore? service = null)
+        ProjectionService? projection = null, SongStore? songs = null, ServiceStore? service = null,
+        BibleStore? bibles = null, Database? db = null)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { WebRootPath = wwwroot });
         builder.Logging.ClearProviders();
@@ -48,6 +49,14 @@ public sealed class AppServer : IAsyncDisposable
         if (service is not null)
         {
             MapService(app, service, songs, hub);
+        }
+        if (bibles is not null)
+        {
+            MapBibles(app, bibles);
+        }
+        if (songs is not null && db is not null)
+        {
+            MapImport(app, songs, db);
         }
 
         app.UseDefaultFiles();
@@ -180,6 +189,35 @@ public sealed class AppServer : IAsyncDisposable
         app.MapDelete("/api/service/{id}", (string id) => { service.Remove(id); return Results.Ok(); });
         app.MapPost("/api/service/clear", () => { service.Clear(); return Results.Ok(); });
         app.MapPost("/api/service/reorder", (ReorderRequest request) => { service.Reorder(request.Ids); return Results.Ok(); });
+    }
+
+    private sealed record FreeShowImportRequest(string Directory);
+    private sealed record BibleImportRequest(string Path, string Code, string Name);
+
+    private static void MapBibles(WebApplication app, BibleStore bibles)
+    {
+        app.MapGet("/api/bibles", () => bibles.Versions());
+        app.MapGet("/api/bibles/{code}/books", (string code) => bibles.Books(code));
+        app.MapGet("/api/bibles/{code}/books/{book:int}/chapters/{chapter:int}",
+            (string code, int book, int chapter) => bibles.Verses(code, book, chapter));
+        app.MapGet("/api/bibles/{code}/search", (string code, string q) => bibles.Search(code, q));
+    }
+
+    private static void MapImport(WebApplication app, SongStore songs, Database db)
+    {
+        app.MapPost("/api/import/freeshow", (FreeShowImportRequest request) =>
+            !Directory.Exists(request.Directory)
+                ? Results.BadRequest("directory not found")
+                : Results.Ok(Import.FreeShowImporter.ImportDirectory(request.Directory, songs)));
+        app.MapPost("/api/import/bible", (BibleImportRequest request) =>
+        {
+            if (!File.Exists(request.Path))
+            {
+                return Results.BadRequest("file not found");
+            }
+            var verses = Import.BibleImporter.Import(db, request.Path, request.Code, request.Name);
+            return Results.Ok(new { verses });
+        });
     }
 
     private static async Task PumpAsync(WebSocket socket, Hub hub, object initialEnvelope, CancellationToken aborted)

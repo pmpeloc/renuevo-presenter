@@ -1,4 +1,6 @@
 import { For, Show, createEffect, createResource, createSignal, onCleanup, untrack } from 'solid-js';
+import { BibleTab } from './BibleTab';
+import { ImportPanel } from './ImportPanel';
 import { SlideView } from './SlideView';
 import { SongEditor } from './SongEditor';
 import { post } from './lib/api';
@@ -169,8 +171,9 @@ export function Operator() {
     void post('service/reorder', { ids });
   };
 
-  // --- editor ---
+  // --- editor e importación ---
   const [editor, setEditor] = createSignal<{ songId?: string } | null>(null);
+  const [importOpen, setImportOpen] = createSignal(false);
 
   const [tab, setTab] = createSignal<'songs' | 'bible' | 'pptx'>('songs');
   const display = () => state()?.display;
@@ -269,9 +272,14 @@ export function Operator() {
           <div style={{ 'margin-top': '14px', 'border-top': '1px solid #2B2724', display: 'flex', 'flex-direction': 'column', flex: '1', 'min-height': '0' }}>
             <div style={{ display: 'flex', 'align-items': 'center', 'justify-content': 'space-between', padding: '14px 16px 8px 16px' }}>
               <span style={sectionLabel}>CANCIONES</span>
-              <button data-new-song style={{ ...button, height: '30px', padding: '0 10px', 'font-size': '13px' }} onClick={() => setEditor({})}>
-                + Nueva
-              </button>
+              <div style={{ display: 'flex', gap: '6px' }}>
+                <button data-open-import style={{ ...button, height: '30px', padding: '0 10px', 'font-size': '13px', color: '#A39B90' }} onClick={() => setImportOpen(true)}>
+                  Importar
+                </button>
+                <button data-new-song style={{ ...button, height: '30px', padding: '0 10px', 'font-size': '13px' }} onClick={() => setEditor({})}>
+                  + Nueva
+                </button>
+              </div>
             </div>
             <div style={{ padding: '0 10px' }}>
               <input
@@ -364,7 +372,10 @@ export function Operator() {
             </div>
           </Show>
 
-          <Show when={tab() === 'songs'} fallback={<div style={{ display: 'grid', 'place-items': 'center', flex: '1', color: '#6E675E', 'font-size': '15px' }}>{tab() === 'bible' ? 'Biblias — próxima etapa' : 'Presentaciones — próxima etapa'}</div>}>
+          <Show when={tab() === 'bible'}>
+            <BibleTab />
+          </Show>
+          <Show when={tab() === 'songs'} fallback={<Show when={tab() === 'pptx'}><div style={{ display: 'grid', 'place-items': 'center', flex: '1', color: '#6E675E', 'font-size': '15px' }}>Presentaciones — próxima etapa</div></Show>}>
             <div style={{ display: 'grid', 'grid-template-columns': 'repeat(3, minmax(0, 1fr))', gap: '12px', padding: '14px 16px', 'overflow-y': 'auto', 'align-content': 'start' }}>
               <For each={gridSlides()}>
                 {(slide, index) => {
@@ -462,6 +473,9 @@ export function Operator() {
           songId={editor()!.songId}
           onClose={() => setEditor(null)}
         />
+      </Show>
+      <Show when={importOpen()}>
+        <ImportPanel onClose={() => setImportOpen(false)} />
       </Show>
     </div>
   );

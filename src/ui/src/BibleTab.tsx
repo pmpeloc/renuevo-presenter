@@ -1,0 +1,216 @@
+import { For, Show, createEffect, createResource, createSignal, untrack } from 'solid-js';
+import { SlideView } from './SlideView';
+import { post } from './lib/api';
+import { projectionState } from './lib/state';
+
+interface Version {
+  code: string;
+  name: string;
+}
+
+interface Book {
+  number: number;
+  name: string;
+  chapters: number;
+}
+
+interface Verse {
+  book: number;
+  chapter: number;
+  verse: number;
+  text: string;
+}
+
+interface SearchResult {
+  target: { book: number; chapter: number; verse: number | null } | null;
+  matches: Verse[];
+}
+
+const getJson = async <T,>(url: string): Promise<T> => (await fetch(url)).json() as Promise<T>;
+
+const liveId = (version: string, book: number, chapter: number) => `bible:${version}:${book}:${chapter}`;
+
+export function BibleTab() {
+  const state = projectionState;
+  const [versions] = createResource(() => getJson<Version[]>('/api/bibles'));
+  const [version, setVersion] = createSignal<string | null>(null);
+  createEffect(() => {
+    if (!version() && versions()?.length) setVersion(versions()![0].code);
+  });
+
+  const [books] = createResource(version, (v) => getJson<Book[]>(`/api/bibles/${v}/books`));
+  const [book, setBook] = createSignal(43); // Juan por defecto
+  const [chapter, setChapter] = createSignal(3);
+  const [highlight, setHighlight] = createSignal<number | null>(null);
+
+  const [verses] = createResource(
+    () => (version() ? { v: version()!, b: book(), c: chapter() } : null),
+    ({ v, b, c }) => getJson<Verse[]>(`/api/bibles/${v}/books/${b}/chapters/${c}`),
+  );
+
+  const [query, setQuery] = createSignal('');
+  const [searchResult] = createResource(
+    () => (query().trim().length >= 3 && version() ? { v: version()!, q: query().trim() } : null),
+    ({ v, q }) => getJson<SearchResult>(`/api/bibles/${v}/search?q=${encodeURIComponent(q)}`),
+  );
+  createEffect(() => {
+    const target = searchResult()?.target;
+    if (target) {
+      setBook(target.book);
+      setChapter(target.chapter);
+      setHighlight(target.verse);
+    }
+  });
+
+  const bookName = (n: number) => books()?.find((b) => b.number === n)?.name ?? `Libro ${n}`;
+  const reference = (verse: Verse) => `${bookName(verse.book)} ${verse.chapter}:${verse.verse} · ${version()}`;
+
+  const project = (index: number, list: Verse[]) => {
+    void post('projection/live', {
+      id: liveId(version()!, book(), chapter()),
+      title: `${bookName(book())} ${chapter()}`,
+      kind: 'bible',
+      slides: list.map((verse) => ({ text: verse.text, reference: reference(verse) })),
+      index,
+    });
+  };
+
+  // Cambiar de versión conserva el pasaje; si el capítulo está en vivo, lo re-proyecta en la versión nueva.
+  const switchVersion = async (code: string) => {
+    const wasLive = state()?.itemId === liveId(untrack(version)!, untrack(book), untrack(chapter));
+    setVersion(code);
+    if (wasLive) {
+      const list = await getJson<Verse[]>(`/api/bibles/${code}/books/${untrack(book)}/chapters/${untrack(chapter)}`);
+      const index = Math.min(state()?.slideIndex ?? 0, list.length - 1);
+      void post('projection/live', {
+        id: liveId(code, untrack(book), untrack(chapter)),
+        title: `${bookName(untrack(book))} ${untrack(chapter)}`,
+        kind: 'bible',
+        slides: list.map((verse) => ({
+          text: verse.text,
+          reference: `${bookName(verse.book)} ${verse.chapter}:${verse.verse} · ${code}`,
+        })),
+        index,
+      });
+    }
+  };
+
+  const isChapterLive = () => state()?.itemId === liveId(version() ?? '', book(), chapter());
+  const select = {
+    height: '40px',
+    background: '#1E1B18',
+    border: '1px solid #38332E',
+    'border-radius': '10px',
+    color: '#F4F1EC',
+    'font-size': '15px',
+    'font-weight': '600',
+    padding: '0 10px',
+    'font-family': 'inherit',
+  };
+
+  return (
+    <div style={{ display: 'flex', 'flex-direction': 'column', flex: '1', 'min-height': '0' }}>
+      <div style={{ display: 'flex', 'align-items': 'center', gap: '10px', padding: '12px 16px 0 16px', 'flex-wrap': 'wrap' }}>
+        <div style={{ display: 'flex', gap: '6px' }}>
+          <For each={versions() ?? []}>
+            {(v) => (
+              <button
+                data-version={v.code}
+                title={v.name}
+                onClick={() => void switchVersion(v.code)}
+                style={{
+                  height: '38px',
+                  padding: '0 14px',
+                  'border-radius': '999px',
+                  border: version() === v.code ? '1px solid #FF6A1A' : '1px solid #38332E',
+                  background: version() === v.code ? '#FF6A1A' : '#1E1B18',
+                  color: version() === v.code ? '#131110' : '#C9C2B8',
+                  'font-size': '14px',
+                  'font-weight': '700',
+                  cursor: 'pointer',
+                  'font-family': 'inherit',
+                }}
+              >
+                {v.code}
+              </button>
+            )}
+          </For>
+        </div>
+        <Show when={(books()?.length ?? 0) > 0}>
+          <select data-book style={select} value={book()} onChange={(e) => { setBook(Number(e.currentTarget.value)); setChapter(1); setHighlight(null); }}>
+            <For each={books()!}>{(b) => <option value={b.number} selected={b.number === book()}>{b.name}</option>}</For>
+          </select>
+          <select data-chapter style={select} value={chapter()} onChange={(e) => { setChapter(Number(e.currentTarget.value)); setHighlight(null); }}>
+            <For each={Array.from({ length: books()!.find((b) => b.number === book())?.chapters ?? 0 }, (_, i) => i + 1)}>
+              {(c) => <option value={c} selected={c === chapter()}>{c}</option>}
+            </For>
+          </select>
+        </Show>
+        <input
+          data-bible-search
+          placeholder='Buscar referencia o texto… (ej: "Juan 3:16" o "de tal manera amó")'
+          value={query()}
+          onInput={(e) => setQuery(e.currentTarget.value)}
+          style={{ flex: '1', 'min-width': '220px', height: '40px', background: '#1E1B18', border: '1px solid #38332E', 'border-radius': '10px', color: '#F4F1EC', 'font-size': '14px', padding: '0 12px', 'font-family': 'inherit' }}
+        />
+      </div>
+
+      <Show when={(searchResult()?.matches?.length ?? 0) > 0}>
+        <div style={{ display: 'flex', 'flex-direction': 'column', gap: '2px', margin: '10px 16px 0 16px', 'max-height': '160px', 'overflow-y': 'auto', background: '#1B1917', border: '1px solid #2B2724', 'border-radius': '10px', padding: '6px' }}>
+          <For each={searchResult()!.matches}>
+            {(match) => (
+              <div
+                data-match
+                onClick={() => {
+                  setBook(match.book);
+                  setChapter(match.chapter);
+                  setHighlight(match.verse);
+                  setQuery('');
+                }}
+                style={{ display: 'flex', gap: '10px', padding: '8px 10px', 'border-radius': '8px', cursor: 'pointer', 'align-items': 'baseline' }}
+              >
+                <span style={{ 'font-size': '13px', 'font-weight': '700', color: '#FF6A1A', 'white-space': 'nowrap' }}>
+                  {bookName(match.book)} {match.chapter}:{match.verse}
+                </span>
+                <span style={{ 'font-size': '13px', color: '#C9C2B8', overflow: 'hidden', 'text-overflow': 'ellipsis', 'white-space': 'nowrap' }}>{match.text}</span>
+              </div>
+            )}
+          </For>
+        </div>
+      </Show>
+
+      <div style={{ display: 'grid', 'grid-template-columns': 'repeat(3, minmax(0, 1fr))', gap: '12px', padding: '14px 16px', 'overflow-y': 'auto', 'align-content': 'start', flex: '1' }}>
+        <For each={verses() ?? []}>
+          {(verse, index) => {
+            const isLive = () => isChapterLive() && state()?.slideIndex === index();
+            return (
+              <div
+                data-verse-card
+                onClick={() => project(index(), verses()!)}
+                style={{
+                  position: 'relative',
+                  'aspect-ratio': '16/9',
+                  background: isLive() ? '#26201A' : '#1E1B18',
+                  border: isLive() ? '2px solid #FF6A1A' : highlight() === verse.verse ? '2px solid #A39B90' : '1px solid #2B2724',
+                  'border-radius': '10px',
+                  overflow: 'hidden',
+                  cursor: 'pointer',
+                }}
+              >
+                <SlideView text={verse.text} display={{ position: 'middle', blackBox: false, fontFamily: 'Outfit', sizeVh: 11 }} />
+                <span style={{ position: 'absolute', top: '6px', left: '10px', 'font-size': '12px', 'font-weight': '700', color: isLive() ? '#FF6A1A' : '#6E675E' }}>
+                  {bookName(book())} {chapter()}:{verse.verse}
+                </span>
+                <Show when={isLive()}>
+                  <span data-live-chip style={{ position: 'absolute', top: '6px', right: '8px', padding: '3px 9px', 'border-radius': '999px', background: '#FF6A1A', color: '#131110', 'font-size': '11px', 'font-weight': '800' }}>
+                    EN VIVO
+                  </span>
+                </Show>
+              </div>
+            );
+          }}
+        </For>
+      </div>
+    </div>
+  );
+}

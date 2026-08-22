@@ -29,6 +29,19 @@ public sealed class Database : IDisposable
                 title TEXT NOT NULL,
                 position INTEGER NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS bible_versions (
+                code TEXT PRIMARY KEY,
+                name TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS bible_verses (
+                version TEXT NOT NULL,
+                book INTEGER NOT NULL,
+                chapter INTEGER NOT NULL,
+                verse INTEGER NOT NULL,
+                text TEXT NOT NULL,
+                text_norm TEXT NOT NULL,
+                PRIMARY KEY (version, book, chapter, verse)
+            );
             """);
     }
 

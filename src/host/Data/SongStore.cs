@@ -13,7 +13,7 @@ public sealed class SongStore(Database db)
     /// <summary>Se dispara con el id de la canción creada/actualizada/borrada.</summary>
     public event Action<string>? Changed;
 
-    public SongRecord Create(string title, string lyrics)
+    public SongRecord Create(string title, string lyrics, bool notify = true)
     {
         var song = new SongRecord(Guid.NewGuid().ToString("N"), title, lyrics, Now());
         lock (db.WriteLock)
@@ -26,8 +26,22 @@ public sealed class SongStore(Database db)
             Bind(command, song);
             command.ExecuteNonQuery();
         }
-        Changed?.Invoke(song.Id);
+        if (notify)
+        {
+            Changed?.Invoke(song.Id);
+        }
         return song;
+    }
+
+    /// <summary>Aviso único al final de una importación masiva.</summary>
+    public void NotifyBulkChange() => Changed?.Invoke("");
+
+    public bool ExistsByTitle(string title)
+    {
+        using var command = db.Command(
+            "SELECT 1 FROM songs WHERE title_norm = $title AND deleted_at IS NULL LIMIT 1");
+        command.Parameters.AddWithValue("$title", Normalize(title.Trim()));
+        return command.ExecuteScalar() is not null;
     }
 
     public void Update(string id, string title, string lyrics)

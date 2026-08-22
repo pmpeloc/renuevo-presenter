@@ -95,3 +95,34 @@ de verificación ejecutada en la sesión.
 - Suite completa: dotnet 35/35, vitest 13/13, Playwright 12/12 en serie
   (workers:1 por estado compartido; DB e2e aislada), screenshots del
   operador revisados, `git diff --check` limpio.
+
+## Etapa 4 — Importadores FreeShow y biblias — CERRADA (2026-08-22)
+
+- `FreeShowImporter`: parsea `.show` (JSON [id, show]) respetando el orden
+  de `layouts[activeLayout]` y expandiendo children; descarta etiquetas de
+  sección; importación re-ejecutable con dedupe por título normalizado y
+  un solo aviso WS al final (sin ráfaga de 537 eventos).
+- `BibleImporter` (Beblia XML, DTD prohibido, transacción, re-ejecutable) +
+  `BibleStore` (versiones, libros con nombre español de tabla propia
+  `BibleBooks` 1-66 con abreviaturas, versículos, búsqueda por referencia
+  "juan 3:16"/"jn 3 16"/"1 corintios 13" o por texto sin acentos).
+- API `/api/bibles/*` y `/api/import/{freeshow,bible}`; panel Importar en
+  la UI. Pestaña Biblias completa: chips de versión (cambiar conserva el
+  pasaje y re-proyecta el capítulo en vivo en la versión nueva), selects
+  libro/capítulo, búsqueda con salto por referencia y lista de
+  coincidencias por texto, grilla de versículos con referencia, EN VIVO.
+- **Migración real ejecutada contra la biblioteca definitiva**: FreeShow
+  536/537 canciones importadas (1 error legítimo: `NADA MAS, NADA
+  BASTARA.show` está vacío en origen — un slide sin texto); biblias
+  RVR1960 31104, NTV 31064, NVI 31127, TLA 26541 versículos; las 4 con 66
+  libros y Salmos 150 capítulos; Juan 3:16 verificado textual. Archivos
+  del usuario solo leídos; nada copiado al repo.
+- Bug visual corregido: selects de libro/capítulo se renderizaban antes de
+  cargar opciones y mostraban el valor equivocado (gate con Show).
+- Nota PS 5.1: Invoke-RestMethod con acentos requiere body en bytes UTF-8
+  (los primeros POST de NTV/NVI/TLA fallaron con 400 por Latin-1).
+- TDD: RED registrado (CS0234 Import inexistente), GREEN 46/46; un fixture
+  de test corregido (slide huérfano sin padre no es alcanzable, igual que
+  en FreeShow real).
+- Suite completa: dotnet 46/46, vitest 13/13, Playwright 16/16 con
+  screenshots revisados, `git diff --check` limpio.

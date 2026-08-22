@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/" />
+  <Folder Name="/src/host/">
+    <Project Path="src/host/RenuevoPresenter.Host.csproj" />
+  </Folder>
+  <Folder Name="/tests/" />
+  <Folder Name="/tests/host/">
+    <Project Path="tests/host/RenuevoPresenter.Host.Tests.csproj" />
+  </Folder>
+</Solution>

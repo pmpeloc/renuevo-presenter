@@ -1,1 +1,10 @@
-﻿_to_delete/
+_to_delete/
+bin/
+obj/
+node_modules/
+dist/
+tools/
+*.user
+.vs/
+TestResults/
+src/ui/coverage/

@@ -18,7 +18,7 @@ interface SystemInfo {
   lanUrls: string[];
 }
 
-function PantallasSection() {
+function PantallasSection(props: { onNeedsRestart: () => void }) {
   const state = projectionState;
   const [info, { refetch }] = createResource(
     async () => (await (await fetch('/api/system/displays')).json()) as DisplaysInfo,
@@ -35,6 +35,7 @@ function PantallasSection() {
       }),
     });
     setRestartNote(true);
+    props.onNeedsRestart();
     void refetch();
   };
 
@@ -106,6 +107,7 @@ export function SettingsPanel(props: { onClose: () => void }) {
   const [supabaseUrl, setSupabaseUrl] = createSignal('');
   const [supabaseKey, setSupabaseKey] = createSignal('');
   const [supabaseSaved, setSupabaseSaved] = createSignal(false);
+  const [needsRestart, setNeedsRestart] = createSignal(false);
 
   const saveSupabase = async () => {
     if (!supabaseUrl().trim() || !supabaseKey().trim()) return;
@@ -116,6 +118,7 @@ export function SettingsPanel(props: { onClose: () => void }) {
     });
     if (response.ok) {
       setSupabaseSaved(true);
+      setNeedsRestart(true);
       setSupabaseKey('');
       void refetch();
     }
@@ -208,7 +211,7 @@ export function SettingsPanel(props: { onClose: () => void }) {
           </Show>
         </div>
 
-        <PantallasSection />
+        <PantallasSection onNeedsRestart={() => setNeedsRestart(true)} />
 
         <div style={{ display: 'flex', 'flex-direction': 'column', gap: '8px', 'border-top': '1px solid #2B2724', 'padding-top': '16px' }}>
           <span style={{ 'font-size': '13px', 'font-weight': '700', 'letter-spacing': '1.5px', color: '#A39B90' }}>ACCESO DESDE LA RED</span>
@@ -236,7 +239,17 @@ export function SettingsPanel(props: { onClose: () => void }) {
           </For>
         </div>
 
-        <div style={{ display: 'flex', 'justify-content': 'flex-end' }}>
+        <div style={{ display: 'flex', 'justify-content': 'flex-end', gap: '8px' }}>
+          <Show when={needsRestart() || info()?.updateReady}>
+            <button
+              data-settings-restart
+              title="Cierra y vuelve a abrir la app para aplicar los cambios"
+              onClick={() => void post('system/restart')}
+              style={{ height: '42px', padding: '0 20px', background: '#FF6A1A', border: 'none', 'border-radius': '10px', color: '#131110', 'font-size': '14px', 'font-weight': '700', cursor: 'pointer', 'font-family': 'inherit' }}
+            >
+              Reiniciar
+            </button>
+          </Show>
           <button data-settings-close onClick={() => props.onClose()} style={{ height: '42px', padding: '0 20px', background: 'transparent', border: '1px solid #38332E', 'border-radius': '10px', color: '#C9C2B8', 'font-size': '14px', 'font-weight': '600', cursor: 'pointer', 'font-family': 'inherit' }}>
             Cerrar
           </button>

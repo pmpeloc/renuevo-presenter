@@ -49,4 +49,15 @@ public class AppServerTests : IAsyncLifetime
     {
         Assert.NotEqual(0, _server.BaseUri.Port);
     }
+
+    [Fact]
+    public async Task SystemRestart_InvokesCallback()
+    {
+        var restarted = false;
+        var auth = new AppServer.AuthOptions(() => null, _ => { }, Restart: () => restarted = true);
+        await using var server = await AppServer.StartAsync(_wwwroot, port: 0, auth: auth);
+        var response = await _client.PostAsync(new Uri(server.BaseUri, "/api/system/restart"), content: null);
+        response.EnsureSuccessStatusCode();
+        Assert.True(restarted);
+    }
 }

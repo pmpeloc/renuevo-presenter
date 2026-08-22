@@ -49,6 +49,27 @@ public sealed class AppUpdater(string? updateUrlOverride)
         }
     }
 
+    /// <summary>Reinicia la app (pedido desde Ajustes). Si hay una actualización
+    /// ya descargada, Velopack la aplica en el mismo reinicio.</summary>
+    public void Restart()
+    {
+        try
+        {
+            var manager = CreateManager();
+            if (manager.IsInstalled && manager.UpdatePendingRestart is { } pending)
+            {
+                manager.ApplyUpdatesAndRestart(pending); // termina este proceso
+                return;
+            }
+        }
+        catch
+        {
+            // sin updater utilizable (dev o sin red): reinicio simple
+        }
+        System.Diagnostics.Process.Start(Environment.ProcessPath!, "--restarted");
+        System.Windows.Forms.Application.Exit();
+    }
+
     public void Start()
     {
         _ = Task.Run(async () =>

@@ -40,7 +40,8 @@ public sealed class AppServer : IAsyncDisposable
         Func<(string? PublicDevice, string? StageDevice)>? GetDisplayAssignment = null,
         Action<string?, string?>? SetDisplayAssignment = null,
         Func<(string? Url, bool KeySet)>? GetSupabase = null,
-        Action<string, string>? SetSupabase = null);
+        Action<string, string>? SetSupabase = null,
+        Action? Restart = null);
 
     public static async Task<AppServer> StartAsync(
         string wwwroot, int port,
@@ -229,6 +230,19 @@ public sealed class AppServer : IAsyncDisposable
         }
 
         // el código solo se define/cambia desde el equipo local
+        if (auth.Restart is not null)
+        {
+            app.MapPost("/api/system/restart", (HttpContext context) =>
+            {
+                if (context.Connection.RemoteIpAddress is { } remote && !System.Net.IPAddress.IsLoopback(remote))
+                {
+                    return Results.Unauthorized();
+                }
+                auth.Restart();
+                return Results.Ok();
+            });
+        }
+
         app.MapPost("/api/system/church-code", (ChurchCodeRequest request, HttpContext context) =>
         {
             if (context.Connection.RemoteIpAddress is { } remote && !System.Net.IPAddress.IsLoopback(remote))

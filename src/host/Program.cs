@@ -22,7 +22,7 @@ internal static class Program
 
         // Una sola instancia: si ya hay una abierta, se trae al frente y listo.
         using var instanceMutex = new Mutex(initiallyOwned: true, "RenuevoPresenter.SingleInstance", out var isFirstInstance);
-        if (!isFirstInstance)
+        if (!isFirstInstance && !(args.Contains("--restarted") && WaitForPreviousInstance(instanceMutex)))
         {
             FocusExistingInstance();
             return;
@@ -96,7 +96,8 @@ internal static class Program
                 config.SupabaseUrl = url;
                 config.SupabaseAnonKey = anonKey;
                 config.Save();
-            });
+            },
+            updater.Restart);
         var server = StartServer(ResolveWwwroot(), projection, songs, service, bibles, db, mediaOptions, pptxOptions, auth, sync);
         mediaOptions.Queue.Start();
         if (sync is not null)
@@ -257,6 +258,20 @@ internal static class Program
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern bool ShowWindow(IntPtr hwnd, int command);
+
+    // El "Reiniciar" de Ajustes lanza el proceso nuevo mientras el viejo todavía
+    // se está cerrando: se espera a que suelte el mutex (y el puerto 7777).
+    private static bool WaitForPreviousInstance(Mutex mutex)
+    {
+        try
+        {
+            return mutex.WaitOne(TimeSpan.FromSeconds(10));
+        }
+        catch (AbandonedMutexException)
+        {
+            return true; // el proceso anterior terminó con el mutex tomado: queda nuestro
+        }
+    }
 
     private static void FocusExistingInstance()
     {

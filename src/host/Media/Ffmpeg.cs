@@ -36,6 +36,15 @@ public static class Ffmpeg
         }
 
         using var process = Process.Start(info)!;
+        try
+        {
+            // prioridad baja: la conversión usa los ciclos sobrantes, nunca compite con la proyección
+            process.PriorityClass = ProcessPriorityClass.BelowNormal;
+        }
+        catch (InvalidOperationException)
+        {
+            // el proceso pudo terminar instantáneamente; irrelevante
+        }
         var stderr = new StringBuilder();
         process.ErrorDataReceived += (_, e) =>
         {

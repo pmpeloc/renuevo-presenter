@@ -77,6 +77,7 @@ public sealed class PowerPointController : IDisposable
             dynamic presentation = app.Presentations.Open(pptxPath, ReadOnly: -1, Untitled: 0, WithWindow: 0);
             try
             {
+                presentation.Saved = -1; // nunca preguntar por guardar cambios
                 double slideWidth = presentation.PageSetup.SlideWidth;
                 double slideHeight = presentation.PageSetup.SlideHeight;
                 var height = (int)Math.Round(width * slideHeight / slideWidth);
@@ -115,10 +116,20 @@ public sealed class PowerPointController : IDisposable
         {
             EndShowCore();
             _showPresentation = App().Presentations.Open(pptxPath, ReadOnly: -1, Untitled: 0, WithWindow: 0);
+            _showPresentation!.Saved = -1; // nunca preguntar por guardar cambios
             dynamic settings = _showPresentation!.SlideShowSettings;
             settings.ShowType = 3; // ppShowTypeKiosk: ni clics ni teclas sobre la ventana; manda el operador
             _showWindow = settings.Run();
             _showPath = pptxPath;
+            try
+            {
+                // la ventana principal de PowerPoint no le sirve al operador: minimizada
+                App().WindowState = 2; // ppWindowMinimized
+            }
+            catch
+            {
+                // sin ventana principal (según versión de Office): mejor todavía
+            }
 
             using var graphics = Graphics.FromHwnd(IntPtr.Zero);
             var scale = 72.0 / graphics.DpiY;

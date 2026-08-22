@@ -106,7 +106,7 @@ internal static class Program
         {
             projection.Changed += state =>
             {
-                if (state.ItemKind == "pptx" && state.ItemId is { } id && !state.Black)
+                if (state.ItemKind == "pptx" && state.ItemId is { } id && !state.Black && state.OutputsOn)
                 {
                     var hash = id["pptx:".Length..];
                     _ = pptxController.ShowSlideAsync(
@@ -146,10 +146,7 @@ internal static class Program
         var tools = Ffmpeg.ToolsDir();
         var converter = tools is null ? null : new MediaConverter(tools, mediaDir, () => config.HevcSupported);
 
-        // ponytail: proyección activa = hay slide en vivo y sin pantalla negra; si algún
-        // día hace falta más fino (detectar salidas conectadas), se ajusta acá.
         var queue = new IngestQueue(store,
-            projectionActive: () => projection.State.SlideIndex >= 0 && !projection.State.Black,
             convert: async media =>
             {
                 if (converter is null)

@@ -8,6 +8,7 @@ export function PublicOutput() {
     <div style={{ position: 'fixed', inset: '0', background: '#000000', overflow: 'hidden' }} data-page="public">
       <Show when={state()}>
         {(s) => (
+          <Show when={s().outputsOn}>
           <>
             <Show when={s().backgroundUrl && s().backgroundKind === 'video'}>
               <video
@@ -44,6 +45,7 @@ export function PublicOutput() {
               <div data-black style={{ position: 'absolute', inset: '0', background: '#000000' }}></div>
             </Show>
           </>
+          </Show>
         )}
       </Show>
     </div>

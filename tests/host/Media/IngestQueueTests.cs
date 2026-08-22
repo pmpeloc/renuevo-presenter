@@ -8,7 +8,6 @@ public class IngestQueueTests : IDisposable
     private readonly string _dbPath = Path.Combine(Path.GetTempPath(), "renuevo-tests", $"{Guid.NewGuid():N}.db");
     private readonly Database _db;
     private readonly MediaStore _store;
-    private bool _active;
     private readonly List<string> _converted = [];
 
     public IngestQueueTests()
@@ -25,7 +24,7 @@ public class IngestQueueTests : IDisposable
     }
 
     private IngestQueue Queue(Func<MediaRecord, Task<string>>? convert = null) =>
-        new(_store, () => _active, media =>
+        new(_store, media =>
         {
             _converted.Add(media.Hash);
             return convert is null ? Task.FromResult($"{media.Hash}.out") : convert(media);
@@ -43,18 +42,6 @@ public class IngestQueueTests : IDisposable
         Assert.Equal("ready", _store.Get(a.Id)!.Status);
         Assert.Equal("h1.out", _store.Get(a.Id)!.File);
         Assert.Equal("ready", _store.Get(b.Id)!.Status);
-    }
-
-    [Fact]
-    public async Task WhileProjectionActive_NothingIsProcessed()
-    {
-        _store.Create("h1", "video", "a.mp4");
-        _active = true;
-
-        await Queue().ProcessPendingAsync();
-
-        Assert.Empty(_converted);
-        Assert.NotNull(_store.NextPending());
     }
 
     [Fact]

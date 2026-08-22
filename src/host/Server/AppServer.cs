@@ -219,6 +219,7 @@ public sealed class AppServer : IAsyncDisposable
         app.MapPost("/api/projection/prev", () => { projection.Prev(); return Results.Ok(); });
         app.MapPost("/api/projection/goto", (IndexRequest request) => { projection.GoTo(request.Index); return Results.Ok(); });
         app.MapPost("/api/projection/black", (ToggleRequest request) => { projection.SetBlack(request.On); return Results.Ok(); });
+        app.MapPost("/api/projection/outputs", (ToggleRequest request) => { projection.SetOutputs(request.On); return Results.Ok(); });
         app.MapPost("/api/projection/clear", (ToggleRequest request) => { projection.SetClear(request.On); return Results.Ok(); });
         app.MapPost("/api/projection/display", (DisplaySettings display) => { projection.SetDisplay(display); return Results.Ok(); });
 

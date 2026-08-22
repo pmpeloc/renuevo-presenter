@@ -97,6 +97,18 @@ public class ProjectionServiceTests
     }
 
     [Fact]
+    public void Outputs_DefaultOn_AndToggle()
+    {
+        var service = new ProjectionService();
+        Assert.True(service.State.OutputsOn);
+
+        service.SetOutputs(false);
+        Assert.False(service.State.OutputsOn);
+        service.SetOutputs(true);
+        Assert.True(service.State.OutputsOn);
+    }
+
+    [Fact]
     public void EveryMutation_RaisesChangedWithNewState()
     {
         var service = new ProjectionService();

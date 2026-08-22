@@ -1,5 +1,6 @@
 import { For, Show, createEffect, createResource, createSignal } from 'solid-js';
 import { post } from './lib/api';
+import { mediaThumbWidth, setMediaThumbWidth } from './lib/prefs';
 import { catalogMediaRev, mediaProgressMap, projectionState } from './lib/state';
 
 interface MediaRecord {
@@ -55,7 +56,7 @@ export function MediaPanel() {
         if (e.dataTransfer?.files.length) void upload(e.dataTransfer.files);
       }}
       style={{
-        height: '168px',
+        height: `${44 + Math.round((mediaThumbWidth() * 9) / 16) + 26}px`,
         'flex-shrink': '0',
         'border-top': dragging() ? '2px dashed #FF6A1A' : '1px solid #2B2724',
         display: 'flex',
@@ -87,6 +88,19 @@ export function MediaPanel() {
           )}
         </For>
         <div style={{ flex: '1' }}></div>
+        <div style={{ display: 'flex', 'align-items': 'center', gap: '8px', 'margin-right': '14px' }} title="Tamaño de las miniaturas">
+          <span style={{ 'font-size': '12px', color: '#6E675E' }}>Tamaño</span>
+          <input
+            data-media-size
+            type="range"
+            min="120"
+            max="280"
+            step="20"
+            value={mediaThumbWidth()}
+            onInput={(e) => setMediaThumbWidth(Number(e.currentTarget.value))}
+            style={{ width: '100px', 'accent-color': '#FF6A1A' }}
+          />
+        </div>
         <span style={{ 'font-size': '13px', color: '#6E675E', 'margin-right': '12px' }}>o arrastrá archivos acá</span>
         <button
           data-media-add
@@ -121,8 +135,8 @@ export function MediaPanel() {
               }}
               style={{
                 position: 'relative',
-                width: '168px',
-                height: '94px',
+                width: `${mediaThumbWidth()}px`,
+                height: `${Math.round((mediaThumbWidth() * 9) / 16)}px`,
                 'flex-shrink': '0',
                 'border-radius': '9px',
                 overflow: 'hidden',

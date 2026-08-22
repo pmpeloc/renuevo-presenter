@@ -51,7 +51,6 @@ export function AccessGate(props: { children: JSX.Element }) {
               <input
                 data-access-code
                 type="password"
-                inputmode="numeric"
                 placeholder="Código"
                 value={code()}
                 onInput={(e) => setCode(e.currentTarget.value)}

@@ -1,6 +1,7 @@
 import { For, Show, createEffect, createResource, createSignal, untrack } from 'solid-js';
 import { SlideView } from './SlideView';
 import { post } from './lib/api';
+import { gridColumns } from './lib/prefs';
 import { projectionState } from './lib/state';
 
 interface Version {
@@ -179,7 +180,7 @@ export function BibleTab() {
         </div>
       </Show>
 
-      <div style={{ display: 'grid', 'grid-template-columns': 'repeat(3, minmax(0, 1fr))', gap: '12px', padding: '14px 16px', 'overflow-y': 'auto', 'align-content': 'start', flex: '1' }}>
+      <div style={{ display: 'grid', 'grid-template-columns': `repeat(${gridColumns()}, minmax(0, 1fr))`, 'grid-auto-rows': 'max-content', gap: '12px', padding: '14px 16px', 'overflow-y': 'auto', 'align-content': 'start', flex: '1', 'min-height': '0' }}>
         <For each={verses() ?? []}>
           {(verse, index) => {
             const isLive = () => isChapterLive() && state()?.slideIndex === index();

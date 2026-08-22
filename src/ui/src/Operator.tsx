@@ -9,6 +9,7 @@ import { SlideView } from './SlideView';
 import { SongEditor } from './SongEditor';
 import { post } from './lib/api';
 import { formatClock } from './lib/clock';
+import { gridColumns, gridSize, setGridSize } from './lib/prefs';
 import { matchIndex, splitSlides } from './lib/slides';
 import {
   catalogServiceRev,
@@ -231,6 +232,14 @@ export function Operator() {
         </Show>
         <div style={{ flex: '1' }}></div>
         <span style={{ 'font-size': '30px', 'font-weight': '700', 'font-variant-numeric': 'tabular-nums' }}>{now()}</span>
+        <button
+          data-outputs-btn
+          title="Corta o restablece las salidas de proyección (pública y escenario)"
+          style={(state()?.outputsOn ?? true) ? activeButton : { ...button, color: '#8A8279', border: '1px solid #4A443D' }}
+          onClick={() => void post('projection/outputs', { on: !(state()?.outputsOn ?? true) })}
+        >
+          {(state()?.outputsOn ?? true) ? 'EN VIVO' : 'APAGADO'}
+        </button>
         <button data-black-btn style={state()?.black ? activeButton : button} onClick={() => void post('projection/black', { on: !state()?.black })}>
           Pantalla negra
         </button>
@@ -411,6 +420,19 @@ export function Operator() {
               )}
             </For>
             <div style={{ flex: '1' }}></div>
+            <div style={{ display: 'flex', 'align-items': 'center', gap: '8px', 'margin-right': '12px' }} title="Tamaño de las miniaturas">
+              <span style={{ 'font-size': '12px', color: '#6E675E' }}>Tamaño</span>
+              <input
+                data-grid-size
+                type="range"
+                min="2"
+                max="6"
+                step="1"
+                value={gridSize()}
+                onInput={(e) => setGridSize(Number(e.currentTarget.value))}
+                style={{ width: '100px', 'accent-color': '#FF6A1A' }}
+              />
+            </div>
             <Show when={tab() === 'songs' && selectedSong()}>
               <div style={{ display: 'flex', 'align-items': 'center', gap: '10px' }}>
                 <span style={{ 'font-size': '17px', 'font-weight': '600' }}>{selectedSong()!.title}</span>
@@ -439,7 +461,7 @@ export function Operator() {
             <PptxTab hash={selectedPptx()?.hash ?? null} title={selectedPptx()?.title ?? ''} />
           </Show>
           <Show when={tab() === 'songs'}>
-            <div style={{ display: 'grid', 'grid-template-columns': 'repeat(3, minmax(0, 1fr))', gap: '12px', padding: '14px 16px', 'overflow-y': 'auto', 'align-content': 'start' }}>
+            <div style={{ display: 'grid', 'grid-template-columns': `repeat(${gridColumns()}, minmax(0, 1fr))`, 'grid-auto-rows': 'max-content', gap: '12px', padding: '14px 16px', 'overflow-y': 'auto', 'align-content': 'start', flex: '1', 'min-height': '0' }}>
               <For each={gridSlides()}>
                 {(slide, index) => {
                   const isLive = () => isLiveSelected() && state()?.slideIndex === index();

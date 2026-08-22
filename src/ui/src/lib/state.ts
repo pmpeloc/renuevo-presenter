@@ -27,6 +27,7 @@ export interface ProjectionState {
   backgroundKind: string | null;
   black: boolean;
   clear: boolean;
+  outputsOn: boolean;
   display: DisplaySettings;
 }
 

@@ -17,6 +17,7 @@ test.beforeEach(async () => {
   await api('display', defaultDisplay);
   await api('black', { on: false });
   await api('clear', { on: false });
+  await api('outputs', { on: true });
   await api('live', {
     title: 'Sublime gracia',
     kind: 'song',
@@ -86,6 +87,20 @@ test('el escenario muestra actual, siguiente y reloj', async ({ page }) => {
   await expect(page.locator('[data-next]')).toContainText('Fui ciego');
   await expect(page.locator('[data-clock]')).toHaveText(/^\d{2}:\d{2}$/);
   await page.screenshot({ path: 'test-results/stage.png' });
+});
+
+test('apagar la salida corta público y escenario', async ({ page }) => {
+  await page.goto('/output/public');
+  await expect(page.getByText('Sublime gracia del Señor')).toBeVisible();
+
+  await api('outputs', { on: false });
+  await expect(page.getByText('Sublime gracia del Señor')).toBeHidden();
+
+  await page.goto('/output/stage');
+  await expect(page.locator('[data-clock]')).toHaveCount(0);
+
+  await api('outputs', { on: true });
+  await expect(page.locator('[data-clock]')).toBeVisible();
 });
 
 test('el escenario ignora pantalla negra', async ({ page }) => {

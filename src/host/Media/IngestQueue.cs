@@ -3,12 +3,11 @@ using RenuevoPresenter.Host.Data;
 namespace RenuevoPresenter.Host.Media;
 
 /// <summary>
-/// Cola de optimización en segundo plano. Nunca convierte mientras haya
-/// proyección activa (regla del producto: FFmpeg no compite con la salida).
+/// Cola de optimización en segundo plano. Corre siempre (decisión del dueño,
+/// 2026-08-22): FFmpeg va con prioridad baja para no competir con la proyección.
 /// </summary>
 public sealed class IngestQueue(
     MediaStore store,
-    Func<bool> projectionActive,
     Func<MediaRecord, Task<string>> convert) : IDisposable
 {
     private readonly SemaphoreSlim _signal = new(1);
@@ -36,7 +35,7 @@ public sealed class IngestQueue(
 
     public async Task ProcessPendingAsync()
     {
-        while (!projectionActive() && store.NextPending() is { } media)
+        while (store.NextPending() is { } media)
         {
             store.SetProcessing(media.Id);
             try

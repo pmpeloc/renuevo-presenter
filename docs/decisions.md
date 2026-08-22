@@ -229,3 +229,21 @@ Fase de diseño conversacional completa: los cuatro tópicos (Stack,
 Arquitectura, Funcionamiento, Interfaz) están cerrados. La implementación
 arranca solo con la orden explícita del dueño del producto, generando
 primero `docs/plan.md` por etapas con criterios de verificación.
+
+## Ajustes del dueño tras la prueba física (2026-08-22)
+
+1. **La cola FFmpeg ya no se pausa con proyección activa** (anula la
+   parte correspondiente de la decisión 5 del Stack): la optimización
+   corre siempre, con el proceso FFmpeg en prioridad baja de CPU para no
+   competir con la proyección.
+2. **Toggle EN VIVO / APAGADO** en la barra superior del operador: corta
+   o restablece todas las salidas (pública y escenario, negro total sin
+   reloj); también cierra el slideshow de PowerPoint si estaba activo.
+3. **Deslizadores de tamaño de miniaturas**: uno para la grilla central
+   (canciones/biblias/presentaciones, 2 a 6 columnas) y otro para el
+   panel de medios (ancho 120-280 px). Preferencia local por equipo, no
+   sincroniza.
+4. El campo del código de acceso acepta teclado completo (el código
+   puede tener letras).
+5. La ventana principal de PowerPoint se minimiza durante el slideshow y
+   nunca pregunta por guardar cambios.

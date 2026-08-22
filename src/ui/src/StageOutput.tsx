@@ -9,7 +9,9 @@ export function StageOutput() {
   const timer = setInterval(() => setNow(formatClock(new Date())), 1000);
   onCleanup(() => clearInterval(timer));
 
+  // salida apagada: negro total, sin reloj ni contenido
   return (
+    <Show when={state()?.outputsOn ?? true} fallback={<div data-page="stage" style={{ position: 'fixed', inset: '0', background: '#000000' }}></div>}>
     <div
       data-page="stage"
       style={{
@@ -58,5 +60,6 @@ export function StageOutput() {
         </div>
       </Show>
     </div>
+    </Show>
   );
 }

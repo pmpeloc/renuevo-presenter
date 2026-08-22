@@ -24,10 +24,11 @@ public sealed record ProjectionState(
     string? BackgroundKind,
     bool Black,
     bool Clear,
+    bool OutputsOn,
     DisplaySettings Display)
 {
     public static ProjectionState Empty(DisplaySettings display) =>
-        new(null, null, null, [], -1, 0, null, null, null, null, null, false, false, display);
+        new(null, null, null, [], -1, 0, null, null, null, null, null, false, false, true, display);
 }
 
 public sealed class ProjectionService
@@ -66,6 +67,9 @@ public sealed class ProjectionService
         Mutate(state => state with { BackgroundUrl = url, BackgroundKind = kind });
 
     public void SetBlack(bool on) => Mutate(state => state with { Black = on });
+
+    /// <summary>Corta (o restablece) todas las salidas: pública y escenario.</summary>
+    public void SetOutputs(bool on) => Mutate(state => state with { OutputsOn = on });
 
     public void SetClear(bool on) => Mutate(state => state with { Clear = on });
 

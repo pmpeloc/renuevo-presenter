@@ -1,5 +1,6 @@
 import { For, Show, createResource } from 'solid-js';
 import { post } from './lib/api';
+import { gridColumns } from './lib/prefs';
 import { projectionState } from './lib/state';
 
 interface PptxInfo {
@@ -26,7 +27,7 @@ export function PptxTab(props: { hash: string | null; title: string }) {
       when={props.hash}
       fallback={<div style={{ display: 'grid', 'place-items': 'center', flex: '1', color: '#6E675E', 'font-size': '15px' }}>Elegí una presentación del SERVICIO o agregala con "+ Agregar PPTX"</div>}
     >
-      <div style={{ display: 'grid', 'grid-template-columns': 'repeat(3, minmax(0, 1fr))', gap: '12px', padding: '14px 16px', 'overflow-y': 'auto', 'align-content': 'start', flex: '1' }}>
+      <div style={{ display: 'grid', 'grid-template-columns': `repeat(${gridColumns()}, minmax(0, 1fr))`, 'grid-auto-rows': 'max-content', gap: '12px', padding: '14px 16px', 'overflow-y': 'auto', 'align-content': 'start', flex: '1', 'min-height': '0' }}>
         <For each={info()?.stills ?? []}>
           {(still, index) => {
             const live = () => isLive() && state()?.slideIndex === index();

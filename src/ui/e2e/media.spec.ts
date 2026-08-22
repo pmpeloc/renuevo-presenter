@@ -92,22 +92,14 @@ test('subir un video lo normaliza con progreso y queda en loop como fondo', asyn
   await api('projection/background', { mediaId: null });
 });
 
-test('la cola no procesa mientras hay proyección activa', async ({ page }) => {
-  // proyección activa: ítem en vivo y sin pantalla negra
+test('la cola procesa aunque haya proyección activa', async ({ page }) => {
+  // decisión del dueño (2026-08-22): la optimización nunca bloquea; corre con prioridad baja
   await api('projection/black', { on: false });
   await api('projection/live', { title: 'Activa', kind: 'song', slides: [{ text: 'x' }] });
 
-  await uploadFile(`pausa-${Date.now()}.png`, 'image/png', makePng());
+  await uploadFile(`activa-${Date.now()}.png`, 'image/png', makePng());
 
   await page.goto('/operator');
   await page.locator('[data-media-tab="image"]').click();
-  const pending = page.locator('[data-media-thumb]', { hasText: 'En cola' });
-  await expect(pending.first()).toBeVisible();
-  // sigue en cola tras un margen mayor al ciclo de la cola
-  await page.waitForTimeout(6000);
-  await expect(pending.first()).toBeVisible();
-
-  // pantalla negra = ya no hay proyección activa: la cola arranca sola
-  await api('projection/black', { on: true });
   await expect(page.locator('[data-media-thumb]', { hasText: 'En cola' })).toHaveCount(0, { timeout: 20_000 });
 });

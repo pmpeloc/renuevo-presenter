@@ -181,4 +181,51 @@ salvo pedido expreso del dueño del producto.
     botones — "quedarme con la mía" / "quedarme con la otra". Sin merge ni
     historial.
 
-## 4. Interfaz — pendiente
+## 4. Interfaz — CERRADO (2026-08-22)
+
+1. **Estilo**: tema oscuro moderno con referencia visual ProPresenter.
+   Paleta cálida sobre base #131110, acento naranja tipo ProPresenter
+   (#FF6A1A), tipografía Outfit. Tipografía y botones grandes (objetivos
+   táctiles mínimos de 44 px), sin desperdiciar espacio, sin fuentes ni
+   controles chicos.
+2. **Layout del operador**: barra superior (logo, píldora de estado EN
+   VIVO con ítem y slide, reloj grande, botones de pánico). Tres columnas:
+   izquierda = lista de SERVICIO (con Vaciar, quitar de a uno y botón
+   Agregar PPTX) + buscador de canciones con filtrado en vivo; centro =
+   pestañas Canciones / Biblias / Presentaciones con la grilla de slides
+   clickeable (slide en vivo resaltado en naranja, cartel "versión más
+   nueva" con botón Actualizar cuando corresponde); derecha = preview de
+   salida pública, preview de escenario, fondo actual, y controles
+   rápidos de pantalla. Footer = panel de medios con pestañas Videos /
+   Imágenes, botón Agregar + arrastrar-y-soltar y progreso de
+   optimización por medio.
+3. **Presentación de letras**: posición conmutable arriba / medio /
+   abajo; caja negra contenedora activable o eliminable; letra siempre
+   blanca. Controles rápidos (posición + caja) sobre la preview de salida
+   pública; fuente y tamaño completos en Ajustes. Se sincronizan entre
+   instalaciones: fuente, tamaño de letra y posición. El editor de
+   canciones marca visualmente los slides que superan 2-3 líneas, sin
+   bloquear.
+4. **Autoajuste de texto**: en biblia, versículo grande y referencia +
+   versión (ej. NTV) en tamaño menor; el texto se autoajusta al espacio
+   disponible para que un versículo largo nunca se desborde de pantalla.
+   En canciones, el tamaño configurado es el máximo y se reduce solo si
+   el texto no entra.
+5. **Control remoto de operador (celular)**: misma URL del servidor
+   embebido en la LAN, protegido con el código de iglesia. Vista
+   simplificada pensada para el pulgar: SERVICIO como chips horizontales,
+   grilla de slides en dos columnas, búsqueda rápida de pasaje, botones
+   de pánico y Anterior / Siguiente grande (Siguiente dominante en
+   naranja). Sin medios, fondos ni edición. Con pptx en vivo, avanza
+   igual (el host manda la orden a PowerPoint) y navega con las imágenes
+   fijas de las diapositivas.
+6. **Mockup aprobado** como referencia visual de todo lo anterior
+   (operador Canciones, operador Biblias y Remoto celular):
+   https://claude.ai/code/artifact/8db68ea0-efe6-4849-9e47-7c2a437883cb
+
+---
+
+Fase de diseño conversacional completa: los cuatro tópicos (Stack,
+Arquitectura, Funcionamiento, Interfaz) están cerrados. La implementación
+arranca solo con la orden explícita del dueño del producto, generando
+primero `docs/plan.md` por etapas con criterios de verificación.

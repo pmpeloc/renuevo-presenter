@@ -130,7 +130,7 @@ export function SongEditor(props: { songId?: string; onClose: (saved: boolean) =
               'min-height': '200px',
             }}
           />
-          <div style={{ 'overflow-y': 'auto', display: 'grid', 'grid-template-columns': 'repeat(2, 1fr)', gap: '10px', 'align-content': 'start' }}>
+          <div style={{ 'overflow-y': 'auto', display: 'grid', 'grid-template-columns': 'repeat(2, minmax(0, 1fr))', 'grid-auto-rows': 'max-content', gap: '10px', 'align-content': 'start', 'min-height': '0' }}>
             <For each={slides()}>
               {(slide, index) => {
                 const lines = slide.split('\n').length;

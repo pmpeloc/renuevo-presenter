@@ -13,6 +13,14 @@ public sealed class WebWindow : Form
     {
         Controls.Add(_webView);
         BackColor = Color.Black;
+        try
+        {
+            Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        }
+        catch (ArgumentException)
+        {
+            // sin ícono asociado (por ejemplo en tests): el default alcanza
+        }
     }
 
     public static WebWindow Operator(Uri url, CoreWebView2Environment environment)

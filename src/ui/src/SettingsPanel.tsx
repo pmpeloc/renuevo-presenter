@@ -1,3 +1,4 @@
+import { toDataURL } from 'qrcode';
 import { For, Show, createResource, createSignal } from 'solid-js';
 
 interface SystemInfo {
@@ -67,14 +68,27 @@ export function SettingsPanel(props: { onClose: () => void }) {
 
         <div style={{ display: 'flex', 'flex-direction': 'column', gap: '8px', 'border-top': '1px solid #2B2724', 'padding-top': '16px' }}>
           <span style={{ 'font-size': '13px', 'font-weight': '700', 'letter-spacing': '1.5px', color: '#A39B90' }}>ACCESO DESDE LA RED</span>
-          <span style={{ 'font-size': '14px', color: '#A39B90' }}>Desde un celular o PC en el mismo wifi:</span>
+          <span style={{ 'font-size': '14px', color: '#A39B90' }}>
+            Escaneá el QR con el celular (mismo wifi) — funciona aunque cambie la IP de esta computadora:
+          </span>
           <For each={info()?.lanUrls ?? []}>
-            {(url) => (
-              <div style={{ display: 'flex', 'flex-direction': 'column', gap: '2px', padding: '8px 12px', background: '#131110', border: '1px solid #2B2724', 'border-radius': '10px' }}>
-                <span style={{ 'font-size': '14px', 'font-weight': '600' }}>Remoto: {url}/remote</span>
-                <span style={{ 'font-size': '14px', color: '#C9C2B8' }}>Editor de canciones: {url}/editor</span>
-              </div>
-            )}
+            {(url) => {
+              const [qr] = createResource(() =>
+                toDataURL(`${url}/remote`, { width: 180, margin: 1, color: { dark: '#131110', light: '#F4F1EC' } }),
+              );
+              return (
+                <div style={{ display: 'flex', gap: '14px', 'align-items': 'center', padding: '10px 12px', background: '#131110', border: '1px solid #2B2724', 'border-radius': '10px' }}>
+                  <Show when={qr()}>
+                    <img data-remote-qr src={qr()!} alt="QR del remoto" style={{ width: '120px', height: '120px', 'border-radius': '8px' }} />
+                  </Show>
+                  <div style={{ display: 'flex', 'flex-direction': 'column', gap: '4px' }}>
+                    <span style={{ 'font-size': '14px', 'font-weight': '600' }}>Remoto: {url}/remote</span>
+                    <span style={{ 'font-size': '14px', color: '#C9C2B8' }}>Editor de canciones: {url}/editor</span>
+                    <span style={{ 'font-size': '12px', color: '#6E675E' }}>En Chrome: menú ⋮ → "Agregar a pantalla de inicio" para dejarla como app</span>
+                  </div>
+                </div>
+              );
+            }}
           </For>
         </div>
 

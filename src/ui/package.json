@@ -10,6 +10,7 @@
     "test:e2e": "vite build && playwright test"
   },
   "dependencies": {
+    "qrcode": "^1.5.4",
     "solid-js": "^1.9.0"
   },
   "devDependencies": {

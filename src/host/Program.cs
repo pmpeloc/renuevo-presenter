@@ -166,7 +166,20 @@ internal static class Program
             operatorWindow.Text = $"Renuevo Presenter — sin monitor para: {string.Join(", ", plan.Missing)}";
         }
 
-        Application.Run(operatorWindow);
+        // Splash de 2 s: la proyección (salidas) ya está arriba; el operador aparece después.
+        var splash = new SplashForm(updater.CurrentVersion);
+        splash.Show();
+        splash.Refresh();
+        var splashTimer = new System.Windows.Forms.Timer { Interval = 2000 };
+        splashTimer.Tick += (_, _) =>
+        {
+            splashTimer.Stop();
+            operatorWindow.Show();
+            splash.Close();
+        };
+        splashTimer.Start();
+
+        Application.Run(new ApplicationContext(operatorWindow));
         sync?.Dispose();
         pptxController?.Dispose();
         server.DisposeAsync().AsTask().GetAwaiter().GetResult();

@@ -22,7 +22,8 @@ Copy-Item tools/ffmpeg -Destination publish/tools/ffmpeg -Recurse -Force
 
 Write-Host "== Paquete Velopack =="
 vpk pack --packId RenuevoPresenter --packVersion $Version --packDir publish `
-    --mainExe RenuevoPresenter.Host.exe --packTitle "Renuevo Presenter" --outputDir releases
+    --mainExe RenuevoPresenter.Host.exe --packTitle "Renuevo Presenter" `
+    --icon src/host/app.ico --outputDir releases
 if ($LASTEXITCODE -ne 0) { throw "fallo vpk pack" }
 
 Write-Host "Listo: releases\RenuevoPresenter-win-Setup.exe (version $Version)"

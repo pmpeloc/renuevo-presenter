@@ -1,4 +1,5 @@
 using RenuevoPresenter.Host.Config;
+using RenuevoPresenter.Host.Data;
 using RenuevoPresenter.Host.Displays;
 using RenuevoPresenter.Host.Projection;
 using RenuevoPresenter.Host.Server;
@@ -24,7 +25,11 @@ internal static class Program
                 config.Save();
             }
         };
-        var server = StartServer(ResolveWwwroot(), projection);
+        Directory.CreateDirectory(Path.GetDirectoryName(Database.DefaultPath)!);
+        var db = new Database(Environment.GetEnvironmentVariable("RENUEVO_DB") ?? Database.DefaultPath);
+        var songs = new SongStore(db);
+        var service = new ServiceStore(db);
+        var server = StartServer(ResolveWwwroot(), projection, songs, service);
 
         // Modo para tests E2E: solo el servidor, sin ventanas.
         if (args.Contains("--server-only"))
@@ -64,18 +69,18 @@ internal static class Program
     // Puerto fijo para que la URL del remoto/editor LAN sea estable; efímero si está ocupado.
     private const int DefaultPort = 7777;
 
-    private static AppServer StartServer(string wwwroot, ProjectionService projection)
+    private static AppServer StartServer(string wwwroot, ProjectionService projection, SongStore songs, ServiceStore service)
     {
         var port = int.TryParse(Environment.GetEnvironmentVariable("RENUEVO_PORT"), out var configured)
             ? configured
             : DefaultPort;
         try
         {
-            return AppServer.StartAsync(wwwroot, port, projection).GetAwaiter().GetResult();
+            return AppServer.StartAsync(wwwroot, port, projection, songs, service).GetAwaiter().GetResult();
         }
         catch (IOException)
         {
-            return AppServer.StartAsync(wwwroot, port: 0, projection).GetAwaiter().GetResult();
+            return AppServer.StartAsync(wwwroot, port: 0, projection, songs, service).GetAwaiter().GetResult();
         }
     }
 

@@ -1,30 +1,146 @@
-import { Show, createSignal, onCleanup } from 'solid-js';
+import { For, Show, createEffect, createResource, createSignal, onCleanup, untrack } from 'solid-js';
 import { SlideView } from './SlideView';
+import { SongEditor } from './SongEditor';
 import { post } from './lib/api';
 import { formatClock } from './lib/clock';
-import { projectionState } from './lib/state';
+import { matchIndex, splitSlides } from './lib/slides';
+import {
+  catalogServiceRev,
+  catalogSongsRev,
+  lastChangedSongId,
+  projectionState,
+  type DisplaySettings,
+} from './lib/state';
 
-const panel = { background: '#1E1B18', border: '1px solid #38332E', 'border-radius': '10px' };
+interface SongSummary {
+  id: string;
+  title: string;
+}
+
+interface ServiceItem {
+  id: string;
+  kind: string;
+  refId: string | null;
+  title: string;
+}
+
+interface SongRecord {
+  id: string;
+  title: string;
+  lyrics: string;
+  updatedAt: string;
+}
+
 const button = {
-  ...panel,
+  background: '#1E1B18',
+  border: '1px solid #38332E',
+  'border-radius': '10px',
   color: '#F4F1EC',
   'font-size': '15px',
   'font-weight': '600',
   height: '44px',
   padding: '0 18px',
   cursor: 'pointer',
+  'font-family': 'inherit',
 };
 const activeButton = { ...button, background: '#FF6A1A', border: '1px solid #FF6A1A', color: '#131110' };
+const sectionLabel = { 'font-size': '13px', 'font-weight': '700', 'letter-spacing': '1.5px', color: '#A39B90' };
 
-// Vista básica del operador (etapa 2): estado, pánico y controles de pantalla.
-// Las columnas de servicio/canciones/medios llegan con las etapas 3-5.
 export function Operator() {
   const state = projectionState;
   const [now, setNow] = createSignal(formatClock(new Date()));
   const timer = setInterval(() => setNow(formatClock(new Date())), 1000);
+
+  // --- datos ---
+  const [query, setQuery] = createSignal('');
+  const [results, { refetch: refetchResults }] = createResource(
+    () => query(),
+    async (q) => (await (await fetch(`/api/songs?query=${encodeURIComponent(q)}`)).json()) as SongSummary[],
+  );
+  const [service, { refetch: refetchService }] = createResource(
+    async () => (await (await fetch('/api/service')).json()) as ServiceItem[],
+  );
+  const [selectedId, setSelectedId] = createSignal<string | null>(null);
+  const [selectedSong, { refetch: refetchSelected }] = createResource(
+    () => selectedId(),
+    async (id) => (await fetchSongOrNull(id)) ?? undefined,
+  );
+  createEffect(() => {
+    void catalogServiceRev();
+    void refetchService();
+  });
+  createEffect(() => {
+    void catalogSongsRev();
+    void refetchResults();
+    if (selectedId()) void refetchSelected();
+  });
+
+  // --- banner "versión más nueva" ---
+  // Solo un evento de canciones (no un cambio del vivo) puede encender el banner.
+  const [staleLive, setStaleLive] = createSignal(false);
+  createEffect(() => {
+    void catalogSongsRev();
+    const changed = lastChangedSongId();
+    if (changed && changed === untrack(() => state()?.itemId)) setStaleLive(true);
+  });
+  createEffect(() => {
+    void state()?.itemId;
+    setStaleLive(false);
+  });
+
+  // --- proyección ---
+  const isLiveSelected = () => selectedId() !== null && selectedId() === state()?.itemId;
+  const gridSlides = () =>
+    isLiveSelected() ? (state()?.slides.map((s) => s.text) ?? []) : splitSlides(selectedSong()?.lyrics ?? '');
+
+  const projectSlide = (index: number) => {
+    if (isLiveSelected()) {
+      void post('projection/goto', { index });
+      return;
+    }
+    const song = selectedSong();
+    if (!song) return;
+    void post('projection/live', {
+      id: song.id,
+      title: song.title,
+      kind: 'song',
+      slides: splitSlides(song.lyrics).map((text) => ({ text })),
+      index,
+    });
+  };
+
+  const updateLive = async () => {
+    const live = state();
+    if (!live?.itemId) return;
+    const song = await fetchSongOrNull(live.itemId);
+    if (!song) {
+      setStaleLive(false);
+      return;
+    }
+    const newSlides = splitSlides(song.lyrics);
+    const index = matchIndex(live.slides.map((s) => s.text), live.slideIndex, newSlides);
+    await post('projection/live', {
+      id: song.id,
+      title: song.title,
+      kind: 'song',
+      slides: newSlides.map((text) => ({ text })),
+      index,
+    });
+    setStaleLive(false);
+  };
+
+  // --- teclado ---
   const onKey = (event: KeyboardEvent) => {
-    if (event.key === 'ArrowRight' || event.key === 'ArrowDown' || event.key === ' ') void post('projection/next');
-    if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') void post('projection/prev');
+    const target = event.target as HTMLElement;
+    if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') return;
+    if (event.key === 'ArrowRight' || event.key === 'ArrowDown' || event.key === ' ') {
+      event.preventDefault();
+      void post('projection/next');
+    }
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      void post('projection/prev');
+    }
   };
   window.addEventListener('keydown', onKey);
   onCleanup(() => {
@@ -32,9 +148,32 @@ export function Operator() {
     window.removeEventListener('keydown', onKey);
   });
 
+  // --- servicio ---
+  const [confirmClear, setConfirmClear] = createSignal(false);
+  const clearService = () => {
+    if (!confirmClear()) {
+      setConfirmClear(true);
+      setTimeout(() => setConfirmClear(false), 3000);
+      return;
+    }
+    setConfirmClear(false);
+    void post('service/clear');
+  };
+  const [dragId, setDragId] = createSignal<string | null>(null);
+  const dropOn = (targetId: string) => {
+    const from = dragId();
+    const items = service() ?? [];
+    if (!from || from === targetId) return;
+    const ids = items.map((i) => i.id).filter((id) => id !== from);
+    ids.splice(ids.findIndex((id) => id === targetId), 0, from);
+    void post('service/reorder', { ids });
+  };
+
+  // --- editor ---
+  const [editor, setEditor] = createSignal<{ songId?: string } | null>(null);
+
+  const [tab, setTab] = createSignal<'songs' | 'bible' | 'pptx'>('songs');
   const display = () => state()?.display;
-  const setPosition = (position: string) => void post('projection/display', { ...display()!, position });
-  const toggleBox = () => void post('projection/display', { ...display()!, blackBox: !display()!.blackBox });
 
   return (
     <div
@@ -48,7 +187,8 @@ export function Operator() {
         'flex-direction': 'column',
       }}
     >
-      <div style={{ display: 'flex', 'align-items': 'center', gap: '20px', height: '64px', padding: '0 20px', 'border-bottom': '1px solid #2B2724' }}>
+      {/* Barra superior */}
+      <div style={{ display: 'flex', 'align-items': 'center', gap: '16px', height: '64px', padding: '0 20px', 'border-bottom': '1px solid #2B2724', 'flex-shrink': '0' }}>
         <span style={{ 'font-size': '17px', 'font-weight': '600' }}>Renuevo Presenter</span>
         <Show when={state()?.itemTitle}>
           <div style={{ display: 'flex', 'align-items': 'center', gap: '8px', padding: '8px 14px', 'border-radius': '999px', background: 'rgba(255,106,26,0.12)', border: '1px solid rgba(255,106,26,0.35)' }}>
@@ -68,44 +208,266 @@ export function Operator() {
         </button>
       </div>
 
-      <div style={{ flex: '1', display: 'flex', 'align-items': 'flex-start', 'justify-content': 'center', gap: '24px', padding: '24px' }}>
-        <div style={{ display: 'flex', 'flex-direction': 'column', gap: '8px' }}>
-          <span style={{ 'font-size': '13px', 'font-weight': '700', 'letter-spacing': '1.5px', color: '#A39B90' }}>SALIDA PÚBLICA</span>
-          <Show when={display()}>
-            <div style={{ display: 'flex', gap: '10px', 'margin-bottom': '4px' }}>
-              <div style={{ display: 'flex', border: '1px solid #38332E', 'border-radius': '9px', overflow: 'hidden' }}>
-                {(['top', 'middle', 'bottom'] as const).map((position) => (
-                  <button
-                    data-pos={position}
+      {/* Tres columnas */}
+      <div style={{ flex: '1', display: 'flex', 'min-height': '0' }}>
+        {/* Izquierda: SERVICIO + buscador */}
+        <div style={{ width: '300px', 'flex-shrink': '0', display: 'flex', 'flex-direction': 'column', 'border-right': '1px solid #2B2724' }}>
+          <div style={{ display: 'flex', 'align-items': 'center', 'justify-content': 'space-between', padding: '14px 16px 8px 16px' }}>
+            <span style={sectionLabel}>SERVICIO</span>
+            <button data-clear-service style={{ ...button, height: '30px', padding: '0 10px', 'font-size': '13px', color: confirmClear() ? '#FF6A1A' : '#A39B90' }} onClick={clearService}>
+              {confirmClear() ? '¿Vaciar todo?' : 'Vaciar'}
+            </button>
+          </div>
+          <div style={{ display: 'flex', 'flex-direction': 'column', gap: '4px', padding: '4px 10px', 'overflow-y': 'auto', 'max-height': '40%' }}>
+            <For each={service() ?? []}>
+              {(item) => {
+                const live = () => item.refId !== null && item.refId === state()?.itemId;
+                return (
+                  <div
+                    data-service-item
+                    draggable={true}
+                    onDragStart={() => setDragId(item.id)}
+                    onDragOver={(e) => e.preventDefault()}
+                    onDrop={() => dropOn(item.id)}
+                    onClick={() => item.kind === 'song' && item.refId && setSelectedId(item.refId)}
                     style={{
-                      width: '52px',
-                      height: '34px',
-                      border: 'none',
+                      display: 'flex',
+                      'align-items': 'center',
+                      gap: '10px',
+                      height: '46px',
+                      padding: '0 10px',
+                      'border-radius': '9px',
+                      background: live() ? 'rgba(255,106,26,0.12)' : '#1B1917',
+                      border: live() ? '1px solid rgba(255,106,26,0.4)' : '1px solid transparent',
                       cursor: 'pointer',
-                      background: display()!.position === position ? 'rgba(255,106,26,0.2)' : 'transparent',
-                      color: display()!.position === position ? '#FF6A1A' : '#A39B90',
-                      'font-size': '12px',
-                      'font-weight': '700',
                     }}
-                    onClick={() => setPosition(position)}
                   >
-                    {position === 'top' ? 'Arriba' : position === 'middle' ? 'Medio' : 'Abajo'}
-                  </button>
-                ))}
+                    <span style={{ flex: '1', 'font-size': '15px', 'font-weight': live() ? '600' : '500', color: live() ? '#FFB98C' : '#F4F1EC', overflow: 'hidden', 'text-overflow': 'ellipsis', 'white-space': 'nowrap' }}>
+                      {item.title}
+                    </span>
+                    <button
+                      data-remove-item
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void fetch(`/api/service/${item.id}`, { method: 'DELETE' });
+                      }}
+                      style={{ background: 'none', border: 'none', color: '#8A8279', cursor: 'pointer', 'font-size': '16px', 'font-family': 'inherit' }}
+                    >
+                      ×
+                    </button>
+                  </div>
+                );
+              }}
+            </For>
+          </div>
+          <div style={{ padding: '10px 10px 0 10px' }}>
+            <button data-add-pptx style={{ ...button, width: '100%', height: '42px', border: '1px dashed #4A443D', background: 'transparent', color: '#A39B90', 'font-size': '14px' }}>
+              + Agregar PPTX
+            </button>
+          </div>
+
+          <div style={{ 'margin-top': '14px', 'border-top': '1px solid #2B2724', display: 'flex', 'flex-direction': 'column', flex: '1', 'min-height': '0' }}>
+            <div style={{ display: 'flex', 'align-items': 'center', 'justify-content': 'space-between', padding: '14px 16px 8px 16px' }}>
+              <span style={sectionLabel}>CANCIONES</span>
+              <button data-new-song style={{ ...button, height: '30px', padding: '0 10px', 'font-size': '13px' }} onClick={() => setEditor({})}>
+                + Nueva
+              </button>
+            </div>
+            <div style={{ padding: '0 10px' }}>
+              <input
+                data-search
+                placeholder="Buscar canción…"
+                value={query()}
+                onInput={(e) => setQuery(e.currentTarget.value)}
+                style={{ width: '100%', 'box-sizing': 'border-box', height: '44px', background: '#1E1B18', border: '1px solid #38332E', 'border-radius': '10px', color: '#F4F1EC', 'font-size': '15px', padding: '0 12px', 'font-family': 'inherit' }}
+              />
+            </div>
+            <div style={{ display: 'flex', 'flex-direction': 'column', gap: '2px', padding: '8px 10px', 'overflow-y': 'auto', flex: '1' }}>
+              <For each={results() ?? []}>
+                {(song) => (
+                  <div
+                    data-result
+                    onClick={() => setSelectedId(song.id)}
+                    style={{
+                      display: 'flex',
+                      'align-items': 'center',
+                      gap: '10px',
+                      'min-height': '44px',
+                      padding: '0 10px',
+                      'border-radius': '9px',
+                      background: selectedId() === song.id ? '#211E1B' : 'transparent',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <span style={{ flex: '1', 'font-size': '15px', 'font-weight': '500', overflow: 'hidden', 'text-overflow': 'ellipsis', 'white-space': 'nowrap' }}>{song.title}</span>
+                    <button
+                      data-add-to-service
+                      title="Agregar al servicio"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void post('service', { kind: 'song', refId: song.id, title: song.title });
+                      }}
+                      style={{ background: 'none', border: 'none', color: '#A39B90', cursor: 'pointer', 'font-size': '18px', 'font-family': 'inherit' }}
+                    >
+                      +
+                    </button>
+                  </div>
+                )}
+              </For>
+            </div>
+          </div>
+        </div>
+
+        {/* Centro: pestañas + grilla */}
+        <div style={{ flex: '1', 'min-width': '0', display: 'flex', 'flex-direction': 'column' }}>
+          <div style={{ display: 'flex', 'align-items': 'stretch', height: '52px', 'border-bottom': '1px solid #2B2724', padding: '0 16px', gap: '4px', 'flex-shrink': '0' }}>
+            <For each={[['songs', 'Canciones'], ['bible', 'Biblias'], ['pptx', 'Presentaciones']] as const}>
+              {([key, label]) => (
+                <button
+                  data-tab={key}
+                  onClick={() => setTab(key)}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    'border-bottom': tab() === key ? '3px solid #FF6A1A' : '3px solid transparent',
+                    color: tab() === key ? '#FF6A1A' : '#A39B90',
+                    'font-size': '16px',
+                    'font-weight': tab() === key ? '700' : '600',
+                    padding: '0 18px',
+                    cursor: 'pointer',
+                    'font-family': 'inherit',
+                  }}
+                >
+                  {label}
+                </button>
+              )}
+            </For>
+            <div style={{ flex: '1' }}></div>
+            <Show when={tab() === 'songs' && selectedSong()}>
+              <div style={{ display: 'flex', 'align-items': 'center', gap: '10px' }}>
+                <span style={{ 'font-size': '17px', 'font-weight': '600' }}>{selectedSong()!.title}</span>
+                <button data-edit-song style={{ ...button, height: '32px', padding: '0 12px', 'font-size': '13px' }} onClick={() => setEditor({ songId: selectedSong()!.id })}>
+                  Editar
+                </button>
               </div>
-              <button data-box-btn style={display()!.blackBox ? { ...activeButton, height: '34px', 'font-size': '13px' } : { ...button, height: '34px', 'font-size': '13px' }} onClick={toggleBox}>
+            </Show>
+          </div>
+
+          <Show when={staleLive()}>
+            <div data-stale-banner style={{ display: 'flex', 'align-items': 'center', gap: '12px', margin: '12px 16px 0 16px', padding: '10px 14px', 'border-radius': '10px', background: 'rgba(255,106,26,0.10)', border: '1px solid rgba(255,106,26,0.35)', 'flex-shrink': '0' }}>
+              <span style={{ flex: '1', 'font-size': '14px', 'font-weight': '500', color: '#FFB98C' }}>
+                Esta canción fue editada — hay una versión más nueva
+              </span>
+              <button data-update-live style={{ ...activeButton, height: '34px', padding: '0 16px', 'font-size': '14px' }} onClick={() => void updateLive()}>
+                Actualizar
+              </button>
+            </div>
+          </Show>
+
+          <Show when={tab() === 'songs'} fallback={<div style={{ display: 'grid', 'place-items': 'center', flex: '1', color: '#6E675E', 'font-size': '15px' }}>{tab() === 'bible' ? 'Biblias — próxima etapa' : 'Presentaciones — próxima etapa'}</div>}>
+            <div style={{ display: 'grid', 'grid-template-columns': 'repeat(3, minmax(0, 1fr))', gap: '12px', padding: '14px 16px', 'overflow-y': 'auto', 'align-content': 'start' }}>
+              <For each={gridSlides()}>
+                {(slide, index) => {
+                  const isLive = () => isLiveSelected() && state()?.slideIndex === index();
+                  return (
+                    <div
+                      data-slide-card
+                      onClick={() => projectSlide(index())}
+                      style={{
+                        position: 'relative',
+                        'aspect-ratio': '16/9',
+                        background: isLive() ? '#26201A' : '#1E1B18',
+                        border: isLive() ? '2px solid #FF6A1A' : '1px solid #2B2724',
+                        'border-radius': '10px',
+                        overflow: 'hidden',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <SlideView text={slide} display={{ position: 'middle', blackBox: false, fontFamily: 'Outfit', sizeVh: 14 }} />
+                      <span style={{ position: 'absolute', top: '6px', left: '10px', 'font-size': '12px', 'font-weight': '600', color: isLive() ? '#FF6A1A' : '#6E675E' }}>{index() + 1}</span>
+                      <Show when={isLive()}>
+                        <span data-live-chip style={{ position: 'absolute', top: '6px', right: '8px', padding: '3px 9px', 'border-radius': '999px', background: '#FF6A1A', color: '#131110', 'font-size': '11px', 'font-weight': '800' }}>
+                          EN VIVO
+                        </span>
+                      </Show>
+                    </div>
+                  );
+                }}
+              </For>
+            </div>
+          </Show>
+        </div>
+
+        {/* Derecha: previews y controles */}
+        <div style={{ width: '360px', 'flex-shrink': '0', display: 'flex', 'flex-direction': 'column', gap: '6px', 'border-left': '1px solid #2B2724', padding: '14px 16px', 'overflow-y': 'auto' }}>
+          <span style={sectionLabel}>SALIDA PÚBLICA</span>
+          <Show when={display()}>
+            <div style={{ display: 'flex', gap: '10px', margin: '2px 0 4px 0' }}>
+              <div style={{ display: 'flex', border: '1px solid #38332E', 'border-radius': '9px', overflow: 'hidden' }}>
+                <For each={[['top', 'Arriba'], ['middle', 'Medio'], ['bottom', 'Abajo']] as const}>
+                  {([position, label]) => (
+                    <button
+                      data-pos={position}
+                      onClick={() => void post('projection/display', { ...display()!, position })}
+                      style={{
+                        width: '52px',
+                        height: '34px',
+                        border: 'none',
+                        cursor: 'pointer',
+                        background: display()!.position === position ? 'rgba(255,106,26,0.2)' : 'transparent',
+                        color: display()!.position === position ? '#FF6A1A' : '#A39B90',
+                        'font-size': '12px',
+                        'font-weight': '700',
+                        'font-family': 'inherit',
+                      }}
+                    >
+                      {label}
+                    </button>
+                  )}
+                </For>
+              </div>
+              <button
+                data-box-btn
+                style={display()!.blackBox ? { ...activeButton, height: '34px', 'font-size': '13px' } : { ...button, height: '34px', 'font-size': '13px' }}
+                onClick={() => void post('projection/display', { ...display()!, blackBox: !display()!.blackBox })}
+              >
                 Caja negra
               </button>
             </div>
-            <div style={{ position: 'relative', width: '640px', 'aspect-ratio': '16/9', background: '#0a1220', 'border-radius': '10px', overflow: 'hidden', border: '1px solid #38332E' }}>
+            <div style={{ position: 'relative', 'aspect-ratio': '16/9', background: '#0a1220', 'border-radius': '10px', overflow: 'hidden', border: '1px solid #38332E' }}>
               <SlideView text={state()!.currentText} reference={state()!.reference} display={display()!} hidden={state()!.clear} />
               <Show when={state()!.black}>
                 <div style={{ position: 'absolute', inset: '0', background: '#000000' }}></div>
               </Show>
             </div>
           </Show>
+
+          <div style={{ height: '10px' }}></div>
+          <span style={sectionLabel}>ESCENARIO</span>
+          <div style={{ position: 'relative', 'aspect-ratio': '16/9', background: '#000000', 'border-radius': '10px', border: '1px solid #38332E', display: 'flex', 'flex-direction': 'column', 'justify-content': 'center', gap: '8px', padding: '12px', overflow: 'hidden' }}>
+            <span style={{ position: 'absolute', top: '8px', right: '12px', 'font-size': '13px', 'font-weight': '700', color: '#FF6A1A', 'font-variant-numeric': 'tabular-nums' }}>{now()}</span>
+            <div style={{ 'font-size': '13px', 'font-weight': '700', 'line-height': '1.35', 'white-space': 'pre-line', overflow: 'hidden' }}>{state()?.currentText ?? ''}</div>
+            <Show when={state()?.nextText}>
+              <div style={{ 'border-top': '1px solid #2B2724', 'padding-top': '6px' }}>
+                <div style={{ 'font-size': '9px', 'font-weight': '700', 'letter-spacing': '1.5px', color: '#6E675E' }}>SIGUIENTE</div>
+                <div style={{ 'font-size': '11px', color: '#8A8279', 'line-height': '1.3', 'white-space': 'pre-line', overflow: 'hidden' }}>{state()?.nextText}</div>
+              </div>
+            </Show>
+          </div>
         </div>
       </div>
+
+      <Show when={editor()}>
+        <SongEditor
+          songId={editor()!.songId}
+          onClose={() => setEditor(null)}
+        />
+      </Show>
     </div>
   );
+}
+
+async function fetchSongOrNull(id: string): Promise<SongRecord | null> {
+  const response = await fetch(`/api/songs/${id}`);
+  return response.ok ? ((await response.json()) as SongRecord) : null;
 }

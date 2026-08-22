@@ -64,13 +64,15 @@ public class ProjectionApiTests : IAsyncLifetime
         await ws.ConnectAsync(wsUri, CancellationToken.None);
 
         var first = JsonSerializer.Deserialize<JsonElement>(await ReceiveText(ws));
-        Assert.Equal(-1, first.GetProperty("slideIndex").GetInt32());
+        Assert.Equal("projection", first.GetProperty("type").GetString());
+        Assert.Equal(-1, first.GetProperty("state").GetProperty("slideIndex").GetInt32());
 
         _projection.SetLive(new LiveItem("Canción", "song", [new SlideData("hola")]));
 
-        var second = JsonSerializer.Deserialize<JsonElement>(await ReceiveText(ws));
+        var second = JsonSerializer.Deserialize<JsonElement>(await ReceiveText(ws)).GetProperty("state");
         Assert.Equal("hola", second.GetProperty("currentText").GetString());
         Assert.Equal("Canción", second.GetProperty("itemTitle").GetString());
+        Assert.Equal(1, second.GetProperty("slides").GetArrayLength());
     }
 
     private static async Task<string> ReceiveText(ClientWebSocket ws)

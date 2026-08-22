@@ -3,7 +3,7 @@ namespace RenuevoPresenter.Host.Projection;
 public sealed record SlideData(string Text, string? Reference = null);
 
 /// <summary>Snapshot del contenido puesto en vivo: ediciones posteriores no lo mutan.</summary>
-public sealed record LiveItem(string Title, string Kind, IReadOnlyList<SlideData> Slides);
+public sealed record LiveItem(string Title, string Kind, IReadOnlyList<SlideData> Slides, string? Id = null);
 
 public sealed record DisplaySettings(string Position, bool BlackBox, string FontFamily, int SizeVh)
 {
@@ -11,8 +11,10 @@ public sealed record DisplaySettings(string Position, bool BlackBox, string Font
 }
 
 public sealed record ProjectionState(
+    string? ItemId,
     string? ItemTitle,
     string? ItemKind,
+    IReadOnlyList<SlideData> Slides,
     int SlideIndex,
     int SlideCount,
     string? CurrentText,
@@ -24,7 +26,7 @@ public sealed record ProjectionState(
     DisplaySettings Display)
 {
     public static ProjectionState Empty(DisplaySettings display) =>
-        new(null, null, -1, 0, null, null, null, null, false, false, display);
+        new(null, null, null, [], -1, 0, null, null, null, null, false, false, display);
 }
 
 public sealed class ProjectionService
@@ -44,10 +46,10 @@ public sealed class ProjectionService
         }
     }
 
-    public void SetLive(LiveItem item) => Mutate(state =>
+    public void SetLive(LiveItem item, int index = 0) => Mutate(state =>
     {
         _item = item;
-        return Resolve(item, 0, state) with { Clear = false };
+        return Resolve(item, Math.Clamp(index, 0, item.Slides.Count - 1), state) with { Clear = false };
     });
 
     public void GoTo(int index) => Mutate(state =>
@@ -71,8 +73,10 @@ public sealed class ProjectionService
         var next = index + 1 < item.Slides.Count ? item.Slides[index + 1] : null;
         return state with
         {
+            ItemId = item.Id,
             ItemTitle = item.Title,
             ItemKind = item.Kind,
+            Slides = item.Slides,
             SlideIndex = index,
             SlideCount = item.Slides.Count,
             CurrentText = current.Text,

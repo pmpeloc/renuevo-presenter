@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using RenuevoPresenter.Host.Data;
 using RenuevoPresenter.Host.Projection;
 
 namespace RenuevoPresenter.Host.Server;
@@ -24,7 +25,9 @@ public sealed class AppServer : IAsyncDisposable
         BaseUri = baseUri;
     }
 
-    public static async Task<AppServer> StartAsync(string wwwroot, int port, ProjectionService? projection = null)
+    public static async Task<AppServer> StartAsync(
+        string wwwroot, int port,
+        ProjectionService? projection = null, SongStore? songs = null, ServiceStore? service = null)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { WebRootPath = wwwroot });
         builder.Logging.ClearProviders();
@@ -32,10 +35,21 @@ public sealed class AppServer : IAsyncDisposable
 
         var app = builder.Build();
         app.MapGet("/healthz", () => "ok");
+
+        var hub = new Hub();
         if (projection is not null)
         {
-            MapProjection(app, projection);
+            MapProjection(app, projection, hub);
         }
+        if (songs is not null)
+        {
+            MapSongs(app, songs, hub);
+        }
+        if (service is not null)
+        {
+            MapService(app, service, songs, hub);
+        }
+
         app.UseDefaultFiles();
         app.UseStaticFiles();
         app.MapFallbackToFile("index.html");
@@ -47,17 +61,61 @@ public sealed class AppServer : IAsyncDisposable
         return new AppServer(app, new Uri(address));
     }
 
+    /// <summary>Difusión de sobres JSON a todas las conexiones WebSocket.</summary>
+    private sealed class Hub
+    {
+        private readonly Lock _lock = new();
+        private readonly List<Channel<string>> _clients = [];
+
+        public void Broadcast(object envelope)
+        {
+            var payload = JsonSerializer.Serialize(envelope, JsonSerializerOptions.Web);
+            lock (_lock)
+            {
+                foreach (var client in _clients)
+                {
+                    client.Writer.TryWrite(payload);
+                }
+            }
+        }
+
+        public Channel<string> Connect(object initialEnvelope)
+        {
+            var channel = Channel.CreateUnbounded<string>();
+            channel.Writer.TryWrite(JsonSerializer.Serialize(initialEnvelope, JsonSerializerOptions.Web));
+            lock (_lock)
+            {
+                _clients.Add(channel);
+            }
+            return channel;
+        }
+
+        public void Disconnect(Channel<string> channel)
+        {
+            lock (_lock)
+            {
+                _clients.Remove(channel);
+            }
+        }
+    }
+
     private sealed record SlideRequest(string Text, string? Reference);
-    private sealed record LiveRequest(string Title, string Kind, List<SlideRequest> Slides);
+    private sealed record LiveRequest(string? Id, string Title, string Kind, List<SlideRequest> Slides, int? Index);
     private sealed record IndexRequest(int Index);
     private sealed record ToggleRequest(bool On);
+    private sealed record SongRequest(string Title, string Lyrics);
+    private sealed record ServiceAddRequest(string Kind, string? RefId, string? Title);
+    private sealed record ReorderRequest(List<string> Ids);
 
-    private static void MapProjection(WebApplication app, ProjectionService projection)
+    private static void MapProjection(WebApplication app, ProjectionService projection, Hub hub)
     {
+        projection.Changed += state => hub.Broadcast(new { type = "projection", state });
+
         app.MapPost("/api/projection/live", (LiveRequest request) =>
         {
             projection.SetLive(new LiveItem(request.Title, request.Kind,
-                request.Slides.Select(s => new SlideData(s.Text, s.Reference)).ToList()));
+                request.Slides.Select(s => new SlideData(s.Text, s.Reference)).ToList(), request.Id),
+                request.Index ?? 0);
             return Results.Ok();
         });
         app.MapPost("/api/projection/next", () => { projection.Next(); return Results.Ok(); });
@@ -76,17 +134,57 @@ public sealed class AppServer : IAsyncDisposable
                 return;
             }
             using var socket = await context.WebSockets.AcceptWebSocketAsync();
-            await PumpStateAsync(socket, projection, context.RequestAborted);
+            await PumpAsync(socket, hub, new { type = "projection", state = projection.State }, context.RequestAborted);
         });
     }
 
-    private static async Task PumpStateAsync(WebSocket socket, ProjectionService projection, CancellationToken aborted)
+    private static void MapSongs(WebApplication app, SongStore songs, Hub hub)
     {
-        var channel = Channel.CreateUnbounded<ProjectionState>();
-        void OnChanged(ProjectionState state) => channel.Writer.TryWrite(state);
-        projection.Changed += OnChanged;
-        channel.Writer.TryWrite(projection.State);
+        songs.Changed += id => hub.Broadcast(new { type = "songs", id });
 
+        app.MapGet("/api/songs", (string? query) => songs.List(query));
+        app.MapGet("/api/songs/{id}", (string id) =>
+            songs.Get(id) is { } song ? Results.Ok(song) : Results.NotFound());
+        app.MapPost("/api/songs", (SongRequest request) =>
+            string.IsNullOrWhiteSpace(request.Title)
+                ? Results.BadRequest("title required")
+                : Results.Ok(songs.Create(request.Title.Trim(), request.Lyrics)));
+        app.MapPut("/api/songs/{id}", (string id, SongRequest request) =>
+        {
+            if (string.IsNullOrWhiteSpace(request.Title))
+            {
+                return Results.BadRequest("title required");
+            }
+            songs.Update(id, request.Title.Trim(), request.Lyrics);
+            return Results.Ok();
+        });
+        app.MapDelete("/api/songs/{id}", (string id) => { songs.Delete(id); return Results.Ok(); });
+    }
+
+    private static void MapService(WebApplication app, ServiceStore service, SongStore? songs, Hub hub)
+    {
+        service.Changed += () => hub.Broadcast(new { type = "service" });
+
+        app.MapGet("/api/service", () => service.List());
+        app.MapPost("/api/service", (ServiceAddRequest request) =>
+        {
+            var title = request.Title;
+            if (request.Kind == "song" && request.RefId is not null && songs?.Get(request.RefId) is { } song)
+            {
+                title = song.Title;
+            }
+            return string.IsNullOrWhiteSpace(title)
+                ? Results.BadRequest("title required")
+                : Results.Ok(service.Add(request.Kind, request.RefId, title));
+        });
+        app.MapDelete("/api/service/{id}", (string id) => { service.Remove(id); return Results.Ok(); });
+        app.MapPost("/api/service/clear", () => { service.Clear(); return Results.Ok(); });
+        app.MapPost("/api/service/reorder", (ReorderRequest request) => { service.Reorder(request.Ids); return Results.Ok(); });
+    }
+
+    private static async Task PumpAsync(WebSocket socket, Hub hub, object initialEnvelope, CancellationToken aborted)
+    {
+        var channel = hub.Connect(initialEnvelope);
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(aborted);
         _ = Task.Run(async () =>
         {
@@ -111,10 +209,10 @@ public sealed class AppServer : IAsyncDisposable
 
         try
         {
-            await foreach (var state in channel.Reader.ReadAllAsync(cts.Token))
+            await foreach (var payload in channel.Reader.ReadAllAsync(cts.Token))
             {
-                var payload = JsonSerializer.SerializeToUtf8Bytes(state, JsonSerializerOptions.Web);
-                await socket.SendAsync(payload, WebSocketMessageType.Text, endOfMessage: true, cts.Token);
+                await socket.SendAsync(System.Text.Encoding.UTF8.GetBytes(payload),
+                    WebSocketMessageType.Text, endOfMessage: true, cts.Token);
             }
         }
         catch (OperationCanceledException)
@@ -122,7 +220,7 @@ public sealed class AppServer : IAsyncDisposable
         }
         finally
         {
-            projection.Changed -= OnChanged;
+            hub.Disconnect(channel);
         }
     }
 

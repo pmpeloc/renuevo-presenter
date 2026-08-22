@@ -66,3 +66,32 @@ de verificación ejecutada en la sesión.
   medida: 14 ms.**
 - Suite completa: dotnet 20/20, vitest 5/5, Playwright 9/9,
   `git diff --check` limpio.
+
+## Etapa 3 — SQLite, canciones, servicio y editor — CERRADA (2026-08-22)
+
+- Host: `Database` (SQLite WAL en %APPDATA%, ruta por `RENUEVO_DB` para
+  tests), `SongStore` (CRUD con borrado lógico, búsqueda por título y
+  letra insensible a mayúsculas/acentos con ranking título-primero,
+  evento Changed) y `ServiceStore` (agregar/quitar/vaciar/reordenar).
+  API REST `/api/songs` y `/api/service`; el alta al servicio resuelve el
+  título real de la canción. WS ahora emite sobres tipados
+  (`projection` / `songs` / `service`) vía Hub multi-cliente.
+  `ProjectionState` lleva itemId y la lista completa de slides (la grilla
+  y el remoto renderizan del estado); `live` acepta índice inicial.
+- UI: `splitSlides` (línea en blanco = slide) y `matchIndex` (Actualizar
+  mantiene posición; slide eliminado cae al anterior que sobreviva) con
+  TDD. Editor bloc de notas con doble vista y aviso naranja en slides de
+  más de 3 líneas; guardar = solo título + letra. Operador completo:
+  servicio (click proyecta-selecciona, × por ítem, Vaciar en dos toques,
+  reorden drag & drop), buscador con filtrado en vivo, grilla clickeable
+  con EN VIVO, banner "versión más nueva" → Actualizar, previews de
+  salida pública y escenario.
+- Bug encontrado por screenshot y corregido con test de regresión: el
+  banner aparecía al proyectar una canción recién creada (el efecto
+  comparaba contra itemId reactivo; fix con `untrack` — solo eventos de
+  canciones lo encienden).
+- TDD: RED registrados (CS0234 Data inexistente; vitest módulos
+  './slides' inexistentes), GREEN en cada paso.
+- Suite completa: dotnet 35/35, vitest 13/13, Playwright 12/12 en serie
+  (workers:1 por estado compartido; DB e2e aislada), screenshots del
+  operador revisados, `git diff --check` limpio.

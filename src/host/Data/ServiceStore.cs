@@ -1,0 +1,78 @@
+namespace RenuevoPresenter.Host.Data;
+
+public sealed record ServiceItem(string Id, string Kind, string? RefId, string Title, int Position);
+
+public sealed class ServiceStore(Database db)
+{
+    public event Action? Changed;
+
+    public ServiceItem Add(string kind, string? refId, string title)
+    {
+        ServiceItem item;
+        lock (db.WriteLock)
+        {
+            using var max = db.Command("SELECT COALESCE(MAX(position), -1) + 1 FROM service_items");
+            var position = Convert.ToInt32(max.ExecuteScalar());
+            item = new ServiceItem(Guid.NewGuid().ToString("N"), kind, refId, title, position);
+            using var command = db.Command(
+                "INSERT INTO service_items (id, kind, ref_id, title, position) VALUES ($id, $kind, $refId, $title, $position)");
+            command.Parameters.AddWithValue("$id", item.Id);
+            command.Parameters.AddWithValue("$kind", item.Kind);
+            command.Parameters.AddWithValue("$refId", (object?)item.RefId ?? DBNull.Value);
+            command.Parameters.AddWithValue("$title", item.Title);
+            command.Parameters.AddWithValue("$position", item.Position);
+            command.ExecuteNonQuery();
+        }
+        Changed?.Invoke();
+        return item;
+    }
+
+    public void Remove(string id)
+    {
+        lock (db.WriteLock)
+        {
+            using var command = db.Command("DELETE FROM service_items WHERE id = $id");
+            command.Parameters.AddWithValue("$id", id);
+            command.ExecuteNonQuery();
+        }
+        Changed?.Invoke();
+    }
+
+    public void Clear()
+    {
+        lock (db.WriteLock)
+        {
+            db.Execute("DELETE FROM service_items");
+        }
+        Changed?.Invoke();
+    }
+
+    public void Reorder(IReadOnlyList<string> orderedIds)
+    {
+        lock (db.WriteLock)
+        {
+            for (var i = 0; i < orderedIds.Count; i++)
+            {
+                using var command = db.Command("UPDATE service_items SET position = $position WHERE id = $id");
+                command.Parameters.AddWithValue("$position", i);
+                command.Parameters.AddWithValue("$id", orderedIds[i]);
+                command.ExecuteNonQuery();
+            }
+        }
+        Changed?.Invoke();
+    }
+
+    public IReadOnlyList<ServiceItem> List()
+    {
+        using var command = db.Command(
+            "SELECT id, kind, ref_id, title, position FROM service_items ORDER BY position");
+        using var reader = command.ExecuteReader();
+        var items = new List<ServiceItem>();
+        while (reader.Read())
+        {
+            items.Add(new ServiceItem(reader.GetString(0), reader.GetString(1),
+                reader.IsDBNull(2) ? null : reader.GetString(2), reader.GetString(3), reader.GetInt32(4)));
+        }
+        return items;
+    }
+}

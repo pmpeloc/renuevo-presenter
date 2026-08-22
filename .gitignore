@@ -10,3 +10,4 @@ TestResults/
 src/ui/coverage/
 src/ui/test-results/
 src/ui/playwright-report/
+src/ui/e2e-library.db*

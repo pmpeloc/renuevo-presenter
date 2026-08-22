@@ -217,3 +217,31 @@ de verificación ejecutada en la sesión.
   instalador la agregará en etapa 9).
 - Suite completa: dotnet 62/62, vitest 13/13, Playwright 23/23,
   `git diff --check` limpio.
+
+## Fin de la sesión nocturna (2026-08-22, madrugada)
+
+- **Etapas 0 a 7 cerradas** en una sola sesión. Etapa 8 (Supabase)
+  BLOQUEADA esperando del dueño: proyecto creado + URL + clave anónima
+  (guía lista en `docs/supabase-setup.md`, ~10 min). Etapa 9 (Velopack,
+  instalador, métricas finales) pendiente; requiere además la prueba
+  física con dos monitores.
+- Humo final sobre la app real completa: arranque hasta servidor listo en
+  **1,14 s** (objetivo < 3 s), biblioteca real accesible (536 canciones +
+  4 biblias), URL LAN detectada (http://192.168.100.33:7777), aviso de
+  monitor faltante correcto (el segundo monitor estaba apagado).
+- **Checklist físico para la mañana (necesita a alguien frente a las
+  pantallas)**:
+  1. Encender el segundo monitor y abrir la app: la salida pública debe
+     aparecer fullscreen; proyectar una canción con fondo de video y
+     verificar reproducción fluida con audio.
+  2. Configurar el código de iglesia en Ajustes y entrar desde el celular
+     a /remote (si no conecta, falta la regla de firewall del puerto
+     7777: `netsh advfirewall firewall add rule name="Renuevo" dir=in
+     action=allow protocol=TCP localport=7777`).
+  3. Subir un pptx real con video embebido: grilla de stills + slideshow
+     de PowerPoint sobre el monitor público con avance desde el operador.
+  4. Revisar el catálogo importado (536 canciones; `NADA MAS, NADA
+     BASTARA` vino vacío de FreeShow y hay que cargarle la letra).
+- Nada quedó a medias dentro de las etapas cerradas; los pendientes
+  físicos y el plan A del escenario pptx (espejo en vivo por captura)
+  están anotados en sus etapas.

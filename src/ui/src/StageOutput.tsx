@@ -52,7 +52,7 @@ export function StageOutput() {
   onCleanup(() => clearInterval(timer));
 
   const uppercase = () => (state()?.display.uppercase ?? false) && state()?.itemKind === 'song';
-  const sectionLabel = { 'font-size': '2.5vh', 'font-weight': '700', 'letter-spacing': '0.2em', color: '#FF6A1A' } as const;
+  const sectionLabel = { 'font-size': '4vh', 'font-weight': '700', 'letter-spacing': '0.2em', color: '#FF6A1A' } as const;
 
   // salida apagada: negro total, sin reloj ni contenido
   return (
@@ -77,11 +77,11 @@ export function StageOutput() {
           {now()}
         </span>
       </div>
-      {/* Actual 75% / Siguiente 25% del área de contenido */}
+      {/* Actual 73% / Siguiente 27% del área de contenido */}
       <Show
         when={!state()?.slides[state()!.slideIndex]?.image}
         fallback={
-          <div style={{ flex: '3', display: 'flex', 'align-items': 'center', 'justify-content': 'center', 'min-height': '0', padding: '1vh 0' }}>
+          <div style={{ flex: '73', display: 'flex', 'align-items': 'center', 'justify-content': 'center', 'min-height': '0', padding: '1vh 0' }}>
             <img
               data-stage-still
               src={state()!.slides[state()!.slideIndex]!.image!}
@@ -91,12 +91,12 @@ export function StageOutput() {
           </div>
         }
       >
-        <div data-current style={{ flex: '3', display: 'flex', 'flex-direction': 'column', 'min-height': '0' }}>
+        <div data-current style={{ flex: '73', display: 'flex', 'flex-direction': 'column', 'min-height': '0' }}>
           <StageText text={state()?.currentText ?? ''} uppercase={uppercase()} reflow={state()?.nextText} testId="stage-current-text" />
         </div>
       </Show>
       <Show when={state()?.nextText}>
-        <div style={{ flex: '1', 'min-height': '0', display: 'flex', 'flex-direction': 'column', 'border-top': '1px solid #333', padding: '1vh 0 0 0' }}>
+        <div style={{ flex: '27', 'min-height': '0', display: 'flex', 'flex-direction': 'column', 'border-top': '1px solid #333', padding: '1vh 0 0 0' }}>
           <div style={sectionLabel}>SIGUIENTE</div>
           <div data-next style={{ flex: '1', 'min-height': '0', display: 'flex', 'flex-direction': 'column' }}>
             <StageText text={state()!.nextText!} uppercase={uppercase()} dim reflow={state()?.currentText} testId="stage-next-text" />

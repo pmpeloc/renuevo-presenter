@@ -197,6 +197,8 @@ public sealed class AppServer : IAsyncDisposable
     }
 
     private sealed record SlideRequest(string Text, string? Reference);
+    private sealed record VideoPositionRequest(double Time, double Duration);
+    private sealed record VideoSeekRequest(double Time);
     private sealed record LiveRequest(string? Id, string Title, string Kind, List<SlideRequest> Slides, int? Index);
     private sealed record IndexRequest(int Index);
     private sealed record ToggleRequest(bool On);
@@ -222,6 +224,19 @@ public sealed class AppServer : IAsyncDisposable
         app.MapPost("/api/projection/outputs", (ToggleRequest request) => { projection.SetOutputs(request.On); return Results.Ok(); });
         app.MapPost("/api/projection/clear", (ToggleRequest request) => { projection.SetClear(request.On); return Results.Ok(); });
         app.MapPost("/api/projection/display", (DisplaySettings display) => { projection.SetDisplay(display); return Results.Ok(); });
+
+        // Posición del video de fondo: la salida la reporta, el operador la muestra
+        // y puede buscar (scrubbing); pasa por el hub sin tocar el estado.
+        app.MapPost("/api/projection/video-position", (VideoPositionRequest request) =>
+        {
+            hub.Broadcast(new { type = "videoPos", time = request.Time, duration = request.Duration });
+            return Results.Ok();
+        });
+        app.MapPost("/api/projection/video-seek", (VideoSeekRequest request) =>
+        {
+            hub.Broadcast(new { type = "videoSeek", time = request.Time, nonce = Guid.NewGuid().ToString("N") });
+            return Results.Ok();
+        });
 
         app.UseWebSockets();
         app.Map("/ws", async context =>

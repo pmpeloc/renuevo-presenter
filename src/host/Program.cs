@@ -120,13 +120,31 @@ internal static class Program
         }
 
         var operatorWindow = WebWindow.Operator(new Uri(uiBase, "/operator"), environment);
+        var outputWindows = new List<WebWindow>();
         foreach (var placement in plan.Open)
         {
             var route = placement.Role == OutputRole.Public ? "/output/public" : "/output/stage";
             var output = WebWindow.Output(new Uri(uiBase, route), environment, placement.Display.Bounds,
                 title: $"Renuevo Presenter — {placement.Role}");
             output.Show();
+            outputWindows.Add(output);
         }
+
+        // APAGADO libera los monitores: las ventanas de salida se ocultan y
+        // Windows vuelve a mostrar lo que estuviera proyectando (escritorio, etc.).
+        var outputsVisible = true;
+        projection.Changed += state =>
+        {
+            if (state.OutputsOn == outputsVisible)
+            {
+                return;
+            }
+            outputsVisible = state.OutputsOn;
+            foreach (var window in outputWindows)
+            {
+                window.BeginInvoke(() => window.Visible = state.OutputsOn);
+            }
+        };
         if (plan.Missing.Count > 0)
         {
             operatorWindow.Text = $"Renuevo Presenter — sin monitor para: {string.Join(", ", plan.Missing)}";

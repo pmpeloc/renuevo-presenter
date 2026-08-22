@@ -18,8 +18,12 @@ import {
   fetchSyncStatus,
   lastChangedSongId,
   projectionState,
+  videoPosition,
   type DisplaySettings,
 } from './lib/state';
+
+const formatTime = (seconds: number) =>
+  `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 
 interface SongSummary {
   id: string;
@@ -546,6 +550,26 @@ export function Operator() {
                 <div style={{ position: 'absolute', inset: '0', background: '#000000' }}></div>
               </Show>
             </div>
+            <Show when={state()!.backgroundKind === 'video' && videoPosition()}>
+              <div style={{ display: 'flex', 'align-items': 'center', gap: '8px', 'margin-top': '2px' }}>
+                <span style={{ 'font-size': '12px', color: '#A39B90', 'font-variant-numeric': 'tabular-nums' }}>
+                  {formatTime(videoPosition()!.time)}
+                </span>
+                <input
+                  data-video-seek
+                  type="range"
+                  min="0"
+                  max={videoPosition()!.duration}
+                  step="0.1"
+                  value={videoPosition()!.time}
+                  onInput={(e) => void post('projection/video-seek', { time: Number(e.currentTarget.value) })}
+                  style={{ flex: '1', 'accent-color': '#FF6A1A' }}
+                />
+                <span style={{ 'font-size': '12px', color: '#A39B90', 'font-variant-numeric': 'tabular-nums' }}>
+                  {formatTime(videoPosition()!.duration)}
+                </span>
+              </div>
+            </Show>
           </Show>
 
           <div style={{ height: '10px' }}></div>

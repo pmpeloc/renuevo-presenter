@@ -7,7 +7,9 @@ public sealed record RemoteMedia(
 
 public sealed record RemoteBibleVersion(string Code, string Name, string StoragePath);
 
-public sealed record SyncStatus(bool Offline, string? LastSync, int Pending, int Conflicts);
+public sealed record SyncStatus(
+    bool Offline, string? LastSync, int Pending, int Conflicts,
+    long StorageBytes, long StorageLimitBytes);
 
 public sealed record SongConflict(
     string Id, string LocalTitle, string LocalLyrics, string RemoteTitle, string RemoteLyrics,
@@ -28,6 +30,9 @@ public interface ISyncTransport
     Task<string> ForceUpsertMediaAsync(RemoteMedia media);
     Task UploadFileAsync(string bucket, string path, string localFile);
     Task DownloadFileAsync(string bucket, string path, string localFile);
+
+    /// <summary>Bytes totales usados en Storage (buckets media + bibles).</summary>
+    Task<long> GetStorageBytesAsync();
 
     Task<IReadOnlyList<RemoteBibleVersion>> GetBibleVersionsAsync();
     Task UpsertBibleVersionAsync(RemoteBibleVersion version);

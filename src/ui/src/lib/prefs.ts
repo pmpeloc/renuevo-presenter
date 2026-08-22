@@ -29,3 +29,7 @@ export const gridColumns = () => 8 - gridSize();
 
 // Ancho en px de las miniaturas del panel de medios
 export const [mediaThumbWidth, setMediaThumbWidth] = persisted('renuevo-media-thumb', 168);
+
+// Tamaño de miniaturas del remoto (1 = chicas/3 columnas, 3 = grandes/1 columna)
+export const [remoteGridSize, setRemoteGridSize] = persisted('renuevo-remote-size', 2);
+export const remoteGridColumns = () => 4 - remoteGridSize();

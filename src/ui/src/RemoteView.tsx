@@ -1,6 +1,7 @@
 import { For, Show, createEffect, createResource, createSignal, onCleanup } from 'solid-js';
 import { post } from './lib/api';
 import { formatClock } from './lib/clock';
+import { remoteGridColumns, remoteGridSize, setRemoteGridSize } from './lib/prefs';
 import { splitSlides } from './lib/slides';
 import { catalogServiceRev, projectionState } from './lib/state';
 
@@ -112,6 +113,17 @@ export function RemoteView() {
           </div>
         </Show>
         <div style={{ flex: '1' }}></div>
+        <input
+          data-remote-size
+          title="Tamaño de las miniaturas"
+          type="range"
+          min="1"
+          max="3"
+          step="1"
+          value={remoteGridSize()}
+          onInput={(e) => setRemoteGridSize(Number(e.currentTarget.value))}
+          style={{ width: '70px', 'accent-color': '#FF6A1A' }}
+        />
         <span style={{ 'font-size': '20px', 'font-weight': '700', 'font-variant-numeric': 'tabular-nums' }}>{now()}</span>
       </div>
 
@@ -162,7 +174,7 @@ export function RemoteView() {
         />
       </form>
 
-      <div style={{ display: 'grid', 'grid-template-columns': 'repeat(2, minmax(0, 1fr))', gap: '10px', padding: '12px 16px', 'overflow-y': 'auto', flex: '1', 'min-height': '0', 'align-content': 'start' }}>
+      <div style={{ display: 'grid', 'grid-template-columns': `repeat(${remoteGridColumns()}, minmax(0, 1fr))`, 'grid-auto-rows': 'max-content', gap: '10px', padding: '12px 16px', 'overflow-y': 'auto', flex: '1', 'min-height': '0', 'align-content': 'start' }}>
         <For each={state()?.slides ?? []}>
           {(slide, index) => {
             const live = () => state()?.slideIndex === index();

@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Drawing;
+using System.Runtime.InteropServices;
 
 namespace RenuevoPresenter.Host.Pptx;
 
@@ -35,6 +36,23 @@ public sealed class PowerPointController : IDisposable
     }
 
     public static bool IsAvailable() => Type.GetTypeFromProgID("PowerPoint.Application") is not null;
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr FindWindowW(string className, string? windowName);
+
+    [DllImport("user32.dll")]
+    private static extern bool ShowWindow(IntPtr hwnd, int command);
+
+    /// <summary>La ventana principal de PowerPoint no le sirve al operador y su
+    /// cierre manual dispara el diálogo de guardar: se oculta a nivel Windows.</summary>
+    private static void HideMainPowerPointWindow()
+    {
+        var hwnd = FindWindowW("PPTFrameClass", null);
+        if (hwnd != IntPtr.Zero)
+        {
+            ShowWindow(hwnd, 0); // SW_HIDE
+        }
+    }
 
     private Task<T> RunAsync<T>(Func<T> work)
     {
@@ -121,15 +139,7 @@ public sealed class PowerPointController : IDisposable
             settings.ShowType = 3; // ppShowTypeKiosk: ni clics ni teclas sobre la ventana; manda el operador
             _showWindow = settings.Run();
             _showPath = pptxPath;
-            try
-            {
-                // la ventana principal de PowerPoint no le sirve al operador: minimizada
-                App().WindowState = 2; // ppWindowMinimized
-            }
-            catch
-            {
-                // sin ventana principal (según versión de Office): mejor todavía
-            }
+            HideMainPowerPointWindow();
 
             using var graphics = Graphics.FromHwnd(IntPtr.Zero);
             var scale = 72.0 / graphics.DpiY;
@@ -160,7 +170,11 @@ public sealed class PowerPointController : IDisposable
         }
         try
         {
-            _showPresentation?.Close();
+            if (_showPresentation is not null)
+            {
+                _showPresentation.Saved = -1; // jamás preguntar por guardar
+                _showPresentation.Close();
+            }
         }
         catch
         {

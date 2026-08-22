@@ -12,6 +12,7 @@ public sealed class FakeTransport : ISyncTransport
     public readonly Dictionary<string, string> Settings = [];
     public readonly List<RemoteBibleVersion> BibleVersions = [];
     public bool Offline;
+    public long StorageBytes;
     private int _clock = 1000;
 
     public string Tick() => $"2026-08-23T00:00:00.{_clock++:D4}+00:00";
@@ -95,6 +96,12 @@ public sealed class FakeTransport : ISyncTransport
         }
         File.WriteAllText(localFile, $"contenido {path}");
         return Task.CompletedTask;
+    }
+
+    public Task<long> GetStorageBytesAsync()
+    {
+        ThrowIfOffline();
+        return Task.FromResult(StorageBytes);
     }
 
     public Task<IReadOnlyList<RemoteBibleVersion>> GetBibleVersionsAsync()
@@ -283,6 +290,17 @@ public class SyncEngineTests : IDisposable
         await _engine.SyncOnceAsync();
 
         Assert.Null(_songs.Get(song.Id));
+    }
+
+    [Fact]
+    public async Task StorageUsage_IsReportedInStatus()
+    {
+        _remote.StorageBytes = 850_000_000;
+
+        await _engine.SyncOnceAsync();
+
+        Assert.Equal(850_000_000, _engine.Status.StorageBytes);
+        Assert.Equal(1_000_000_000, _engine.Status.StorageLimitBytes);
     }
 
     [Fact]

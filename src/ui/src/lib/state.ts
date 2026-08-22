@@ -43,10 +43,17 @@ export interface SyncStatus {
   lastSync: string | null;
   pending: number;
   conflicts: number;
+  storageBytes: number;
+  storageLimitBytes: number;
 }
 
 const [syncStatus, setSyncStatus] = createSignal<SyncStatus | null>(null);
 export const currentSyncStatus = syncStatus;
+
+const [videoPos, setVideoPos] = createSignal<{ time: number; duration: number } | null>(null);
+export const videoPosition = videoPos;
+const [videoSeek, setVideoSeek] = createSignal<{ time: number; nonce: string } | null>(null);
+export const videoSeekRequest = videoSeek;
 
 export async function fetchSyncStatus(): Promise<void> {
   const response = await fetch('/api/sync/status');
@@ -79,6 +86,10 @@ export function connectProjection(): void {
         setMediaProgress((map) => ({ ...map, [envelope.id]: envelope.progress }));
       } else if (envelope.type === 'sync') {
         setSyncStatus(envelope.status);
+      } else if (envelope.type === 'videoPos') {
+        setVideoPos({ time: envelope.time, duration: envelope.duration });
+      } else if (envelope.type === 'videoSeek') {
+        setVideoSeek({ time: envelope.time, nonce: envelope.nonce });
       }
     };
     ws.onclose = () => setTimeout(open, 1000);

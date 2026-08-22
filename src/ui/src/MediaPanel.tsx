@@ -1,7 +1,7 @@
 import { For, Show, createEffect, createResource, createSignal } from 'solid-js';
 import { post } from './lib/api';
 import { mediaThumbWidth, setMediaThumbWidth } from './lib/prefs';
-import { catalogMediaRev, mediaProgressMap, projectionState } from './lib/state';
+import { catalogMediaRev, currentSyncStatus, mediaProgressMap, projectionState } from './lib/state';
 
 interface MediaRecord {
   id: string;
@@ -39,6 +39,21 @@ export function MediaPanel() {
   const inUse = (media: MediaRecord) =>
     media.file !== null && state()?.backgroundUrl === `/media/${media.file}`;
 
+  // Aviso de espacio en la nube (plan gratuito de Supabase): naranja al 80 %, rojo al 95 %.
+  const storageUse = () => {
+    const status = currentSyncStatus();
+    if (!status || status.storageLimitBytes <= 0) return null;
+    const ratio = status.storageBytes / status.storageLimitBytes;
+    if (ratio < 0.8) return null;
+    const gb = (bytes: number) => (bytes / 1_000_000_000).toFixed(2).replace('.', ',');
+    return {
+      critical: ratio >= 0.95,
+      text: `Nube: ${gb(status.storageBytes)} GB de ${gb(status.storageLimitBytes)} GB usados${
+        ratio >= 0.95 ? ' — límite casi lleno, las subidas van a empezar a fallar' : ' — cerca del límite del plan gratuito'
+      }`,
+    };
+  };
+
   const thumbnail = (media: MediaRecord) =>
     media.kind === 'image' ? `/media/${media.file}` : `/media/${media.hash}.jpg`;
 
@@ -56,7 +71,6 @@ export function MediaPanel() {
         if (e.dataTransfer?.files.length) void upload(e.dataTransfer.files);
       }}
       style={{
-        height: `${44 + Math.round((mediaThumbWidth() * 9) / 16) + 26}px`,
         'flex-shrink': '0',
         'border-top': dragging() ? '2px dashed #FF6A1A' : '1px solid #2B2724',
         display: 'flex',
@@ -64,6 +78,21 @@ export function MediaPanel() {
         background: dragging() ? 'rgba(255,106,26,0.05)' : 'transparent',
       }}
     >
+      <Show when={storageUse()}>
+        <div
+          data-storage-warning
+          style={{
+            padding: '6px 16px',
+            'font-size': '13px',
+            'font-weight': '600',
+            color: storageUse()!.critical ? '#FFFFFF' : '#FFB98C',
+            background: storageUse()!.critical ? '#B3261E' : 'rgba(255,106,26,0.12)',
+            'border-bottom': '1px solid #2B2724',
+          }}
+        >
+          {storageUse()!.text}
+        </div>
+      </Show>
       <div style={{ display: 'flex', 'align-items': 'center', gap: '4px', height: '44px', padding: '0 16px' }}>
         <For each={[['video', 'Videos'], ['image', 'Imágenes']] as const}>
           {([key, label]) => (

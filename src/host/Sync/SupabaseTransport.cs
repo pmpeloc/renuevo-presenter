@@ -158,6 +158,36 @@ public sealed class SupabaseTransport : ISyncTransport, IDisposable
         await response.Content.CopyToAsync(target);
     }
 
+    public async Task<long> GetStorageBytesAsync()
+    {
+        long total = 0;
+        foreach (var bucket in new[] { "media", "bibles" })
+        {
+            var offset = 0;
+            while (true)
+            {
+                var request = Request(HttpMethod.Post, $"/storage/v1/object/list/{bucket}");
+                request.Content = Json(new { prefix = "", limit = 1000, offset });
+                var items = await SendAsync<List<JsonElement>>(request);
+                foreach (var item in items)
+                {
+                    if (item.TryGetProperty("metadata", out var metadata)
+                        && metadata.ValueKind == JsonValueKind.Object
+                        && metadata.TryGetProperty("size", out var size))
+                    {
+                        total += size.GetInt64();
+                    }
+                }
+                if (items.Count < 1000)
+                {
+                    break;
+                }
+                offset += 1000;
+            }
+        }
+        return total;
+    }
+
     // --- biblias ---
 
     public async Task<IReadOnlyList<RemoteBibleVersion>> GetBibleVersionsAsync()

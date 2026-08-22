@@ -18,13 +18,16 @@ public sealed class SyncEngine(
     string mediaDir,
     BibleStore? bibles = null,
     Func<DisplaySettings>? getDisplay = null,
-    Action<DisplaySettings>? applyDisplay = null) : IDisposable
+    Action<DisplaySettings>? applyDisplay = null,
+    long storageLimitBytes = 1_000_000_000) : IDisposable // plan Free de Supabase: 1 GB de Storage
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly SemaphoreSlim _signal = new(0);
     private readonly CancellationTokenSource _cts = new();
+    private long _storageBytes;
+    private DateTime _lastStorageCheck = DateTime.MinValue;
 
-    public SyncStatus Status { get; private set; } = new(false, null, 0, 0);
+    public SyncStatus Status { get; private set; } = new(false, null, 0, 0, 0, storageLimitBytes);
 
     public event Action<SyncStatus>? StatusChanged;
 
@@ -62,10 +65,15 @@ public sealed class SyncEngine(
             {
                 await PushSongsAsync();
                 await PullSongsAsync();
-                await PushMediaAsync();
+                var mediaPushed = await PushMediaAsync();
                 await PullMediaAsync();
                 await SyncBiblesAsync();
                 await SyncSettingsAsync();
+                if (mediaPushed > 0 || (DateTime.UtcNow - _lastStorageCheck) > TimeSpan.FromMinutes(10))
+                {
+                    _storageBytes = await transport.GetStorageBytesAsync();
+                    _lastStorageCheck = DateTime.UtcNow;
+                }
                 SetStatus(offline: false, DateTime.UtcNow.ToString("O"));
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or JsonException)
@@ -224,8 +232,9 @@ public sealed class SyncEngine(
 
     // --- medios ---
 
-    private async Task PushMediaAsync()
+    private async Task<int> PushMediaAsync()
     {
+        var pushed = 0;
         foreach (var record in media.ListDirtyReady())
         {
             await transport.UploadFileAsync("media", record.File!, Path.Combine(mediaDir, record.File!));
@@ -237,7 +246,9 @@ public sealed class SyncEngine(
             await transport.ForceUpsertMediaAsync(new RemoteMedia(
                 record.Id, record.Hash, record.Kind, record.OriginalName, record.File, record.UpdatedAt, null));
             media.MarkSynced(record.Id);
+            pushed++;
         }
+        return pushed;
     }
 
     private async Task PullMediaAsync()
@@ -348,7 +359,8 @@ public sealed class SyncEngine(
 
     private void SetStatus(bool offline, string? lastSync)
     {
-        Status = new SyncStatus(offline, lastSync, songs.CountDirty() + media.CountDirtyReady(), Conflicts().Count);
+        Status = new SyncStatus(offline, lastSync, songs.CountDirty() + media.CountDirtyReady(),
+            Conflicts().Count, _storageBytes, storageLimitBytes);
         StatusChanged?.Invoke(Status);
     }
 

@@ -1,9 +1,33 @@
-import { Show } from 'solid-js';
+import { Show, createEffect, createSignal } from 'solid-js';
 import { SlideView } from './SlideView';
-import { projectionState } from './lib/state';
+import { post } from './lib/api';
+import { projectionState, videoSeekRequest } from './lib/state';
 
 export function PublicOutput() {
   const state = projectionState;
+  let videoElement: HTMLVideoElement | undefined;
+  let lastReport = 0;
+  const [loopFade, setLoopFade] = createSignal(false);
+
+  // scrubbing desde el operador
+  createEffect(() => {
+    const seek = videoSeekRequest();
+    if (seek && videoElement && Number.isFinite(seek.time)) {
+      videoElement.currentTime = seek.time;
+    }
+  });
+
+  const onTimeUpdate = (event: Event) => {
+    const video = event.currentTarget as HTMLVideoElement;
+    // fade corto antes del empalme del loop para disimular el corte del clip
+    setLoopFade(video.duration > 2 && video.duration - video.currentTime < 0.4);
+    const now = Date.now();
+    if (now - lastReport > 500 && video.duration > 0) {
+      lastReport = now;
+      void post('projection/video-position', { time: video.currentTime, duration: video.duration });
+    }
+  };
+
   return (
     <div style={{ position: 'fixed', inset: '0', background: '#000000', overflow: 'hidden' }} data-page="public">
       <Show when={state()}>
@@ -12,11 +36,21 @@ export function PublicOutput() {
           <>
             <Show when={s().backgroundUrl && s().backgroundKind === 'video'}>
               <video
+                ref={videoElement}
                 data-background
                 src={s().backgroundUrl!}
                 autoplay
                 loop
-                style={{ position: 'absolute', inset: '0', width: '100%', height: '100%', 'object-fit': 'cover' }}
+                onTimeUpdate={onTimeUpdate}
+                style={{
+                  position: 'absolute',
+                  inset: '0',
+                  width: '100%',
+                  height: '100%',
+                  'object-fit': 'cover',
+                  opacity: loopFade() ? '0' : '1',
+                  transition: 'opacity 0.35s ease',
+                }}
               ></video>
             </Show>
             <Show when={s().backgroundUrl && s().backgroundKind === 'image'}>

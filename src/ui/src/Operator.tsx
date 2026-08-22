@@ -290,7 +290,7 @@ export function Operator() {
                       display: 'flex',
                       'align-items': 'center',
                       gap: '10px',
-                      height: '46px',
+                      'min-height': '46px',
                       padding: '0 10px',
                       'border-radius': '9px',
                       background: live() ? 'rgba(255,106,26,0.12)' : '#1B1917',

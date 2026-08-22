@@ -73,7 +73,57 @@ salvo pedido expreso del dueño del producto.
     video, latencia operador → salida < 1 frame). Se ejecuta en cada etapa
     y queda registrado en `progress.md`.
 
-## 2. Arquitectura — pendiente
+## 2. Arquitectura — CERRADO (2026-08-22)
+
+1. **Proceso y ventanas**: un solo proceso .NET. Tres ventanas contenedoras
+   WinForms (host mínimo de WebView2), cada una con un WebView2 sobre la
+   misma app web en rutas distintas: `/operator`, `/output/public`,
+   `/output/stage`. Mismo entorno WebView2 (un solo pool Chromium). El host
+   asigna ventanas a monitores y maneja conexión/desconexión de pantallas;
+   la UI web nunca sabe de monitores.
+2. **Servidor único**: el ASP.NET Minimal API in-process sirve todo:
+   estáticos de la UI compilada, API REST de datos y hub WebSocket de
+   estado en vivo. Las tres ventanas cargan de `http://127.0.0.1:<puerto>`;
+   el editor LAN es la misma URL desde otra máquina. PostMessage de WebView2
+   solo para lo estrictamente nativo (monitores, diálogos de archivos).
+   Cualquier navegador que abra una ruta de salida es una salida válida
+   (plan B: tablet como pantalla de escenario).
+3. **Contrato host → salida**: el host mantiene un único `ProjectionState`
+   (JSON chico: ítem y slide actual con texto resuelto, fondo por hash,
+   tema, slide siguiente, flags blank/logo/clock). En cada cambio emite el
+   estado completo por WebSocket — nunca diffs — y las salidas renderizan
+   de forma idempotente.
+4. **Snapshot al poner en vivo**: al pasar un ítem a proyección su contenido
+   se copia dentro del estado; ediciones posteriores no tocan lo proyectado.
+   `ProjectionState` guarda copia, no referencia a la base. El detalle de
+   aviso/recarga de "versión más nueva" se define en Funcionamiento.
+5. **Módulos del host .NET**: `Shell` (ventanas, monitores, ciclo de vida),
+   `Server` (API + estáticos + WebSocket), `Projection` (estado y snapshot),
+   `Data` (SQLite: canciones, listas, biblias, medios, colas), `Sync`
+   (pull/Realtime/push, conflictos, caché de medios), `Ingest` (cola
+   FFmpeg persistida, pausada con proyección activa), `Update` (Velopack).
+6. **UI SolidJS**: una sola app Vite con rutas `operator`, `output/public`,
+   `output/stage`, `editor`. El renderizador de slides es un único módulo
+   compartido por salida pública, previa del operador y miniaturas: la
+   previa es exactamente lo que sale. Módulos de soporte: cliente WebSocket
+   con reconexión, cliente REST, formularios de edición.
+7. **Modelo de datos sincronizado** (Supabase ↔ SQLite): `songs` (uuid,
+   título, autores, etiquetas, secciones ordenadas tipadas, `updated_at`,
+   `deleted_at`), `services` (listas con ítems ordenados: canción, pasaje
+   bíblico, medio o texto libre, con overrides por ítem), `media` (hash,
+   tipo, archivo procesado, dimensiones/duración, estado). Biblias:
+   metadata en Postgres, versículos como archivo en Storage importado a
+   SQLite (no se sincronizan fila a fila). Local puro sin sync: monitores,
+   código de acceso, cola de push, cola FFmpeg, estado de caché.
+8. **Flujo de sincronización**: pull delta por `updated_at` al arrancar,
+   Realtime después; sin internet la app opera 100 % con SQLite + caché.
+   Toda escritura local va a SQLite y a una cola de push persistida; si el
+   remoto cambió desde la base leída se marca conflicto y decide el
+   operador. La sync de metadata dispara descargas de medios por hash; un
+   medio sin caché completa no puede ponerse en vivo.
+9. **Editor LAN**: sin módulo propio; son las rutas `editor` del mismo
+   servidor escribiendo por la misma API REST → SQLite → cola de push.
+   El control de acceso se define en Funcionamiento.
 
 ## 3. Funcionamiento — pendiente
 

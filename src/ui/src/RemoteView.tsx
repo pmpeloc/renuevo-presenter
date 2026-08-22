@@ -34,6 +34,15 @@ export function RemoteView() {
     void refetchService();
   });
 
+  // tabs: Servicio (principal) y Canciones (buscar en todo el catálogo)
+  const [tab, setTab] = createSignal<'service' | 'songs'>('service');
+  const [songQuery, setSongQuery] = createSignal('');
+  const [songResults] = createResource(songQuery, async (q) =>
+    (await (await fetch(`/api/songs?query=${encodeURIComponent(q)}`)).json()) as { id: string; title: string }[],
+  );
+  const projectSong = (song: { id: string; title: string }) =>
+    projectItem({ id: song.id, kind: 'song', refId: song.id, title: song.title });
+
   const projectItem = async (item: ServiceItem) => {
     if (item.kind === 'pptx' && item.refId) {
       await post('projection/pptx', { hash: item.refId, title: item.title, index: 0 });
@@ -128,7 +137,23 @@ export function RemoteView() {
       </div>
 
       <div style={{ display: 'flex', 'flex-direction': 'column', gap: '8px', padding: '12px 16px 0 16px', 'flex-shrink': '0' }}>
-        <span style={{ 'font-size': '12px', 'font-weight': '700', 'letter-spacing': '1.5px', color: '#A39B90' }}>SERVICIO</span>
+        <div style={{ display: 'flex', gap: '16px' }}>
+          <button
+            data-remote-tab-service
+            onClick={() => setTab('service')}
+            style={{ background: 'none', border: 'none', padding: '0', cursor: 'pointer', 'font-family': 'inherit', 'font-size': '12px', 'font-weight': '700', 'letter-spacing': '1.5px', color: tab() === 'service' ? '#FF6A1A' : '#A39B90' }}
+          >
+            SERVICIO
+          </button>
+          <button
+            data-remote-tab-songs
+            onClick={() => setTab('songs')}
+            style={{ background: 'none', border: 'none', padding: '0', cursor: 'pointer', 'font-family': 'inherit', 'font-size': '12px', 'font-weight': '700', 'letter-spacing': '1.5px', color: tab() === 'songs' ? '#FF6A1A' : '#A39B90' }}
+          >
+            CANCIONES
+          </button>
+        </div>
+        <Show when={tab() === 'service'}>
         <div style={{ display: 'flex', gap: '8px', 'overflow-x': 'auto', 'padding-bottom': '4px' }}>
           <For each={service() ?? []}>
             {(item) => {
@@ -162,6 +187,46 @@ export function RemoteView() {
             }}
           </For>
         </div>
+        </Show>
+        <Show when={tab() === 'songs'}>
+          <input
+            data-remote-song-search
+            placeholder="Buscar canción…"
+            value={songQuery()}
+            onInput={(e) => setSongQuery(e.currentTarget.value)}
+            style={{ width: '100%', 'box-sizing': 'border-box', height: '44px', background: '#1E1B18', border: '1px solid #38332E', 'border-radius': '10px', color: '#F4F1EC', 'font-size': '14px', padding: '0 14px', 'font-family': 'inherit' }}
+          />
+          <div style={{ display: 'flex', 'flex-direction': 'column', gap: '4px', 'max-height': '30vh', 'overflow-y': 'auto' }}>
+            <For each={songResults() ?? []}>
+              {(song) => {
+                const live = () => state()?.itemId === song.id;
+                return (
+                  <button
+                    data-remote-song
+                    onClick={() => void projectSong(song)}
+                    style={{
+                      display: 'flex',
+                      'align-items': 'center',
+                      'min-height': '44px',
+                      padding: '0 14px',
+                      'border-radius': '10px',
+                      background: live() ? 'rgba(255,106,26,0.15)' : '#1E1B18',
+                      border: live() ? '1px solid rgba(255,106,26,0.45)' : '1px solid #38332E',
+                      color: live() ? '#FFB98C' : '#F4F1EC',
+                      'font-size': '15px',
+                      'font-weight': live() ? '700' : '500',
+                      'text-align': 'left',
+                      cursor: 'pointer',
+                      'font-family': 'inherit',
+                    }}
+                  >
+                    {song.title}
+                  </button>
+                );
+              }}
+            </For>
+          </div>
+        </Show>
       </div>
 
       <form onSubmit={(e) => void projectPassage(e)} style={{ padding: '10px 16px 0 16px', 'flex-shrink': '0' }}>

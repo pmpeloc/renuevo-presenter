@@ -130,7 +130,7 @@ function PantallasSection(props: { onNeedsRestart: () => void }) {
       />
       <SizeSlider
         label="Letra de versículos"
-        value={state()?.display.verseSizeVh ?? state()?.display.sizeVh ?? 10}
+        value={state()?.display.verseSizeVh ?? 10}
         min={5} max={20} step={1}
         testId="size-verses"
         onInput={(v) => setDisplay({ verseSizeVh: v })}

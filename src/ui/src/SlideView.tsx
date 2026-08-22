@@ -17,8 +17,8 @@ export function SlideView(props: {
   const justify = () =>
     props.display.position === 'top' ? 'flex-start' : props.display.position === 'bottom' ? 'flex-end' : 'center';
 
-  // versículos (hay referencia) con su propio tamaño; canciones con sizeVh
-  const maxVh = () => (props.reference ? (props.display.verseSizeVh ?? props.display.sizeVh) : props.display.sizeVh);
+  // versículos (hay referencia) con su propio tamaño, independiente del de canciones
+  const maxVh = () => (props.reference ? (props.display.verseSizeVh ?? 10) : props.display.sizeVh);
 
   createEffect(() => {
     // dependencias reactivas: re-ajustar cuando cambian texto, referencia o ajustes

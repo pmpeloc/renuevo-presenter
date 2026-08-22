@@ -326,12 +326,12 @@ public sealed class SyncEngine(
             return;
         }
         var current = JsonSerializer.Serialize(getDisplay(), JsonSerializerOptions.Web);
-        var lastSynced = GetState("display_synced");
-        // jsonb de Postgres devuelve el JSON reformateado (espacios, orden de
-        // claves): se canoniza re-serializando para comparar por valor, no por texto.
-        var remoteRaw = await transport.GetSettingAsync("display");
-        var remote = remoteRaw is null ? null : JsonSerializer.Serialize(
-            JsonSerializer.Deserialize<DisplaySettings>(remoteRaw, JsonSerializerOptions.Web)!, JsonSerializerOptions.Web);
+        // jsonb de Postgres reformatea el JSON y las versiones viejas de la app
+        // guardaban otro esquema: se canoniza todo (también lastSynced) para
+        // comparar por valor; si no, un texto distinto con el mismo contenido
+        // parece "cambio remoto" y pisa el cambio local recién hecho.
+        var lastSynced = CanonicalDisplay(GetState("display_synced"));
+        var remote = CanonicalDisplay(await transport.GetSettingAsync("display"));
 
         if (remote is not null && remote != lastSynced && remote != current)
         {
@@ -342,6 +342,23 @@ public sealed class SyncEngine(
         {
             await transport.SetSettingAsync("display", current);
             SetState("display_synced", current);
+        }
+    }
+
+    private static string? CanonicalDisplay(string? json)
+    {
+        if (json is null)
+        {
+            return null;
+        }
+        try
+        {
+            return JsonSerializer.Serialize(
+                JsonSerializer.Deserialize<DisplaySettings>(json, JsonSerializerOptions.Web)!, JsonSerializerOptions.Web);
+        }
+        catch (JsonException)
+        {
+            return json; // ilegible: se compara tal cual y el push lo reemplaza
         }
     }
 

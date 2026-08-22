@@ -2,6 +2,7 @@ using RenuevoPresenter.Host.Config;
 using RenuevoPresenter.Host.Data;
 using RenuevoPresenter.Host.Displays;
 using RenuevoPresenter.Host.Media;
+using RenuevoPresenter.Host.Pptx;
 using RenuevoPresenter.Host.Projection;
 using RenuevoPresenter.Host.Server;
 using RenuevoPresenter.Host.Windows;
@@ -32,7 +33,11 @@ internal static class Program
         var service = new ServiceStore(db);
         var bibles = new BibleStore(db);
         var mediaOptions = BuildMedia(db, config, projection);
-        var server = StartServer(ResolveWwwroot(), projection, songs, service, bibles, db, mediaOptions);
+        var pptxDir = Path.GetFullPath(Environment.GetEnvironmentVariable("RENUEVO_PPTX") ?? Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RenuevoPresenter", "pptx"));
+        var pptxController = PowerPointController.IsAvailable() ? new PowerPointController() : null;
+        var pptxOptions = pptxController is null ? null : new AppServer.PptxOptions(pptxController, pptxDir);
+        var server = StartServer(ResolveWwwroot(), projection, songs, service, bibles, db, mediaOptions, pptxOptions);
         mediaOptions.Queue.Start();
 
         // Modo para tests E2E: solo el servidor, sin ventanas.
@@ -60,6 +65,26 @@ internal static class Program
             .ToList();
         var plan = MonitorAssignment.Plan(displays, config.PublicDevice, config.StageDevice);
 
+        // PPTX en vivo: el slideshow real de PowerPoint se posiciona sobre el monitor público
+        // y sigue al estado (avance desde operador/remoto). Pantalla negra lo cierra.
+        var publicPlacement = plan.Open.FirstOrDefault(p => p.Role == OutputRole.Public);
+        if (pptxController is not null && publicPlacement is not null)
+        {
+            projection.Changed += state =>
+            {
+                if (state.ItemKind == "pptx" && state.ItemId is { } id && !state.Black)
+                {
+                    var hash = id["pptx:".Length..];
+                    _ = pptxController.ShowSlideAsync(
+                        Path.Combine(pptxDir, $"{hash}.pptx"), state.SlideIndex + 1, publicPlacement.Display.Bounds);
+                }
+                else
+                {
+                    _ = pptxController.EndShowAsync();
+                }
+            };
+        }
+
         var operatorWindow = WebWindow.Operator(new Uri(uiBase, "/operator"), environment);
         foreach (var placement in plan.Open)
         {
@@ -74,6 +99,7 @@ internal static class Program
         }
 
         Application.Run(operatorWindow);
+        pptxController?.Dispose();
         server.DisposeAsync().AsTask().GetAwaiter().GetResult();
     }
 
@@ -118,18 +144,18 @@ internal static class Program
 
     private static AppServer StartServer(
         string wwwroot, ProjectionService projection, SongStore songs, ServiceStore service,
-        BibleStore bibles, Database db, AppServer.MediaOptions media)
+        BibleStore bibles, Database db, AppServer.MediaOptions media, AppServer.PptxOptions? pptx)
     {
         var port = int.TryParse(Environment.GetEnvironmentVariable("RENUEVO_PORT"), out var configured)
             ? configured
             : DefaultPort;
         try
         {
-            return AppServer.StartAsync(wwwroot, port, projection, songs, service, bibles, db, media).GetAwaiter().GetResult();
+            return AppServer.StartAsync(wwwroot, port, projection, songs, service, bibles, db, media, pptx).GetAwaiter().GetResult();
         }
         catch (IOException)
         {
-            return AppServer.StartAsync(wwwroot, port: 0, projection, songs, service, bibles, db, media).GetAwaiter().GetResult();
+            return AppServer.StartAsync(wwwroot, port: 0, projection, songs, service, bibles, db, media, pptx).GetAwaiter().GetResult();
         }
     }
 

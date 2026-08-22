@@ -12,3 +12,4 @@ src/ui/test-results/
 src/ui/playwright-report/
 src/ui/e2e-library.db*
 src/ui/e2e-media/
+src/ui/e2e-pptx/

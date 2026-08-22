@@ -2,6 +2,7 @@ import { For, Show, createEffect, createResource, createSignal, onCleanup, untra
 import { BibleTab } from './BibleTab';
 import { ImportPanel } from './ImportPanel';
 import { MediaPanel } from './MediaPanel';
+import { PptxTab } from './PptxTab';
 import { SlideView } from './SlideView';
 import { SongEditor } from './SongEditor';
 import { post } from './lib/api';
@@ -176,6 +177,15 @@ export function Operator() {
   const [editor, setEditor] = createSignal<{ songId?: string } | null>(null);
   const [importOpen, setImportOpen] = createSignal(false);
 
+  // --- pptx ---
+  const [selectedPptx, setSelectedPptx] = createSignal<{ hash: string; title: string } | null>(null);
+  let pptxInput!: HTMLInputElement;
+  const uploadPptx = async (file: File) => {
+    const form = new FormData();
+    form.append('files', file);
+    await fetch('/api/pptx/upload', { method: 'POST', body: form });
+  };
+
   const [tab, setTab] = createSignal<'songs' | 'bible' | 'pptx'>('songs');
   const display = () => state()?.display;
 
@@ -233,7 +243,15 @@ export function Operator() {
                     onDragStart={() => setDragId(item.id)}
                     onDragOver={(e) => e.preventDefault()}
                     onDrop={() => dropOn(item.id)}
-                    onClick={() => item.kind === 'song' && item.refId && setSelectedId(item.refId)}
+                    onClick={() => {
+                      if (item.kind === 'song' && item.refId) {
+                        setSelectedId(item.refId);
+                        setTab('songs');
+                      } else if (item.kind === 'pptx' && item.refId) {
+                        setSelectedPptx({ hash: item.refId, title: item.title });
+                        setTab('pptx');
+                      }
+                    }}
                     style={{
                       display: 'flex',
                       'align-items': 'center',
@@ -265,9 +283,19 @@ export function Operator() {
             </For>
           </div>
           <div style={{ padding: '10px 10px 0 10px' }}>
-            <button data-add-pptx style={{ ...button, width: '100%', height: '42px', border: '1px dashed #4A443D', background: 'transparent', color: '#A39B90', 'font-size': '14px' }}>
+            <button data-add-pptx onClick={() => pptxInput.click()} style={{ ...button, width: '100%', height: '42px', border: '1px dashed #4A443D', background: 'transparent', color: '#A39B90', 'font-size': '14px' }}>
               + Agregar PPTX
             </button>
+            <input
+              ref={pptxInput}
+              type="file"
+              accept=".pptx"
+              style={{ display: 'none' }}
+              onChange={(e) => {
+                if (e.currentTarget.files?.[0]) void uploadPptx(e.currentTarget.files[0]);
+                e.currentTarget.value = '';
+              }}
+            />
           </div>
 
           <div style={{ 'margin-top': '14px', 'border-top': '1px solid #2B2724', display: 'flex', 'flex-direction': 'column', flex: '1', 'min-height': '0' }}>
@@ -376,7 +404,10 @@ export function Operator() {
           <Show when={tab() === 'bible'}>
             <BibleTab />
           </Show>
-          <Show when={tab() === 'songs'} fallback={<Show when={tab() === 'pptx'}><div style={{ display: 'grid', 'place-items': 'center', flex: '1', color: '#6E675E', 'font-size': '15px' }}>Presentaciones — próxima etapa</div></Show>}>
+          <Show when={tab() === 'pptx'}>
+            <PptxTab hash={selectedPptx()?.hash ?? null} title={selectedPptx()?.title ?? ''} />
+          </Show>
+          <Show when={tab() === 'songs'}>
             <div style={{ display: 'grid', 'grid-template-columns': 'repeat(3, minmax(0, 1fr))', gap: '12px', padding: '14px 16px', 'overflow-y': 'auto', 'align-content': 'start' }}>
               <For each={gridSlides()}>
                 {(slide, index) => {
@@ -454,6 +485,9 @@ export function Operator() {
                   style={{ position: 'absolute', inset: '0', width: '100%', height: '100%', 'object-fit': 'cover' }}
                 />
               </Show>
+              <Show when={state()!.slides[state()!.slideIndex]?.image}>
+                <img src={state()!.slides[state()!.slideIndex]!.image!} alt="" style={{ position: 'absolute', inset: '0', width: '100%', height: '100%', 'object-fit': 'contain' }} />
+              </Show>
               <SlideView text={state()!.currentText} reference={state()!.reference} display={display()!} hidden={state()!.clear} />
               <Show when={state()!.black}>
                 <div style={{ position: 'absolute', inset: '0', background: '#000000' }}></div>
@@ -476,7 +510,10 @@ export function Operator() {
           </Show>
           <span style={sectionLabel}>ESCENARIO</span>
           <div style={{ position: 'relative', 'aspect-ratio': '16/9', background: '#000000', 'border-radius': '10px', border: '1px solid #38332E', display: 'flex', 'flex-direction': 'column', 'justify-content': 'center', gap: '8px', padding: '12px', overflow: 'hidden' }}>
-            <span style={{ position: 'absolute', top: '8px', right: '12px', 'font-size': '13px', 'font-weight': '700', color: '#FF6A1A', 'font-variant-numeric': 'tabular-nums' }}>{now()}</span>
+            <span style={{ position: 'absolute', top: '8px', right: '12px', 'font-size': '13px', 'font-weight': '700', color: '#FF6A1A', 'font-variant-numeric': 'tabular-nums', 'z-index': '1' }}>{now()}</span>
+            <Show when={state()?.slides[state()!.slideIndex]?.image}>
+              <img src={state()!.slides[state()!.slideIndex]!.image!} alt="" style={{ position: 'absolute', inset: '0', width: '100%', height: '100%', 'object-fit': 'contain' }} />
+            </Show>
             <div style={{ 'font-size': '13px', 'font-weight': '700', 'line-height': '1.35', 'white-space': 'pre-line', overflow: 'hidden' }}>{state()?.currentText ?? ''}</div>
             <Show when={state()?.nextText}>
               <div style={{ 'border-top': '1px solid #2B2724', 'padding-top': '6px' }}>

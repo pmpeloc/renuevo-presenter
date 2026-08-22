@@ -32,10 +32,12 @@ public sealed class AppServer : IAsyncDisposable
         Action<bool> SetHevcSupported,
         Media.MediaConverter? Converter = null);
 
+    public sealed record PptxOptions(Pptx.PowerPointController Controller, string PptxDir);
+
     public static async Task<AppServer> StartAsync(
         string wwwroot, int port,
         ProjectionService? projection = null, SongStore? songs = null, ServiceStore? service = null,
-        BibleStore? bibles = null, Database? db = null, MediaOptions? media = null)
+        BibleStore? bibles = null, Database? db = null, MediaOptions? media = null, PptxOptions? pptx = null)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { WebRootPath = wwwroot });
         builder.Logging.ClearProviders();
@@ -69,6 +71,10 @@ public sealed class AppServer : IAsyncDisposable
         if (media is not null && projection is not null)
         {
             MapMedia(app, media, projection, hub);
+        }
+        if (pptx is not null && projection is not null && service is not null)
+        {
+            MapPptx(app, pptx, projection, service);
         }
 
         app.UseDefaultFiles();
@@ -234,6 +240,82 @@ public sealed class AppServer : IAsyncDisposable
 
     private sealed record BackgroundRequest(string? MediaId);
     private sealed record HevcRequest(bool Supported);
+    private sealed record PptxLiveRequest(string Hash, string Title, int? Index);
+
+    private static void MapPptx(WebApplication app, PptxOptions pptx, ProjectionService projection, ServiceStore service)
+    {
+        Directory.CreateDirectory(pptx.PptxDir);
+        app.UseStaticFiles(new StaticFileOptions
+        {
+            RequestPath = "/pptx",
+            FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(pptx.PptxDir),
+        });
+
+        app.MapPost("/api/pptx/upload", async (HttpRequest request) =>
+        {
+            var form = await request.ReadFormAsync();
+            var file = form.Files.FirstOrDefault();
+            if (file is null || !file.FileName.EndsWith(".pptx", StringComparison.OrdinalIgnoreCase))
+            {
+                return Results.BadRequest("se espera un archivo .pptx");
+            }
+            var temp = Path.Combine(pptx.PptxDir, $"upload-{Guid.NewGuid():N}.pptx");
+            await using (var target = File.Create(temp))
+            {
+                await file.CopyToAsync(target);
+            }
+            string hash;
+            await using (var source = File.OpenRead(temp))
+            {
+                hash = Convert.ToHexStringLower(await System.Security.Cryptography.SHA256.HashDataAsync(source));
+            }
+            var finalPath = Path.Combine(pptx.PptxDir, $"{hash}.pptx");
+            if (File.Exists(finalPath))
+            {
+                File.Delete(temp);
+            }
+            else
+            {
+                File.Move(temp, finalPath);
+            }
+            var stillsDir = Path.Combine(pptx.PptxDir, hash);
+            var count = Directory.Exists(stillsDir)
+                ? Directory.GetFiles(stillsDir, "*.png").Length
+                : await pptx.Controller.ExportStillsAsync(finalPath, stillsDir);
+            service.Add("pptx", hash, Path.GetFileName(file.FileName));
+            return Results.Ok(new { hash, count });
+        });
+
+        app.MapGet("/api/pptx/{hash}", (string hash) =>
+        {
+            var stillsDir = Path.Combine(pptx.PptxDir, hash);
+            if (!Directory.Exists(stillsDir))
+            {
+                return Results.NotFound();
+            }
+            var count = Directory.GetFiles(stillsDir, "*.png").Length;
+            return Results.Ok(new
+            {
+                hash,
+                stills = Enumerable.Range(1, count).Select(i => $"/pptx/{hash}/{i}.png").ToArray(),
+            });
+        });
+
+        app.MapPost("/api/projection/pptx", (PptxLiveRequest request) =>
+        {
+            var stillsDir = Path.Combine(pptx.PptxDir, request.Hash);
+            if (!Directory.Exists(stillsDir))
+            {
+                return Results.NotFound();
+            }
+            var count = Directory.GetFiles(stillsDir, "*.png").Length;
+            var slides = Enumerable.Range(1, count)
+                .Select(i => new SlideData("", null, $"/pptx/{request.Hash}/{i}.png"))
+                .ToList();
+            projection.SetLive(new LiveItem(request.Title, "pptx", slides, $"pptx:{request.Hash}"), request.Index ?? 0);
+            return Results.Ok();
+        });
+    }
 
     private static readonly string[] VideoExtensions = [".mp4", ".mov", ".avi", ".mkv", ".webm", ".m4v", ".wmv"];
     private static readonly string[] ImageExtensions = [".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif"];

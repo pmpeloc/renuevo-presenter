@@ -26,6 +26,14 @@ export function PublicOutput() {
                 style={{ position: 'absolute', inset: '0', width: '100%', height: '100%', 'object-fit': 'cover' }}
               />
             </Show>
+            <Show when={s().slides[s().slideIndex]?.image}>
+              <img
+                data-pptx-still
+                src={s().slides[s().slideIndex]!.image!}
+                alt=""
+                style={{ position: 'absolute', inset: '0', width: '100%', height: '100%', 'object-fit': 'contain', background: '#000000' }}
+              />
+            </Show>
             <SlideView
               text={s().currentText}
               reference={s().reference}

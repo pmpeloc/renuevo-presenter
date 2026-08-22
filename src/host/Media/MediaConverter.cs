@@ -77,7 +77,7 @@ public sealed partial class MediaConverter(string toolsDir, string mediaDir, Fun
         // Miniatura para la grilla; si falla no bloquea la conversión.
         await Ffmpeg.RunAsync(FfmpegPath,
         [
-            "-y", "-ss", "1", "-i", Path.Combine(mediaDir, file),
+            "-y", "-ss", "0.5", "-i", Path.Combine(mediaDir, file),
             "-frames:v", "1", "-vf", "scale=320:-2",
             Path.Combine(mediaDir, $"{media.Hash}.jpg"),
         ]);

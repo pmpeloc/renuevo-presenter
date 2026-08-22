@@ -1,6 +1,6 @@
 namespace RenuevoPresenter.Host.Projection;
 
-public sealed record SlideData(string Text, string? Reference = null);
+public sealed record SlideData(string Text, string? Reference = null, string? Image = null);
 
 /// <summary>Snapshot del contenido puesto en vivo: ediciones posteriores no lo mutan.</summary>
 public sealed record LiveItem(string Title, string Kind, IReadOnlyList<SlideData> Slides, string? Id = null);

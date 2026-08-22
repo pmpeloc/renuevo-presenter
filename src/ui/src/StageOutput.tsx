@@ -32,9 +32,23 @@ export function StageOutput() {
           {now()}
         </span>
       </div>
-      <div data-current style={{ flex: '1', display: 'flex', 'align-items': 'center', 'font-size': '7.5vh', 'font-weight': '700', 'line-height': '1.25', 'white-space': 'pre-line' }}>
-        {state()?.currentText ?? ''}
-      </div>
+      <Show
+        when={!state()?.slides[state()!.slideIndex]?.image}
+        fallback={
+          <div style={{ flex: '1', display: 'flex', 'align-items': 'center', 'justify-content': 'center', 'min-height': '0', padding: '1vh 0' }}>
+            <img
+              data-stage-still
+              src={state()!.slides[state()!.slideIndex]!.image!}
+              alt=""
+              style={{ 'max-width': '100%', 'max-height': '100%', 'object-fit': 'contain' }}
+            />
+          </div>
+        }
+      >
+        <div data-current style={{ flex: '1', display: 'flex', 'align-items': 'center', 'font-size': '7.5vh', 'font-weight': '700', 'line-height': '1.25', 'white-space': 'pre-line' }}>
+          {state()?.currentText ?? ''}
+        </div>
+      </Show>
       <Show when={state()?.nextText}>
         <div style={{ 'border-top': '1px solid #333', padding: '2vh 0 0 0' }}>
           <div style={{ 'font-size': '2vh', 'font-weight': '700', 'letter-spacing': '0.2em', opacity: '0.5' }}>SIGUIENTE</div>

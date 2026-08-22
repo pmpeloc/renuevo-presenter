@@ -10,6 +10,7 @@ export interface DisplaySettings {
 export interface SlideData {
   text: string;
   reference: string | null;
+  image: string | null;
 }
 
 export interface ProjectionState {

@@ -160,3 +160,35 @@ de verificación ejecutada en la sesión.
   h264; las aserciones cubren elemento/src/loop).
 - Suite completa: dotnet 56/56, vitest 13/13, Playwright 19/19,
   `git diff --check` limpio.
+
+## Etapa 6 — PPTX — CERRADA con pendientes físicos (2026-08-22)
+
+- `PowerPointController` (COM en hilo STA propio, dynamic binding):
+  exporta diapositivas a PNG con instancia descartable (fix: un POWERPNT
+  quedaba huérfano si el host moría; ahora exportar abre y cierra su
+  propia instancia, y la persistente existe solo durante un slideshow) y
+  maneja el slideshow real: kiosco (`ppShowTypeKiosk`, ni clics ni teclas
+  en la ventana; manda el operador), posicionado en puntos sobre los
+  bounds del monitor público (conversión px→pt por DPI), `GotoSlide`
+  sigue al estado; pantalla negra o cambiar de ítem cierra el show.
+- API: `/api/pptx/upload` (multipart, hash, export de stills, alta en
+  SERVICIO), `/api/pptx/{hash}` (stills), `/api/projection/pptx`
+  (en vivo por índice). Archivos en %APPDATA%/pptx, solo local (no sync).
+- UI: botón "+ Agregar PPTX" funcional, pestaña Presentaciones con grilla
+  de stills y EN VIVO, click servicio-pptx selecciona y cambia de
+  pestaña; salida pública muestra el still (capa base bajo la ventana COM
+  real), escenario muestra still + reloj (plan B de la decisión), previews
+  del operador muestran la diapositiva. Miniatura de video: `-ss 0.5`
+  (con 1 s de video, `-ss 1` no tenía frame).
+- Test de integración COM real: pptx generado programáticamente → 3 PNG.
+  E2E: subir pptx (fixture generado con PowerShell+COM, cacheado) →
+  servicio → grilla → en vivo 2/3 → still en pública y escenario con
+  reloj. Sin procesos POWERPNT residuales tras la suite.
+- **Pendientes físicos para la mañana (no verificables sin pantalla)**:
+  (1) slideshow COM real posicionado en el monitor público con avance
+  desde el operador; (2) pptx del usuario con videos embebidos; (3) plan A
+  del escenario (espejo por captura de ventana + reloj) NO implementado
+  aún — hoy corre el plan B (still + reloj); si el espejo vivo se quiere,
+  es trabajo de una sesión próxima con prueba física.
+- Suite completa: dotnet 57/57, vitest 13/13, Playwright 20/20,
+  `git diff --check` limpio.

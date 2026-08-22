@@ -19,7 +19,8 @@ public sealed class SyncEngine(
     BibleStore? bibles = null,
     Func<DisplaySettings>? getDisplay = null,
     Action<DisplaySettings>? applyDisplay = null,
-    long storageLimitBytes = 1_000_000_000) : IDisposable // plan Free de Supabase: 1 GB de Storage
+    long storageLimitBytes = 1_000_000_000, // plan Free de Supabase: 1 GB de Storage
+    long maxUploadBytes = 50_000_000) : IDisposable // plan Free: 50 MB por archivo
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly SemaphoreSlim _signal = new(0);
@@ -237,7 +238,15 @@ public sealed class SyncEngine(
         var pushed = 0;
         foreach (var record in media.ListDirtyReady())
         {
-            await transport.UploadFileAsync("media", record.File!, Path.Combine(mediaDir, record.File!));
+            var filePath = Path.Combine(mediaDir, record.File!);
+            // el plan Free rechaza archivos grandes: quedan marcados "solo local"
+            // en vez de trabar la cola de subida reintentando para siempre
+            if (new FileInfo(filePath).Length > maxUploadBytes)
+            {
+                media.MarkLocalOnly(record.Id);
+                continue;
+            }
+            await transport.UploadFileAsync("media", record.File!, filePath);
             var thumbnail = Path.Combine(mediaDir, $"{record.Hash}.jpg");
             if (record.Kind == "video" && File.Exists(thumbnail))
             {

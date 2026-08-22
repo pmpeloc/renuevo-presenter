@@ -97,6 +97,17 @@ public class ProjectionServiceTests
     }
 
     [Fact]
+    public void PptxLive_ClearsBackgroundAutomatically()
+    {
+        var service = new ProjectionService();
+        service.SetBackground("/media/x.mp4", "video");
+        service.SetLive(new LiveItem("Anuncios", "pptx", [new SlideData("", null, "/pptx/h/1.png")]));
+
+        Assert.Null(service.State.BackgroundUrl);
+        Assert.Null(service.State.BackgroundKind);
+    }
+
+    [Fact]
     public void Outputs_DefaultOn_AndToggle()
     {
         var service = new ProjectionService();

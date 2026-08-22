@@ -11,6 +11,7 @@ interface MediaRecord {
   file: string | null;
   status: string;
   error: string | null;
+  localOnly: boolean;
 }
 
 // Footer de medios: pestañas Videos/Imágenes, agregar + arrastrar y soltar,
@@ -199,6 +200,15 @@ export function MediaPanel() {
               <Show when={inUse(media)}>
                 <span data-in-use style={{ position: 'absolute', top: '6px', right: '7px', padding: '2px 8px', 'border-radius': '999px', background: '#FF6A1A', color: '#131110', 'font-size': '10px', 'font-weight': '800' }}>
                   EN USO
+                </span>
+              </Show>
+              <Show when={media.localOnly}>
+                <span
+                  data-local-only
+                  title="Supera el límite de subida del plan gratuito de Supabase (50 MB por archivo): está disponible solo en esta computadora. Con un plan mayor se podrá subir."
+                  style={{ position: 'absolute', top: '6px', left: '7px', padding: '2px 8px', 'border-radius': '999px', background: 'rgba(0,0,0,0.75)', border: '1px solid #5C554D', color: '#C9C2B8', 'font-size': '10px', 'font-weight': '700' }}
+                >
+                  SOLO LOCAL
                 </span>
               </Show>
               <span style={{ position: 'absolute', bottom: '6px', left: '8px', right: '8px', 'font-size': '12px', 'font-weight': '600', color: '#FFFFFF', 'text-shadow': '0 1px 4px rgba(0,0,0,0.9)', overflow: 'hidden', 'text-overflow': 'ellipsis', 'white-space': 'nowrap' }}>

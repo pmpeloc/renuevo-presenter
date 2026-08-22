@@ -322,6 +322,30 @@ public class SyncEngineTests : IDisposable
     }
 
     [Fact]
+    public async Task OversizedMedia_IsMarkedLocalOnly_AndDoesNotBlockTheQueue()
+    {
+        Directory.CreateDirectory(Path.Combine(_root, "media"));
+        // motor de test con límite de subida diminuto (10 bytes)
+        var engine = new SyncEngine(_db, _songs, _media, _remote, Path.Combine(_root, "media"),
+            maxUploadBytes: 10);
+        await File.WriteAllTextAsync(Path.Combine(_root, "media", "grande.mp4"), "mucho más de diez bytes de contenido");
+        await File.WriteAllTextAsync(Path.Combine(_root, "media", "chico.webp"), "ok");
+        var big = _media.Create("hbig", "video", "grande.mp4");
+        _media.SetReady(big.Id, "grande.mp4");
+        var small = _media.Create("hsmall", "image", "chico.png");
+        _media.SetReady(small.Id, "chico.webp");
+
+        await engine.SyncOnceAsync();
+
+        Assert.True(_media.Get(big.Id)!.LocalOnly);
+        Assert.False(_remote.Media.ContainsKey(big.Id));
+        // el chico pasó igual: el grande no traba la cola
+        Assert.True(_remote.Media.ContainsKey(small.Id));
+        Assert.False(engine.Status.Offline);
+        Assert.Equal(0, engine.Status.Pending);
+    }
+
+    [Fact]
     public async Task RemoteMedia_IsDownloadedToCache()
     {
         _remote.Uploads["media/hx.webp"] = "origen";

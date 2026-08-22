@@ -120,30 +120,39 @@ internal static class Program
         }
 
         var operatorWindow = WebWindow.Operator(new Uri(uiBase, "/operator"), environment);
-        var outputWindows = new List<WebWindow>();
+        WebWindow? publicWindow = null;
+        WebWindow? stageWindow = null;
         foreach (var placement in plan.Open)
         {
             var route = placement.Role == OutputRole.Public ? "/output/public" : "/output/stage";
             var output = WebWindow.Output(new Uri(uiBase, route), environment, placement.Display.Bounds,
                 title: $"Renuevo Presenter — {placement.Role}");
             output.Show();
-            outputWindows.Add(output);
+            if (placement.Role == OutputRole.Public)
+            {
+                publicWindow = output;
+            }
+            else
+            {
+                stageWindow = output;
+            }
         }
 
-        // APAGADO libera los monitores: las ventanas de salida se ocultan y
-        // Windows vuelve a mostrar lo que estuviera proyectando (escritorio, etc.).
-        var outputsVisible = true;
+        // APAGADO libera los monitores (ventanas ocultas → Windows recupera la
+        // pantalla). Con pptx en vivo, la salida pública cede el frente para que
+        // el slideshow real de PowerPoint quede arriba.
         projection.Changed += state =>
         {
-            if (state.OutputsOn == outputsVisible)
+            publicWindow?.BeginInvoke(() =>
             {
-                return;
-            }
-            outputsVisible = state.OutputsOn;
-            foreach (var window in outputWindows)
+                publicWindow.Visible = state.OutputsOn;
+                publicWindow.TopMost = state.OutputsOn && state.ItemKind != "pptx";
+            });
+            stageWindow?.BeginInvoke(() =>
             {
-                window.BeginInvoke(() => window.Visible = state.OutputsOn);
-            }
+                stageWindow.Visible = state.OutputsOn;
+                stageWindow.TopMost = state.OutputsOn;
+            });
         };
         if (plan.Missing.Count > 0)
         {

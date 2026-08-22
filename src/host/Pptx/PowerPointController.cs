@@ -139,6 +139,10 @@ public sealed class PowerPointController : IDisposable
             settings.ShowType = 3; // ppShowTypeKiosk: ni clics ni teclas sobre la ventana; manda el operador
             _showWindow = settings.Run();
             _showPath = pptxPath;
+            // la ventana principal puede reaparecer un instante después (sobre todo
+            // al cambiar de presentación): se oculta ahora y otra vez enseguida
+            HideMainPowerPointWindow();
+            Thread.Sleep(350);
             HideMainPowerPointWindow();
 
             using var graphics = Graphics.FromHwnd(IntPtr.Zero);
@@ -182,6 +186,7 @@ public sealed class PowerPointController : IDisposable
         _showWindow = null;
         _showPresentation = null;
         _showPath = null;
+        HideMainPowerPointWindow();
     }
 
     public void Dispose()

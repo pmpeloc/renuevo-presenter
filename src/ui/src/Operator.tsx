@@ -236,13 +236,8 @@ export function Operator() {
         </Show>
         <div style={{ flex: '1' }}></div>
         <span style={{ 'font-size': '30px', 'font-weight': '700', 'font-variant-numeric': 'tabular-nums' }}>{now()}</span>
-        <button
-          data-outputs-btn
-          title="Corta o restablece las salidas de proyección (pública y escenario)"
-          style={(state()?.outputsOn ?? true) ? activeButton : { ...button, color: '#8A8279', border: '1px solid #4A443D' }}
-          onClick={() => void post('projection/outputs', { on: !(state()?.outputsOn ?? true) })}
-        >
-          {(state()?.outputsOn ?? true) ? 'EN VIVO' : 'APAGADO'}
+        <button data-settings-btn style={{ ...button, color: '#A39B90' }} onClick={() => setSettingsOpen(true)}>
+          Ajustes
         </button>
         <button data-black-btn style={state()?.black ? activeButton : button} onClick={() => void post('projection/black', { on: !state()?.black })}>
           Pantalla negra
@@ -250,8 +245,13 @@ export function Operator() {
         <button data-clear-btn style={state()?.clear ? activeButton : button} onClick={() => void post('projection/clear', { on: !state()?.clear })}>
           Limpiar
         </button>
-        <button data-settings-btn style={{ ...button, color: '#A39B90' }} onClick={() => setSettingsOpen(true)}>
-          Ajustes
+        <button
+          data-outputs-btn
+          title="Corta o restablece las salidas de proyección (pública y escenario)"
+          style={(state()?.outputsOn ?? true) ? activeButton : { ...button, color: '#8A8279', border: '1px solid #4A443D' }}
+          onClick={() => void post('projection/outputs', { on: !(state()?.outputsOn ?? true) })}
+        >
+          EN VIVO
         </button>
       </div>
 

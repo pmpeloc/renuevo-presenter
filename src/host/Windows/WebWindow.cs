@@ -35,6 +35,8 @@ public sealed class WebWindow : Form
             StartPosition = FormStartPosition.Manual,
             Bounds = bounds,
             ShowInTaskbar = false,
+            // la salida siempre por encima de lo que haya en ese monitor
+            TopMost = true,
         };
         window.Load += async (_, _) => await window.NavigateAsync(url, environment);
         return window;

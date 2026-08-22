@@ -51,7 +51,9 @@ public sealed class ProjectionService
     public void SetLive(LiveItem item, int index = 0) => Mutate(state =>
     {
         _item = item;
-        return Resolve(item, Math.Clamp(index, 0, item.Slides.Count - 1), state) with { Clear = false };
+        var next = Resolve(item, Math.Clamp(index, 0, item.Slides.Count - 1), state) with { Clear = false };
+        // una presentación pptx ocupa toda la pantalla: el fondo se quita solo
+        return item.Kind == "pptx" ? next with { BackgroundUrl = null, BackgroundKind = null } : next;
     });
 
     public void GoTo(int index) => Mutate(state =>

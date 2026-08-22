@@ -72,6 +72,7 @@ public sealed class Database : IDisposable
         EnsureColumn("songs", "dirty", "dirty INTEGER NOT NULL DEFAULT 1");
         EnsureColumn("songs", "remote_updated_at", "remote_updated_at TEXT NULL");
         EnsureColumn("media", "dirty", "dirty INTEGER NOT NULL DEFAULT 1");
+        EnsureColumn("media", "local_only", "local_only INTEGER NOT NULL DEFAULT 0");
     }
 
     private void EnsureColumn(string table, string column, string ddl)

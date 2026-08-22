@@ -4,7 +4,7 @@ namespace RenuevoPresenter.Host.Data;
 
 public sealed record MediaRecord(
     string Id, string Hash, string Kind, string OriginalName, string? File,
-    string Status, string? Error, string UpdatedAt);
+    string Status, string? Error, string UpdatedAt, bool LocalOnly = false);
 
 public sealed class MediaStore(Database db)
 {
@@ -83,7 +83,7 @@ public sealed class MediaStore(Database db)
         return results;
     }
 
-    private const string Columns = "id, hash, kind, original_name, file, status, error, updated_at";
+    private const string Columns = "id, hash, kind, original_name, file, status, error, updated_at, local_only";
 
     private MediaRecord? QueryOne(string where, string value)
     {
@@ -95,11 +95,23 @@ public sealed class MediaStore(Database db)
 
     // --- soporte de sincronización ---
 
+    /// <summary>Marca un medio como "solo en esta computadora" (supera el límite de subida).</summary>
+    public void MarkLocalOnly(string id)
+    {
+        lock (db.WriteLock)
+        {
+            using var command = db.Command("UPDATE media SET local_only = 1, dirty = 0 WHERE id = $id");
+            command.Parameters.AddWithValue("$id", id);
+            command.ExecuteNonQuery();
+        }
+        Changed?.Invoke(id);
+    }
+
     /// <summary>Listos para subir: convertidos localmente y aún no sincronizados.</summary>
     public IReadOnlyList<MediaRecord> ListDirtyReady()
     {
         using var command = db.Command(
-            $"SELECT {Columns} FROM media WHERE dirty = 1 AND status = 'ready' ORDER BY updated_at");
+            $"SELECT {Columns} FROM media WHERE dirty = 1 AND status = 'ready' AND local_only = 0 ORDER BY updated_at");
         using var reader = command.ExecuteReader();
         var results = new List<MediaRecord>();
         while (reader.Read())
@@ -111,7 +123,8 @@ public sealed class MediaStore(Database db)
 
     public int CountDirtyReady()
     {
-        using var command = db.Command("SELECT COUNT(*) FROM media WHERE dirty = 1 AND status = 'ready'");
+        using var command = db.Command(
+            "SELECT COUNT(*) FROM media WHERE dirty = 1 AND status = 'ready' AND local_only = 0");
         return Convert.ToInt32(command.ExecuteScalar());
     }
 
@@ -150,7 +163,8 @@ public sealed class MediaStore(Database db)
     private static MediaRecord Map(SqliteDataReader reader) => new(
         reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3),
         reader.IsDBNull(4) ? null : reader.GetString(4), reader.GetString(5),
-        reader.IsDBNull(6) ? null : reader.GetString(6), reader.GetString(7));
+        reader.IsDBNull(6) ? null : reader.GetString(6), reader.GetString(7),
+        reader.GetInt32(8) == 1);
 
     private static string Now() => DateTime.UtcNow.ToString("O");
 }

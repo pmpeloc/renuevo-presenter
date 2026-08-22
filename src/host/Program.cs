@@ -21,8 +21,10 @@ internal static class Program
         Velopack.VelopackApp.Build().Run();
 
         // Una sola instancia: si ya hay una abierta, se trae al frente y listo.
+        // --server-only (E2E) queda exento: corre en otro puerto y sin ventanas.
         using var instanceMutex = new Mutex(initiallyOwned: true, "RenuevoPresenter.SingleInstance", out var isFirstInstance);
-        if (!isFirstInstance && !(args.Contains("--restarted") && WaitForPreviousInstance(instanceMutex)))
+        if (!isFirstInstance && !args.Contains("--server-only")
+            && !(args.Contains("--restarted") && WaitForPreviousInstance(instanceMutex)))
         {
             FocusExistingInstance();
             return;

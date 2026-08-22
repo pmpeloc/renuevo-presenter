@@ -34,7 +34,9 @@ public sealed class AppServer : IAsyncDisposable
 
     public sealed record PptxOptions(Pptx.PowerPointController Controller, string PptxDir);
 
-    public sealed record AuthOptions(Func<string?> GetCode, Action<string> SetCode);
+    public sealed record AuthOptions(
+        Func<string?> GetCode, Action<string> SetCode,
+        Func<string>? GetVersion = null, Func<string?>? GetReadyUpdate = null);
 
     public static async Task<AppServer> StartAsync(
         string wwwroot, int port,
@@ -133,6 +135,8 @@ public sealed class AppServer : IAsyncDisposable
         app.MapGet("/api/system/info", (HttpContext context) => new
         {
             churchCodeSet = !string.IsNullOrEmpty(auth.GetCode()),
+            version = auth.GetVersion?.Invoke() ?? "dev",
+            updateReady = auth.GetReadyUpdate?.Invoke(),
             lanUrls = System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
                 .Where(nic => nic.OperationalStatus == System.Net.NetworkInformation.OperationalStatus.Up)
                 .SelectMany(nic => nic.GetIPProperties().UnicastAddresses)

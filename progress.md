@@ -246,6 +246,29 @@ de verificación ejecutada en la sesión.
   físicos y el plan A del escenario pptx (espejo en vivo por captura)
   están anotados en sus etapas.
 
+## Etapa 9 — Instalador y auto-actualización — CERRADA en lo verificable (2026-08-22)
+
+- Velopack integrado (`VelopackApp.Build().Run()` primero en Main),
+  `AppUpdater`: chequeo al arrancar y por hora, descarga en background,
+  aplica SOLO al reiniciar; versión y "actualización lista" visibles en
+  Ajustes vía /api/system/info. Fuente: `UpdateUrl` del config (hoy la
+  carpeta releases local de esta máquina) o GitHub Releases por defecto.
+- `scripts/release.ps1 -Version X`: UI + publish self-contained win-x64 +
+  wwwroot + FFmpeg empaquetados con vpk. **Ciclo real verificado en esta
+  máquina**: Setup 0.1.0 instalado en %LOCALAPPDATA% → detectó 0.1.1 →
+  delta de 0,1 MB (full 138 MB) descargado → aplicado al reiniciar →
+  corriendo 0.1.1. Guía en `docs/release.md`.
+- PWA-lite para el celular: manifest + íconos + theme-color; se agrega a
+  la pantalla de inicio desde el menú de Chrome. Instalación PWA plena
+  requeriría HTTPS (pendiente si el dueño lo quiere con su dominio).
+- Ronda 3 de feedback físico en el mismo commit anterior; ronda 4:
+  PowerPoint re-oculto en cada avance de diapositiva (ícono en la barra
+  de tareas), acceso directo del escritorio ahora lo maneja Velopack.
+- Pendientes fuera de mi alcance: publicar el primer release en GitHub
+  (acción del dueño, guía lista), regla de firewall para el remoto si
+  Windows la pide, confirmación física de 60 FPS con video (la latencia
+  medida es 7-14 ms y el arranque 1,14 s, ambos dentro de objetivo).
+
 ## Etapa 8 — Sincronización Supabase — CERRADA (2026-08-22)
 
 - Proyecto Supabase creado por el dueño y verificado de punta a punta

@@ -19,6 +19,9 @@ public sealed class LocalConfig
     public string? SupabaseUrl { get; set; }
     public string? SupabaseAnonKey { get; set; }
 
+    // Fuente de actualizaciones alternativa (carpeta o URL); vacío = GitHub Releases.
+    public string? UpdateUrl { get; set; }
+
     public static string DefaultPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RenuevoPresenter", "config.json");
 

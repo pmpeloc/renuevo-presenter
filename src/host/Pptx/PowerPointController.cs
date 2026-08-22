@@ -153,6 +153,9 @@ public sealed class PowerPointController : IDisposable
             _showWindow!.Height = (float)(bounds.Height * scale);
         }
         _showWindow!.View.GotoSlide(slideNumber);
+        // la ventana principal reaparece en la barra de tareas mientras el show
+        // avanza: se re-oculta en cada paso, es barato
+        HideMainPowerPointWindow();
         return null;
     });
 

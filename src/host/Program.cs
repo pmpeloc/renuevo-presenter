@@ -16,9 +16,14 @@ internal static class Program
     [STAThread]
     private static void Main(string[] args)
     {
+        // Velopack primero: maneja los hooks de instalación/actualización y
+        // puede terminar el proceso durante un install/update.
+        Velopack.VelopackApp.Build().Run();
         ApplicationConfiguration.Initialize();
 
         var config = LocalConfig.Load();
+        var updater = new Update.AppUpdater(config.UpdateUrl);
+        updater.Start();
         var projection = new ProjectionService(config.Display);
         projection.Changed += state =>
         {
@@ -65,7 +70,9 @@ internal static class Program
             {
                 config.ChurchCode = code;
                 config.Save();
-            });
+            },
+            () => updater.CurrentVersion,
+            () => updater.ReadyVersion);
         var server = StartServer(ResolveWwwroot(), projection, songs, service, bibles, db, mediaOptions, pptxOptions, auth, sync);
         mediaOptions.Queue.Start();
         if (sync is not null)

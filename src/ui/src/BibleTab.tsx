@@ -1,6 +1,7 @@
 import { For, Show, createEffect, createResource, createSignal, untrack } from 'solid-js';
 import { SlideView } from './SlideView';
 import { post } from './lib/api';
+import { preferredVersion } from './lib/bibles';
 import { gridColumns } from './lib/prefs';
 import { projectionState } from './lib/state';
 
@@ -36,7 +37,7 @@ export function BibleTab() {
   const [versions] = createResource(() => getJson<Version[]>('/api/bibles'));
   const [version, setVersion] = createSignal<string | null>(null);
   createEffect(() => {
-    if (!version() && versions()?.length) setVersion(versions()![0].code);
+    if (!version() && versions()?.length) setVersion(preferredVersion(versions()!)!.code);
   });
 
   const [books] = createResource(version, (v) => getJson<Book[]>(`/api/bibles/${v}/books`));
@@ -50,6 +51,7 @@ export function BibleTab() {
   );
 
   const [query, setQuery] = createSignal('');
+  const [searchOpen, setSearchOpen] = createSignal(false);
   const [searchResult] = createResource(
     () => (query().trim().length >= 3 && version() ? { v: version()!, q: query().trim() } : null),
     ({ v, q }) => getJson<SearchResult>(`/api/bibles/${v}/search?q=${encodeURIComponent(q)}`),
@@ -151,18 +153,23 @@ export function BibleTab() {
           data-bible-search
           placeholder='Buscar referencia o texto… (ej: "Juan 3:16" o "de tal manera amó")'
           value={query()}
-          onInput={(e) => setQuery(e.currentTarget.value)}
+          onInput={(e) => { setQuery(e.currentTarget.value); setSearchOpen(true); }}
+          onFocus={() => setSearchOpen(true)}
+          onBlur={() => setSearchOpen(false)}
+          onKeyDown={(e) => { if (e.key === 'Escape') { setQuery(''); setSearchOpen(false); } }}
           style={{ flex: '1', 'min-width': '220px', height: '40px', background: '#1E1B18', border: '1px solid #38332E', 'border-radius': '10px', color: '#F4F1EC', 'font-size': '14px', padding: '0 12px', 'font-family': 'inherit' }}
         />
       </div>
 
-      <Show when={(searchResult()?.matches?.length ?? 0) > 0}>
+      {/* como un select: se cierra al vaciar la búsqueda, con Escape o al clickear afuera */}
+      <Show when={searchOpen() && query().trim().length >= 3 && (searchResult()?.matches?.length ?? 0) > 0}>
         <div style={{ display: 'flex', 'flex-direction': 'column', gap: '2px', margin: '10px 16px 0 16px', 'max-height': '160px', 'overflow-y': 'auto', background: '#1B1917', border: '1px solid #2B2724', 'border-radius': '10px', padding: '6px' }}>
           <For each={searchResult()!.matches}>
             {(match) => (
+              /* mousedown: se dispara antes del blur del input, que cierra la lista */
               <div
                 data-match
-                onClick={() => {
+                onMouseDown={() => {
                   setBook(match.book);
                   setChapter(match.chapter);
                   setHighlight(match.verse);

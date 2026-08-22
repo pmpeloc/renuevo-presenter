@@ -1,5 +1,6 @@
 import { For, Show, createEffect, createResource, createSignal, onCleanup } from 'solid-js';
 import { post } from './lib/api';
+import { preferredVersion } from './lib/bibles';
 import { formatClock } from './lib/clock';
 import { remoteGridColumns, remoteGridSize, setRemoteGridSize } from './lib/prefs';
 import { splitSlides } from './lib/slides';
@@ -64,7 +65,7 @@ export function RemoteView() {
   const [passage, setPassage] = createSignal('');
   const projectPassage = async (event: Event) => {
     event.preventDefault();
-    const version = versions()?.[0]?.code;
+    const version = preferredVersion(versions() ?? [])?.code;
     if (!version || passage().trim().length < 3) return;
     const result = (await (await fetch(`/api/bibles/${version}/search?q=${encodeURIComponent(passage().trim())}`)).json()) as {
       target: { book: number; chapter: number; verse: number | null } | null;

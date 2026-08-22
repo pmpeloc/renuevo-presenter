@@ -19,6 +19,15 @@ internal static class Program
         // Velopack primero: maneja los hooks de instalación/actualización y
         // puede terminar el proceso durante un install/update.
         Velopack.VelopackApp.Build().Run();
+
+        // Una sola instancia: si ya hay una abierta, se trae al frente y listo.
+        using var instanceMutex = new Mutex(initiallyOwned: true, "RenuevoPresenter.SingleInstance", out var isFirstInstance);
+        if (!isFirstInstance)
+        {
+            FocusExistingInstance();
+            return;
+        }
+
         ApplicationConfiguration.Initialize();
 
         var config = LocalConfig.Load();
@@ -238,6 +247,25 @@ internal static class Program
                 config.Save();
             }
         }, converter);
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern IntPtr FindWindowW(string? className, string windowName);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool SetForegroundWindow(IntPtr hwnd);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool ShowWindow(IntPtr hwnd, int command);
+
+    private static void FocusExistingInstance()
+    {
+        var hwnd = FindWindowW(null, "Renuevo Presenter");
+        if (hwnd != IntPtr.Zero)
+        {
+            ShowWindow(hwnd, 9); // SW_RESTORE
+            SetForegroundWindow(hwnd);
+        }
     }
 
     // Puerto fijo para que la URL del remoto/editor LAN sea estable; efímero si está ocupado.

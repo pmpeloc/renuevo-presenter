@@ -258,7 +258,7 @@ export function Operator() {
       {/* Tres columnas */}
       <div style={{ flex: '1', display: 'flex', 'min-height': '0' }}>
         {/* Izquierda: SERVICIO + buscador */}
-        <div style={{ width: '320px', 'flex-shrink': '0', display: 'flex', 'flex-direction': 'column', 'border-right': '1px solid #2B2724' }}>
+        <div style={{ width: '350px', 'flex-shrink': '0', display: 'flex', 'flex-direction': 'column', 'border-right': '1px solid #2B2724' }}>
           <div style={{ height: '50%', 'min-height': '0', display: 'flex', 'flex-direction': 'column' }}>
           <div style={{ display: 'flex', 'align-items': 'center', 'justify-content': 'space-between', padding: '14px 16px 8px 16px' }}>
             <span style={sectionLabel}>SERVICIO</span>

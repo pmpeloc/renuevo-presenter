@@ -12,6 +12,9 @@ if ($LASTEXITCODE -ne 0) { throw "fallo el build de la UI" }
 
 Write-Host "== Host (self-contained win-x64) =="
 if (Test-Path publish) { Remove-Item publish -Recurse -Force }
+# build limpio: garantiza que el ícono y los recursos win32 se re-embeban
+if (Test-Path src/host/obj) { Remove-Item src/host/obj -Recurse -Force }
+if (Test-Path src/host/bin/Release) { Remove-Item src/host/bin/Release -Recurse -Force }
 dotnet publish src/host/RenuevoPresenter.Host.csproj -c Release -r win-x64 --self-contained true -o publish -p:Version=$Version
 if ($LASTEXITCODE -ne 0) { throw "fallo el publish del host" }
 

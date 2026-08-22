@@ -5,8 +5,10 @@ public sealed record SlideData(string Text, string? Reference = null, string? Im
 /// <summary>Snapshot del contenido puesto en vivo: ediciones posteriores no lo mutan.</summary>
 public sealed record LiveItem(string Title, string Kind, IReadOnlyList<SlideData> Slides, string? Id = null);
 
+// SizeVh: canciones; VerseSizeVh/ReferenceSizeVh: versículos y cita (null = heredan el comportamiento previo).
 public sealed record DisplaySettings(
-    string Position, bool BlackBox, string FontFamily, int SizeVh, bool Uppercase = false)
+    string Position, bool BlackBox, string FontFamily, int SizeVh, bool Uppercase = false,
+    int? VerseSizeVh = null, double? ReferenceSizeVh = null)
 {
     public static DisplaySettings Default => new("middle", true, "Outfit", 10);
 }

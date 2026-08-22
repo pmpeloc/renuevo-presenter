@@ -18,6 +18,35 @@ interface SystemInfo {
   lanUrls: string[];
 }
 
+function SizeSlider(props: {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+  testId: string;
+  onInput: (value: number) => void;
+}) {
+  return (
+    <div style={{ display: 'flex', 'align-items': 'center', gap: '10px' }}>
+      <span style={{ 'font-size': '14px', width: '160px' }}>{props.label}</span>
+      <input
+        data-testid={props.testId}
+        type="range"
+        min={props.min}
+        max={props.max}
+        step={props.step}
+        value={props.value}
+        onInput={(e) => props.onInput(Number(e.currentTarget.value))}
+        style={{ flex: '1', 'accent-color': '#FF6A1A', cursor: 'pointer' }}
+      />
+      <span style={{ width: '36px', 'text-align': 'right', 'font-size': '13px', color: '#A39B90', 'font-variant-numeric': 'tabular-nums' }}>
+        {props.value}
+      </span>
+    </div>
+  );
+}
+
 function PantallasSection(props: { onNeedsRestart: () => void }) {
   const state = projectionState;
   const [info, { refetch }] = createResource(
@@ -58,6 +87,11 @@ function PantallasSection(props: { onNeedsRestart: () => void }) {
     if (display) void post('projection/display', { ...display, uppercase: !(display.uppercase ?? false) });
   };
 
+  const setDisplay = (patch: Record<string, number>) => {
+    const display = state()?.display;
+    if (display) void post('projection/display', { ...display, ...patch });
+  };
+
   return (
     <div style={{ display: 'flex', 'flex-direction': 'column', gap: '10px', 'border-top': '1px solid #2B2724', 'padding-top': '16px' }}>
       <span style={{ 'font-size': '13px', 'font-weight': '700', 'letter-spacing': '1.5px', color: '#A39B90' }}>PANTALLAS</span>
@@ -84,6 +118,30 @@ function PantallasSection(props: { onNeedsRestart: () => void }) {
           <span data-display-restart style={{ 'font-size': '13px', color: '#FFB98C' }}>Guardado — se aplica al reiniciar la app</span>
         </Show>
       </Show>
+      <span style={{ 'font-size': '13px', 'font-weight': '700', 'letter-spacing': '1.5px', color: '#A39B90', 'margin-top': '8px' }}>
+        TAMAÑO DE LETRA (SALIDA PÚBLICA)
+      </span>
+      <SizeSlider
+        label="Letra de canciones"
+        value={state()?.display.sizeVh ?? 10}
+        min={5} max={20} step={1}
+        testId="size-songs"
+        onInput={(v) => setDisplay({ sizeVh: v })}
+      />
+      <SizeSlider
+        label="Letra de versículos"
+        value={state()?.display.verseSizeVh ?? state()?.display.sizeVh ?? 10}
+        min={5} max={20} step={1}
+        testId="size-verses"
+        onInput={(v) => setDisplay({ verseSizeVh: v })}
+      />
+      <SizeSlider
+        label="Cita bíblica"
+        value={state()?.display.referenceSizeVh ?? 4.5}
+        min={2} max={10} step={0.5}
+        testId="size-reference"
+        onInput={(v) => setDisplay({ referenceSizeVh: v })}
+      />
       <label style={{ display: 'flex', 'align-items': 'center', gap: '10px', 'font-size': '14px', cursor: 'pointer', 'margin-top': '4px' }}>
         <input
           data-uppercase-check

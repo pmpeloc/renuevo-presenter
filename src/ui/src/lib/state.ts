@@ -6,6 +6,8 @@ export interface DisplaySettings {
   fontFamily: string;
   sizeVh: number;
   uppercase?: boolean;
+  verseSizeVh?: number | null;
+  referenceSizeVh?: number | null;
 }
 
 export interface SlideData {

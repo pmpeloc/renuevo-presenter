@@ -12,18 +12,29 @@ export function SlideView(props: {
 }) {
   let container!: HTMLDivElement;
   let content!: HTMLDivElement;
+  let refEl: HTMLDivElement | undefined;
 
   const justify = () =>
     props.display.position === 'top' ? 'flex-start' : props.display.position === 'bottom' ? 'flex-end' : 'center';
+
+  // versículos (hay referencia) con su propio tamaño; canciones con sizeVh
+  const maxVh = () => (props.reference ? (props.display.verseSizeVh ?? props.display.sizeVh) : props.display.sizeVh);
 
   createEffect(() => {
     // dependencias reactivas: re-ajustar cuando cambian texto, referencia o ajustes
     void props.text;
     void props.reference;
-    void props.display.sizeVh;
+    void maxVh();
+    void props.display.referenceSizeVh;
     void props.display.fontFamily;
     if (!container || !content) return;
-    const maxPx = Math.max(12, Math.round((container.clientHeight * props.display.sizeVh) / 100));
+    if (refEl) {
+      // tamaño de la cita relativo al contenedor (no al viewport): las miniaturas escalan igual
+      refEl.style.fontSize = props.display.referenceSizeVh
+        ? `${Math.max(8, Math.round((container.clientHeight * props.display.referenceSizeVh) / 100))}px`
+        : '0.45em';
+    }
+    const maxPx = Math.max(12, Math.round((container.clientHeight * maxVh()) / 100));
     const fits = (px: number) => {
       content.style.fontSize = `${px}px`;
       return content.scrollHeight <= container.clientHeight && content.scrollWidth <= container.clientWidth;
@@ -65,7 +76,7 @@ export function SlideView(props: {
         >
           {props.text}
           <Show when={props.reference}>
-            <div style={{ 'font-size': '0.45em', 'font-weight': '600', opacity: '0.85', 'margin-top': '0.3em' }}>
+            <div ref={refEl} style={{ 'font-size': '0.45em', 'font-weight': '600', opacity: '0.85', 'margin-top': '0.3em' }}>
               {props.reference}
             </div>
           </Show>

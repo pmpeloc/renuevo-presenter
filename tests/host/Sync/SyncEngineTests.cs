@@ -1,4 +1,5 @@
 using RenuevoPresenter.Host.Data;
+using RenuevoPresenter.Host.Projection;
 using RenuevoPresenter.Host.Sync;
 
 namespace RenuevoPresenter.Host.Tests.Sync;
@@ -155,6 +156,32 @@ public class SyncEngineTests : IDisposable
         _db.Dispose();
         Directory.Delete(_root, recursive: true);
     }
+
+    [Fact]
+    public async Task DisplaySetting_ReformattedRemoteJson_DoesNotStompLocalChange()
+    {
+        // jsonb de Postgres devuelve el mismo JSON con otro formato (espacios,
+        // orden): eso no debe contar como "cambio remoto" ni pisar lo local.
+        var display = DisplaySettings.Default;
+        using var engine = MakeDisplayEngine(() => display, d => display = d);
+        await engine.SyncOnceAsync(); // publica el estado inicial
+
+        // el remoto guarda lo mismo pero reformateado, como hace jsonb
+        _remote.Settings["display"] =
+            "{\"position\": \"middle\", \"blackBox\": true, \"fontFamily\": \"Outfit\", \"sizeVh\": 10, \"uppercase\": false}";
+
+        display = display with { Uppercase = true }; // el operador tilda el check
+        await engine.SyncOnceAsync();
+
+        Assert.True(display.Uppercase); // no se destildó
+        await engine.SyncOnceAsync();
+        Assert.True(display.Uppercase); // y sigue así en ciclos posteriores
+        Assert.Contains("\"uppercase\":true", _remote.Settings["display"]);
+    }
+
+    private SyncEngine MakeDisplayEngine(
+        Func<DisplaySettings> get, Action<DisplaySettings> apply) =>
+        new(_db, _songs, _media, _remote, Path.Combine(_root, "media"), getDisplay: get, applyDisplay: apply);
 
     [Fact]
     public async Task LocalCreate_IsPushed()

@@ -327,7 +327,11 @@ public sealed class SyncEngine(
         }
         var current = JsonSerializer.Serialize(getDisplay(), JsonSerializerOptions.Web);
         var lastSynced = GetState("display_synced");
-        var remote = await transport.GetSettingAsync("display");
+        // jsonb de Postgres devuelve el JSON reformateado (espacios, orden de
+        // claves): se canoniza re-serializando para comparar por valor, no por texto.
+        var remoteRaw = await transport.GetSettingAsync("display");
+        var remote = remoteRaw is null ? null : JsonSerializer.Serialize(
+            JsonSerializer.Deserialize<DisplaySettings>(remoteRaw, JsonSerializerOptions.Web)!, JsonSerializerOptions.Web);
 
         if (remote is not null && remote != lastSynced && remote != current)
         {

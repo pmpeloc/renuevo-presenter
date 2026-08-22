@@ -77,11 +77,11 @@ export function StageOutput() {
           {now()}
         </span>
       </div>
-      {/* Actual 73% / Siguiente 27% del área de contenido */}
+      {/* Actual 65% / Siguiente 35% del área de contenido */}
       <Show
         when={!state()?.slides[state()!.slideIndex]?.image}
         fallback={
-          <div style={{ flex: '73', display: 'flex', 'align-items': 'center', 'justify-content': 'center', 'min-height': '0', padding: '1vh 0' }}>
+          <div style={{ flex: '65', display: 'flex', 'align-items': 'center', 'justify-content': 'center', 'min-height': '0', padding: '1vh 0' }}>
             <img
               data-stage-still
               src={state()!.slides[state()!.slideIndex]!.image!}
@@ -91,12 +91,12 @@ export function StageOutput() {
           </div>
         }
       >
-        <div data-current style={{ flex: '73', display: 'flex', 'flex-direction': 'column', 'min-height': '0' }}>
+        <div data-current style={{ flex: '65', display: 'flex', 'flex-direction': 'column', 'min-height': '0' }}>
           <StageText text={state()?.currentText ?? ''} uppercase={uppercase()} reflow={state()?.nextText} testId="stage-current-text" />
         </div>
       </Show>
       <Show when={state()?.nextText}>
-        <div style={{ flex: '27', 'min-height': '0', display: 'flex', 'flex-direction': 'column', 'border-top': '1px solid #333', padding: '1vh 0 0 0' }}>
+        <div style={{ flex: '35', 'min-height': '0', display: 'flex', 'flex-direction': 'column', 'border-top': '1px solid #333', padding: '1vh 0 0 0' }}>
           <div style={sectionLabel}>SIGUIENTE</div>
           <div data-next style={{ flex: '1', 'min-height': '0', display: 'flex', 'flex-direction': 'column' }}>
             <StageText text={state()!.nextText!} uppercase={uppercase()} dim reflow={state()?.currentText} testId="stage-next-text" />

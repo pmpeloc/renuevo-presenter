@@ -70,4 +70,38 @@ public class MediaConverterRealFfmpegTests : IAsyncLifetime
             ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width", "-of", "default=nw=1:nk=1", Path.Combine(_root, file)]);
         Assert.Equal("1920", width);
     }
+
+    [Fact]
+    public async Task EnsurePlayable_HevcOnMachineWithoutSupport_IsRecodedToH264()
+    {
+        await Ffmpeg.RunAsync(Path.Combine(_tools, "ffmpeg.exe"),
+        [
+            "-y", "-i", Path.Combine(_root, "in.mp4"),
+            "-c:v", "libx265", "-tag:v", "hvc1", "-c:a", "copy",
+            Path.Combine(_root, "hevc.mp4"),
+        ]);
+        Assert.Equal("hevc", await Codec("hevc.mp4"));
+        var converter = new MediaConverter(_tools, _root, hevcSupported: () => false);
+        var media = new MediaRecord("id3", "hevc", "video", "in.mp4", "hevc.mp4", "pending", null, "");
+
+        var file = await converter.EnsurePlayableAsync(media);
+
+        Assert.Equal("hevc.mp4", file);
+        Assert.Equal("h264", await Codec("hevc.mp4"));
+        Assert.Empty(Directory.GetFiles(_root, "hevc.orig*"));
+    }
+
+    [Fact]
+    public async Task EnsurePlayable_H264_IsLeftUntouched()
+    {
+        var converter = new MediaConverter(_tools, _root, hevcSupported: () => false);
+        var media = new MediaRecord("id4", "in", "video", "in.mp4", "in.mp4", "pending", null, "");
+        var before = File.GetLastWriteTimeUtc(Path.Combine(_root, "in.mp4"));
+
+        Assert.Equal("in.mp4", await converter.EnsurePlayableAsync(media));
+        Assert.Equal(before, File.GetLastWriteTimeUtc(Path.Combine(_root, "in.mp4")));
+    }
+
+    private Task<string> Codec(string file) => Ffmpeg.RunFfprobeAsync(Path.Combine(_tools, "ffprobe.exe"),
+        ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_name", "-of", "default=nw=1:nk=1", Path.Combine(_root, file)]);
 }

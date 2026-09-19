@@ -138,7 +138,11 @@ public sealed class MediaStore(Database db)
         }
     }
 
-    /// <summary>Registra un medio que llegó de la nube (archivo ya descargado): queda limpio.</summary>
+    /// <summary>
+    /// Registra un medio que llegó de la nube (archivo ya descargado): queda limpio.
+    /// Los videos entran 'pending' para que la cola verifique que esta máquina
+    /// decodifica su códec (otra compu pudo subirlo en HEVC).
+    /// </summary>
     public void ApplyRemote(string id, string hash, string kind, string originalName, string file)
     {
         lock (db.WriteLock)
@@ -146,7 +150,7 @@ public sealed class MediaStore(Database db)
             using var command = db.Command(
                 """
                 INSERT INTO media (id, hash, kind, original_name, file, status, error, updated_at, dirty)
-                VALUES ($id, $hash, $kind, $originalName, $file, 'ready', NULL, $updatedAt, 0)
+                VALUES ($id, $hash, $kind, $originalName, $file, $status, NULL, $updatedAt, 0)
                 ON CONFLICT(hash) DO NOTHING
                 """);
             command.Parameters.AddWithValue("$id", id);
@@ -154,10 +158,22 @@ public sealed class MediaStore(Database db)
             command.Parameters.AddWithValue("$kind", kind);
             command.Parameters.AddWithValue("$originalName", originalName);
             command.Parameters.AddWithValue("$file", file);
+            command.Parameters.AddWithValue("$status", kind == "video" ? "pending" : "ready");
             command.Parameters.AddWithValue("$updatedAt", Now());
             command.ExecuteNonQuery();
         }
         Changed?.Invoke(id);
+    }
+
+    /// <summary>Vuelve a encolar los videos listos para re-verificar su códec (arranque sin HEVC).</summary>
+    public int RequeueReadyVideos()
+    {
+        lock (db.WriteLock)
+        {
+            using var command = db.Command(
+                "UPDATE media SET status = 'pending' WHERE kind = 'video' AND status = 'ready' AND file IS NOT NULL");
+            return command.ExecuteNonQuery();
+        }
     }
 
     private static MediaRecord Map(SqliteDataReader reader) => new(

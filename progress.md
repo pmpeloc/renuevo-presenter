@@ -318,3 +318,19 @@ de verificación ejecutada en la sesión.
   un archivo real.
 - Suite completa: dotnet 74/74, vitest 13/13, Playwright 23/23,
   `git diff --check` limpio.
+
+## Bug real: videos sincronizados en negro en la segunda compu (2026-09-19)
+
+- Causa raíz: la compu principal tiene HEVC y sube los videos en x265; la
+  segunda no tiene "HEVC Video Extensions", WebView2 no decodifica y el
+  `<video>` queda negro sin error. La sync estaba bien (8 de 9 mp4 locales
+  son hvc1, verificado con ffprobe).
+- Fix en la causa: `MediaStore.ApplyRemote` registra los videos bajados
+  como `pending`; la cola, sin original, llama a
+  `MediaConverter.EnsurePlayableAsync` (ffprobe; si es HEVC y la máquina
+  no lo soporta, recodifica a H.264 en el mismo archivo, con vuelta atrás
+  si falla). Al arrancar sin HEVC, `RequeueReadyVideos` re-verifica los
+  videos ya descargados: la compu afectada se arregla sola al actualizar.
+- Tests nuevos: ApplyRemote video/imagen, RequeueReadyVideos, HEVC→H264
+  real con FFmpeg, H.264 intacto. Suite dotnet 83/83, `git diff --check`
+  limpio. Release 0.1.16.

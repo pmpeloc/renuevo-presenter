@@ -24,6 +24,41 @@ public sealed partial class MediaConverter(string toolsDir, string mediaDir, Fun
             : await ConvertVideoAsync(media, sourcePath);
     }
 
+    /// <summary>
+    /// Un video ya convertido (bajado de la nube o re-encolado al arrancar) puede venir
+    /// en HEVC desde otra compu. Si esta máquina no lo decodifica, se recodifica a H.264
+    /// en el mismo archivo; si no, queda intacto.
+    /// </summary>
+    public async Task<string> EnsurePlayableAsync(MediaRecord media)
+    {
+        var file = media.File ?? throw new FileNotFoundException("medio sin archivo convertido");
+        var path = Path.Combine(mediaDir, file);
+        if (media.Kind != "video" || hevcSupported())
+        {
+            return file;
+        }
+        var codec = await Ffmpeg.RunFfprobeAsync(FfprobePath,
+            ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_name", "-of", "default=nw=1:nk=1", path]);
+        if (codec != "hevc")
+        {
+            return file;
+        }
+        var original = Path.Combine(mediaDir, $"{media.Hash}.orig.mp4");
+        File.Move(path, original, overwrite: true);
+        try
+        {
+            var converted = await ConvertVideoAsync(media, original);
+            File.Delete(original);
+            return converted;
+        }
+        catch
+        {
+            // no perder el archivo: vuelve a su lugar aunque no se pueda reproducir acá
+            File.Move(original, path, overwrite: true);
+            throw;
+        }
+    }
+
     private async Task<string> ConvertImageAsync(MediaRecord media, string sourcePath)
     {
         var file = $"{media.Hash}.webp";

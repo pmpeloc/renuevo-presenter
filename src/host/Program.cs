@@ -235,12 +235,23 @@ internal static class Program
                     throw new InvalidOperationException("FFmpeg no disponible (tools/ffmpeg)");
                 }
                 var original = Directory.GetFiles(mediaDir, $"{media.Hash}.orig.*").FirstOrDefault()
-                    ?? Directory.GetFiles(mediaDir, $"{media.Hash}.orig*").FirstOrDefault()
-                    ?? throw new FileNotFoundException("original no encontrado");
+                    ?? Directory.GetFiles(mediaDir, $"{media.Hash}.orig*").FirstOrDefault();
+                if (original is null)
+                {
+                    // sin original: ya viene convertido (nube o re-encolado); solo se verifica el códec
+                    return await converter.EnsurePlayableAsync(media);
+                }
                 var file = await converter.ConvertAsync(media, original);
                 File.Delete(original);
                 return file;
             });
+
+        // Sin HEVC en esta máquina, los videos que otra compu subió en x265 se
+        // ven en negro: se re-verifican al arrancar y la cola los pasa a H.264.
+        if (!config.HevcSupported)
+        {
+            store.RequeueReadyVideos();
+        }
 
         return new AppServer.MediaOptions(store, queue, mediaDir, supported =>
         {

@@ -1,0 +1,83 @@
+import { For, createEffect, onCleanup } from 'solid-js';
+import { DeckFrame } from './DeckFrame';
+import { post } from './lib/api';
+import { fitFontSize } from './lib/fit';
+import { projectionState } from './lib/state';
+
+// Vista moderador (deck HTML en vivo): diapositiva actual, apunte grande, tira de miniaturas.
+export function ModeratorView() {
+  const state = projectionState;
+  let notesBox!: HTMLDivElement;
+  let notesText!: HTMLDivElement;
+  let strip!: HTMLDivElement;
+
+  // letra lo más grande posible que entre; si ni con 18px entra, se scrollea
+  const fit = () => {
+    if (!notesBox || !notesText) return;
+    const size = fitFontSize(40, (px) => {
+      notesText.style.fontSize = `${px}px`;
+      return notesText.scrollHeight <= notesBox.clientHeight;
+    }, 18);
+    notesText.style.fontSize = `${size}px`;
+    notesBox.scrollTop = 0;
+  };
+  createEffect(() => {
+    void state()?.currentText;
+    queueMicrotask(fit);
+  });
+  const observer = new ResizeObserver(fit);
+  queueMicrotask(() => observer.observe(notesBox));
+  onCleanup(() => observer.disconnect());
+
+  // la miniatura actual queda centrada en la tira
+  createEffect(() => {
+    const index = state()?.slideIndex ?? 0;
+    queueMicrotask(() =>
+      strip?.children[index]?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' }),
+    );
+  });
+
+  return (
+    <div style={{ display: 'flex', 'flex-direction': 'column', gap: '10px', padding: '10px 16px', flex: '1', 'min-height': '0' }}>
+      <div style={{ position: 'relative', 'aspect-ratio': '16/9', 'border-radius': '10px', overflow: 'hidden', border: '2px solid #FF6A1A', 'flex-shrink': '0' }}>
+        <DeckFrame url={state()!.itemUrl!} index={state()!.slideIndex} />
+      </div>
+      <div
+        ref={notesBox}
+        data-moderator-notes
+        style={{ flex: '1', 'min-height': '0', 'overflow-y': 'auto', background: '#1E1B18', border: '1px solid #38332E', 'border-radius': '10px', padding: '12px 14px' }}
+      >
+        <div ref={notesText} style={{ 'white-space': 'pre-line', 'line-height': '1.3', 'font-weight': '500', color: '#F4F1EC' }}>
+          {state()?.currentText || 'Sin apunte para esta diapositiva'}
+        </div>
+      </div>
+      <div ref={strip} data-moderator-strip style={{ display: 'flex', gap: '8px', 'overflow-x': 'auto', 'flex-shrink': '0', 'padding-bottom': '2px' }}>
+        <For each={state()?.slides ?? []}>
+          {(_, index) => {
+            const live = () => state()?.slideIndex === index();
+            return (
+              <div
+                data-moderator-thumb
+                onClick={() => void post('projection/goto', { index: index() })}
+                style={{
+                  position: 'relative',
+                  width: '120px',
+                  'aspect-ratio': '16/9',
+                  'flex-shrink': '0',
+                  'border-radius': '8px',
+                  overflow: 'hidden',
+                  border: live() ? '2px solid #FF6A1A' : '1px solid #2B2724',
+                  opacity: live() ? '1' : '0.75',
+                  cursor: 'pointer',
+                }}
+              >
+                <DeckFrame url={state()!.itemUrl!} index={index()} lazy />
+                <span style={{ position: 'absolute', top: '3px', left: '6px', 'font-size': '11px', 'font-weight': '700', color: live() ? '#FF6A1A' : '#F4F1EC', 'text-shadow': '0 1px 3px rgba(0,0,0,0.9)' }}>{index() + 1}</span>
+              </div>
+            );
+          }}
+        </For>
+      </div>
+    </div>
+  );
+}

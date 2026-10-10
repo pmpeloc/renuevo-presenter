@@ -1,0 +1,65 @@
+// Presentaciones HTML: contrato en docs/superpowers/specs/2026-10-10-deck-html-moderador-design.md
+
+const BLOCKS = new Set(['P', 'DIV', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'BLOCKQUOTE', 'UL', 'OL', 'SECTION']);
+
+// Texto plano del apunte: bloques en líneas propias, <li> con viñeta.
+// ponytail: se pierde negrita/itálica; agregar HTML saneado si hace falta.
+export function notesText(node: Node | null): string {
+  if (!node) return '';
+  let out = '';
+  const walk = (n: Node) => {
+    if (n.nodeType === Node.TEXT_NODE) {
+      out += (n.textContent ?? '').replace(/\s+/g, ' ');
+      return;
+    }
+    if (!(n instanceof Element)) return;
+    const tag = n.tagName;
+    if (tag === 'BR') {
+      out += '\n';
+      return;
+    }
+    if (tag === 'LI') out += '\n• ';
+    else if (BLOCKS.has(tag)) out += '\n';
+    n.childNodes.forEach(walk);
+    if (BLOCKS.has(tag)) out += '\n';
+  };
+  node.childNodes.forEach(walk);
+  return out
+    .split('\n')
+    .map((line) => line.trim())
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+export interface ParsedDeck {
+  title: string;
+  notes: string[];
+}
+
+export function parseDeck(html: string): ParsedDeck | null {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const slides = Array.from(doc.querySelectorAll('.slide'));
+  if (slides.length === 0) return null;
+  return {
+    title: doc.title.trim(),
+    notes: slides.map((slide) => notesText(slide.querySelector('aside.notes'))),
+  };
+}
+
+// Sube la carpeta elegida con <input webkitdirectory>; el entry es el primer .html con diapositivas.
+export async function uploadDeck(files: File[]): Promise<string | null> {
+  for (const file of files.filter((f) => f.name.toLowerCase().endsWith('.html'))) {
+    const parsed = parseDeck(await file.text());
+    if (!parsed) continue;
+    const form = new FormData();
+    for (const f of files) form.append('files', f, f.webkitRelativePath || f.name);
+    const entry = file.webkitRelativePath || file.name;
+    form.append('entry', entry);
+    form.append('title', parsed.title || entry.split('/')[0]!);
+    form.append('notes', JSON.stringify(parsed.notes));
+    const response = await fetch('/api/decks/upload', { method: 'POST', body: form });
+    return response.ok ? null : await response.text();
+  }
+  return 'La carpeta no tiene un .html con diapositivas (class="slide")';
+}

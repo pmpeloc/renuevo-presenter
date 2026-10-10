@@ -1,4 +1,5 @@
 import { For, Show, createEffect, createResource, createSignal, onCleanup } from 'solid-js';
+import { ModeratorView } from './ModeratorView';
 import { post } from './lib/api';
 import { preferredVersion } from './lib/bibles';
 import { formatClock } from './lib/clock';
@@ -35,6 +36,10 @@ export function RemoteView() {
     void refetchService();
   });
 
+  // con un deck HTML en vivo el celular pasa a vista moderador; el servicio queda tras un botón
+  const moderator = () => state()?.itemKind === 'html' && !!state()?.itemUrl;
+  const [showService, setShowService] = createSignal(false);
+
   // tabs: Servicio (principal) y Canciones (buscar en todo el catálogo)
   const [tab, setTab] = createSignal<'service' | 'songs'>('service');
   const [songQuery, setSongQuery] = createSignal('');
@@ -45,7 +50,10 @@ export function RemoteView() {
     projectItem({ id: song.id, kind: 'song', refId: song.id, title: song.title });
 
   const projectItem = async (item: ServiceItem) => {
-    if (item.kind === 'pptx' && item.refId) {
+    if (item.kind === 'html' && item.refId) {
+      await post('projection/deck', { id: item.refId, index: 0 });
+      setShowService(false);
+    } else if (item.kind === 'pptx' && item.refId) {
       await post('projection/pptx', { hash: item.refId, title: item.title, index: 0 });
     } else if (item.kind === 'song' && item.refId) {
       const response = await fetch(`/api/songs/${item.refId}`);
@@ -123,6 +131,15 @@ export function RemoteView() {
           </div>
         </Show>
         <div style={{ flex: '1' }}></div>
+        <Show when={moderator()}>
+          <button
+            data-remote-show-service
+            onClick={() => setShowService(!showService())}
+            style={{ height: '32px', padding: '0 12px', 'border-radius': '999px', background: showService() ? '#FF6A1A' : '#1E1B18', border: '1px solid #38332E', color: showService() ? '#131110' : '#C9C2B8', 'font-size': '12px', 'font-weight': '700', cursor: 'pointer', 'font-family': 'inherit' }}
+          >
+            Servicio
+          </button>
+        </Show>
         <input
           data-remote-size
           title="Tamaño de las miniaturas"
@@ -137,6 +154,7 @@ export function RemoteView() {
         <span style={{ 'font-size': '20px', 'font-weight': '700', 'font-variant-numeric': 'tabular-nums' }}>{now()}</span>
       </div>
 
+      <Show when={!moderator() || showService()}>
       <div style={{ display: 'flex', 'flex-direction': 'column', gap: '8px', padding: '12px 16px 0 16px', 'flex-shrink': '0' }}>
         <div style={{ display: 'flex', gap: '16px' }}>
           <button
@@ -159,7 +177,7 @@ export function RemoteView() {
           <For each={service() ?? []}>
             {(item) => {
               const live = () =>
-                state()?.itemId === item.refId || state()?.itemId === `pptx:${item.refId}`;
+                state()?.itemId === item.refId || state()?.itemId === `pptx:${item.refId}` || state()?.itemId === `deck:${item.refId}`;
               return (
                 <button
                   data-remote-chip
@@ -239,7 +257,9 @@ export function RemoteView() {
           style={{ width: '100%', 'box-sizing': 'border-box', height: '44px', background: '#1E1B18', border: '1px solid #38332E', 'border-radius': '10px', color: '#F4F1EC', 'font-size': '14px', padding: '0 14px', 'font-family': 'inherit' }}
         />
       </form>
+      </Show>
 
+      <Show when={!moderator()} fallback={<ModeratorView />}>
       <div style={{ display: 'grid', 'grid-template-columns': `repeat(${remoteGridColumns()}, minmax(0, 1fr))`, 'grid-auto-rows': 'max-content', gap: '10px', padding: '12px 16px', 'overflow-y': 'auto', flex: '1', 'min-height': '0', 'align-content': 'start' }}>
         <For each={state()?.slides ?? []}>
           {(slide, index) => {
@@ -271,6 +291,7 @@ export function RemoteView() {
           }}
         </For>
       </div>
+      </Show>
 
       <div style={{ display: 'flex', 'flex-direction': 'column', gap: '10px', padding: '12px 16px 20px 16px', 'border-top': '1px solid #2B2724', 'flex-shrink': '0' }}>
         <div style={{ display: 'flex', gap: '10px' }}>

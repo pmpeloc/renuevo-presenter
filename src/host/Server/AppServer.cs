@@ -47,7 +47,7 @@ public sealed class AppServer : IAsyncDisposable
         string wwwroot, int port,
         ProjectionService? projection = null, SongStore? songs = null, ServiceStore? service = null,
         BibleStore? bibles = null, Database? db = null, MediaOptions? media = null, PptxOptions? pptx = null,
-        AuthOptions? auth = null, Sync.SyncEngine? sync = null)
+        AuthOptions? auth = null, Sync.SyncEngine? sync = null, string? decksDir = null)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { WebRootPath = wwwroot });
         builder.Logging.ClearProviders();
@@ -90,6 +90,10 @@ public sealed class AppServer : IAsyncDisposable
         if (pptx is not null && projection is not null && service is not null)
         {
             MapPptx(app, pptx, projection, service);
+        }
+        if (decksDir is not null && projection is not null && service is not null)
+        {
+            MapDecks(app, decksDir, projection, service);
         }
         if (sync is not null)
         {
@@ -499,6 +503,93 @@ public sealed class AppServer : IAsyncDisposable
                 .Select(i => new SlideData("", null, $"/pptx/{request.Hash}/{i}.png"))
                 .ToList();
             projection.SetLive(new LiveItem(request.Title, "pptx", slides, $"pptx:{request.Hash}"), request.Index ?? 0);
+            return Results.Ok();
+        });
+    }
+
+    private sealed record DeckMeta(string Title, string Entry, List<string> Notes);
+    private sealed record DeckLiveRequest(string Id, int? Index);
+
+    // Ruta relativa segura dentro del deck, con '/' como separador; null si sale del deck.
+    private static string? SafeDeckPath(string path)
+    {
+        var parts = path.Replace('\\', '/').Split('/');
+        return parts.Any(p => p is "" or "." or ".." || p.Contains(':')) ? null : string.Join('/', parts);
+    }
+
+    // Presentaciones HTML (carpeta autocontenida). Se copian por contenido (snapshot):
+    // reimportar una versión editada crea otro deck y no muta lo que está en vivo.
+    private static void MapDecks(WebApplication app, string decksDir, ProjectionService projection, ServiceStore service)
+    {
+        Directory.CreateDirectory(decksDir);
+        app.UseStaticFiles(new StaticFileOptions
+        {
+            RequestPath = "/decks",
+            FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(decksDir),
+        });
+
+        app.MapPost("/api/decks/upload", async (HttpRequest request) =>
+        {
+            var form = await request.ReadFormAsync();
+            var files = new SortedDictionary<string, IFormFile>(StringComparer.Ordinal);
+            foreach (var file in form.Files)
+            {
+                if (SafeDeckPath(file.FileName) is not { } path)
+                {
+                    return Results.BadRequest($"ruta inválida: {file.FileName}");
+                }
+                files[path] = file;
+            }
+            var entry = SafeDeckPath(form["entry"].ToString());
+            if (entry is null || !files.ContainsKey(entry) || !entry.EndsWith(".html", StringComparison.OrdinalIgnoreCase))
+            {
+                return Results.BadRequest("falta el html de la presentación");
+            }
+            var notes = JsonSerializer.Deserialize<List<string>>(form["notes"].ToString()) ?? [];
+            if (notes.Count == 0)
+            {
+                return Results.BadRequest("la presentación no tiene diapositivas");
+            }
+            var title = form["title"].ToString() is { Length: > 0 } t ? t : Path.GetFileNameWithoutExtension(entry);
+
+            using var hash = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
+            foreach (var (path, file) in files)
+            {
+                hash.AppendData(System.Text.Encoding.UTF8.GetBytes(path + "\0"));
+                using var buffer = new MemoryStream();
+                await file.CopyToAsync(buffer);
+                hash.AppendData(buffer.GetBuffer(), 0, (int)buffer.Length);
+            }
+            var id = Convert.ToHexStringLower(hash.GetHashAndReset());
+            var deckDir = Path.Combine(decksDir, id);
+            if (!Directory.Exists(deckDir))
+            {
+                var temp = Path.Combine(decksDir, $"upload-{Guid.NewGuid():N}");
+                foreach (var (path, file) in files)
+                {
+                    var target = Path.Combine(temp, path);
+                    Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                    await using var output = File.Create(target);
+                    await file.CopyToAsync(output);
+                }
+                await File.WriteAllTextAsync(Path.Combine(temp, "deck.json"),
+                    JsonSerializer.Serialize(new DeckMeta(title, entry, notes), JsonSerializerOptions.Web));
+                Directory.Move(temp, deckDir);
+            }
+            service.Add("html", id, title);
+            return Results.Ok(new { id, count = notes.Count });
+        });
+
+        app.MapPost("/api/projection/deck", async (DeckLiveRequest request) =>
+        {
+            var metaPath = SafeDeckPath(request.Id) is null ? null : Path.Combine(decksDir, request.Id, "deck.json");
+            if (metaPath is null || !File.Exists(metaPath))
+            {
+                return Results.NotFound();
+            }
+            var meta = JsonSerializer.Deserialize<DeckMeta>(await File.ReadAllTextAsync(metaPath), JsonSerializerOptions.Web)!;
+            projection.SetLive(new LiveItem(meta.Title, "html", meta.Notes.Select(n => new SlideData(n)).ToList(),
+                $"deck:{request.Id}", $"/decks/{request.Id}/{meta.Entry}"), request.Index ?? 0);
             return Results.Ok();
         });
     }

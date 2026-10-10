@@ -334,3 +334,20 @@ de verificación ejecutada en la sesión.
 - Tests nuevos: ApplyRemote video/imagen, RequeueReadyVideos, HEVC→H264
   real con FFmpeg, H.264 intacto. Suite dotnet 83/83, `git diff --check`
   limpio. Release 0.1.16.
+
+## Feature: presentaciones HTML con vista moderador (2026-10-10)
+
+- Spec: `docs/superpowers/specs/2026-10-10-deck-html-moderador-design.md`.
+  Contrato del deck: carpeta autocontenida, `section.slide` con
+  `aside.notes` (apunte del bosquejo) y `#N` + `hashchange`.
+- Operador: "+ Agregar presentación HTML (carpeta)". El cliente extrae las
+  notas y el host copia la carpeta por contenido a `decks\{sha256}`
+  (snapshot) y la sirve en `/decks`. Rutas con `..` o raíz se rechazan.
+- En vivo: kind `html`, con `ItemUrl` en el estado. La salida pública usa
+  un iframe `sandbox="allow-scripts"` (origen opaco).
+- Remoto: con un deck en vivo pasa a vista moderador (diapositiva actual,
+  apunte con autoajuste de letra y tira de miniaturas). El escenario
+  muestra el apunte.
+- Probado con el deck real de Las 5 Solas (43 diapositivas). Suite:
+  dotnet 91/91, vitest 17/17, Playwright 25/25 y `git diff --check`
+  limpio.

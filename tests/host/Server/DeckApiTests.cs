@@ -1,0 +1,114 @@
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using RenuevoPresenter.Host.Data;
+using RenuevoPresenter.Host.Projection;
+using RenuevoPresenter.Host.Server;
+
+namespace RenuevoPresenter.Host.Tests.Server;
+
+public class DeckApiTests : IAsyncLifetime
+{
+    private string _root = null!;
+    private AppServer _server = null!;
+    private Database _db = null!;
+    private ProjectionService _projection = null!;
+    private readonly HttpClient _client = new();
+
+    public async Task InitializeAsync()
+    {
+        _root = Path.Combine(Path.GetTempPath(), "renuevo-tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(_root);
+        await File.WriteAllTextAsync(Path.Combine(_root, "index.html"), "<html></html>");
+        _db = new Database(Path.Combine(_root, "test.db"));
+        _projection = new ProjectionService();
+        _server = await AppServer.StartAsync(_root, port: 0, projection: _projection,
+            service: new ServiceStore(_db), decksDir: Path.Combine(_root, "decks"));
+    }
+
+    public async Task DisposeAsync()
+    {
+        _client.Dispose();
+        await _server.DisposeAsync();
+        _db.Dispose();
+        Directory.Delete(_root, recursive: true);
+    }
+
+    private static MultipartFormDataContent Form(params (string Path, string Content)[] files)
+    {
+        var form = new MultipartFormDataContent();
+        foreach (var (path, content) in files)
+        {
+            form.Add(new StringContent(content), "files", path);
+        }
+        form.Add(new StringContent("Solas/deck.html"), "entry");
+        form.Add(new StringContent("Las 5 Solas"), "title");
+        form.Add(new StringContent(JsonSerializer.Serialize(new[] { "apunte uno", "apunte dos" })), "notes");
+        return form;
+    }
+
+    private async Task<JsonElement> Upload()
+    {
+        var response = await _client.PostAsync(new Uri(_server.BaseUri, "/api/decks/upload"),
+            Form(("Solas/deck.html", "<section class=slide></section>"), ("Solas/img/a.jpg", "jpg")));
+        response.EnsureSuccessStatusCode();
+        return JsonSerializer.Deserialize<JsonElement>(await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task Upload_StoresFiles_ServesThem_AndAddsServiceItem()
+    {
+        var id = (await Upload()).GetProperty("id").GetString()!;
+
+        var html = await _client.GetStringAsync(new Uri(_server.BaseUri, $"/decks/{id}/Solas/deck.html"));
+        Assert.Contains("slide", html);
+        var service = JsonSerializer.Deserialize<JsonElement>(
+            await _client.GetStringAsync(new Uri(_server.BaseUri, "/api/service")));
+        Assert.Equal("html", service[0].GetProperty("kind").GetString());
+        Assert.Equal(id, service[0].GetProperty("refId").GetString());
+        Assert.Equal("Las 5 Solas", service[0].GetProperty("title").GetString());
+    }
+
+    [Fact]
+    public async Task Upload_SameContentTwice_GivesSameId()
+    {
+        Assert.Equal((await Upload()).GetProperty("id").GetString(), (await Upload()).GetProperty("id").GetString());
+    }
+
+    [Theory]
+    [InlineData("../evil.html")]
+    [InlineData("Solas/../../evil.html")]
+    [InlineData("C:/evil.html")]
+    public async Task Upload_RejectsPathsOutsideTheDeck(string path)
+    {
+        var response = await _client.PostAsync(new Uri(_server.BaseUri, "/api/decks/upload"),
+            Form(("Solas/deck.html", "x"), (path, "evil")));
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.False(File.Exists(Path.Combine(_root, "evil.html")));
+    }
+
+    [Fact]
+    public async Task ProjectDeck_SetsHtmlItemLive_WithNotesAsSlides()
+    {
+        var id = (await Upload()).GetProperty("id").GetString()!;
+
+        var response = await _client.PostAsync(new Uri(_server.BaseUri, "/api/projection/deck"),
+            new StringContent(JsonSerializer.Serialize(new { id, index = 1 }), Encoding.UTF8, "application/json"));
+        response.EnsureSuccessStatusCode();
+
+        var state = _projection.State;
+        Assert.Equal("html", state.ItemKind);
+        Assert.Equal($"deck:{id}", state.ItemId);
+        Assert.Equal($"/decks/{id}/Solas/deck.html", state.ItemUrl);
+        Assert.Equal(2, state.SlideCount);
+        Assert.Equal("apunte dos", state.CurrentText);
+    }
+
+    [Fact]
+    public async Task ProjectDeck_UnknownId_IsNotFound()
+    {
+        var response = await _client.PostAsync(new Uri(_server.BaseUri, "/api/projection/deck"),
+            new StringContent("""{"id":"nope","index":0}""", Encoding.UTF8, "application/json"));
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+}

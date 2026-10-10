@@ -1,4 +1,5 @@
 import { Show, createEffect, createSignal } from 'solid-js';
+import { DeckFrame } from './DeckFrame';
 import { SlideView } from './SlideView';
 import { post } from './lib/api';
 import { projectionState, videoSeekRequest } from './lib/state';
@@ -69,8 +70,11 @@ export function PublicOutput() {
                 style={{ position: 'absolute', inset: '0', width: '100%', height: '100%', 'object-fit': 'contain', background: '#000000' }}
               />
             </Show>
+            <Show when={s().itemKind === 'html' && s().itemUrl && !s().clear}>
+              <DeckFrame url={s().itemUrl!} index={s().slideIndex} />
+            </Show>
             <SlideView
-              text={s().currentText}
+              text={s().itemKind === 'html' ? null : s().currentText}
               reference={s().reference}
               display={{ ...s().display, uppercase: (s().display.uppercase ?? false) && s().itemKind === 'song' }}
               hidden={s().clear}

@@ -3,7 +3,8 @@ namespace RenuevoPresenter.Host.Projection;
 public sealed record SlideData(string Text, string? Reference = null, string? Image = null);
 
 /// <summary>Snapshot del contenido puesto en vivo: ediciones posteriores no lo mutan.</summary>
-public sealed record LiveItem(string Title, string Kind, IReadOnlyList<SlideData> Slides, string? Id = null);
+// Url: solo para kind "html" (deck servido en /decks); el índice viaja como #N.
+public sealed record LiveItem(string Title, string Kind, IReadOnlyList<SlideData> Slides, string? Id = null, string? Url = null);
 
 // SizeVh: canciones; VerseSizeVh/ReferenceSizeVh: versículos y cita (null = heredan el comportamiento previo).
 public sealed record DisplaySettings(
@@ -28,7 +29,8 @@ public sealed record ProjectionState(
     bool Black,
     bool Clear,
     bool OutputsOn,
-    DisplaySettings Display)
+    DisplaySettings Display,
+    string? ItemUrl = null)
 {
     public static ProjectionState Empty(DisplaySettings display) =>
         new(null, null, null, [], -1, 0, null, null, null, null, null, false, false, true, display);
@@ -55,8 +57,8 @@ public sealed class ProjectionService
     {
         _item = item;
         var next = Resolve(item, Math.Clamp(index, 0, item.Slides.Count - 1), state) with { Clear = false };
-        // una presentación pptx ocupa toda la pantalla: el fondo se quita solo
-        return item.Kind == "pptx" ? next with { BackgroundUrl = null, BackgroundKind = null } : next;
+        // una presentación (pptx o deck html) ocupa toda la pantalla: el fondo se quita solo
+        return item.Kind is "pptx" or "html" ? next with { BackgroundUrl = null, BackgroundKind = null } : next;
     });
 
     public void GoTo(int index) => Mutate(state =>
@@ -89,6 +91,7 @@ public sealed class ProjectionService
             ItemId = item.Id,
             ItemTitle = item.Title,
             ItemKind = item.Kind,
+            ItemUrl = item.Url,
             Slides = item.Slides,
             SlideIndex = index,
             SlideCount = item.Slides.Count,

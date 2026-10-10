@@ -108,6 +108,19 @@ public class ProjectionServiceTests
     }
 
     [Fact]
+    public void HtmlDeckLive_ClearsBackground_AndExposesUrl()
+    {
+        var service = new ProjectionService();
+        service.SetBackground("/media/x.mp4", "video");
+        service.SetLive(new LiveItem("Solas", "html", [new SlideData("apunte 1"), new SlideData("apunte 2")],
+            "deck:abc", "/decks/abc/index.html"), 1);
+
+        Assert.Null(service.State.BackgroundUrl);
+        Assert.Equal("/decks/abc/index.html", service.State.ItemUrl);
+        Assert.Equal("apunte 2", service.State.CurrentText);
+    }
+
+    [Fact]
     public void Outputs_DefaultOn_AndToggle()
     {
         var service = new ProjectionService();

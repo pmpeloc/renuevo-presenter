@@ -55,6 +55,8 @@ internal static class Program
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RenuevoPresenter", "pptx"));
         var pptxController = PowerPointController.IsAvailable() ? new PowerPointController() : null;
         var pptxOptions = pptxController is null ? null : new AppServer.PptxOptions(pptxController, pptxDir);
+        var decksDir = Path.GetFullPath(Environment.GetEnvironmentVariable("RENUEVO_DECKS") ?? Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RenuevoPresenter", "decks"));
 
         // Sync Supabase: solo con credenciales configuradas; sin ellas, todo sigue local.
         SyncEngine? sync = null;
@@ -100,7 +102,7 @@ internal static class Program
                 config.Save();
             },
             updater.Restart);
-        var server = StartServer(ResolveWwwroot(), projection, songs, service, bibles, db, mediaOptions, pptxOptions, auth, sync);
+        var server = StartServer(ResolveWwwroot(), projection, songs, service, bibles, db, mediaOptions, pptxOptions, auth, sync, decksDir);
         mediaOptions.Queue.Start();
         if (sync is not null)
         {
@@ -302,18 +304,18 @@ internal static class Program
     private static AppServer StartServer(
         string wwwroot, ProjectionService projection, SongStore songs, ServiceStore service,
         BibleStore bibles, Database db, AppServer.MediaOptions media, AppServer.PptxOptions? pptx,
-        AppServer.AuthOptions auth, SyncEngine? sync)
+        AppServer.AuthOptions auth, SyncEngine? sync, string decksDir)
     {
         var port = int.TryParse(Environment.GetEnvironmentVariable("RENUEVO_PORT"), out var configured)
             ? configured
             : DefaultPort;
         try
         {
-            return AppServer.StartAsync(wwwroot, port, projection, songs, service, bibles, db, media, pptx, auth, sync).GetAwaiter().GetResult();
+            return AppServer.StartAsync(wwwroot, port, projection, songs, service, bibles, db, media, pptx, auth, sync, decksDir).GetAwaiter().GetResult();
         }
         catch (IOException)
         {
-            return AppServer.StartAsync(wwwroot, port: 0, projection, songs, service, bibles, db, media, pptx, auth, sync).GetAwaiter().GetResult();
+            return AppServer.StartAsync(wwwroot, port: 0, projection, songs, service, bibles, db, media, pptx, auth, sync, decksDir).GetAwaiter().GetResult();
         }
     }
 

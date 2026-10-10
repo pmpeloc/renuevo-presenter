@@ -20,6 +20,7 @@ export interface ProjectionState {
   itemId: string | null;
   itemTitle: string | null;
   itemKind: string | null;
+  itemUrl?: string | null;
   slides: SlideData[];
   slideIndex: number;
   slideCount: number;

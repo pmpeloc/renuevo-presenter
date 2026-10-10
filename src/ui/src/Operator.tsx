@@ -2,7 +2,10 @@ import { For, Show, createEffect, createResource, createSignal, onCleanup, untra
 import { BibleTab } from './BibleTab';
 import { ImportPanel } from './ImportPanel';
 import { MediaPanel } from './MediaPanel';
+import { DeckFrame } from './DeckFrame';
+import { DeckTab } from './DeckTab';
 import { PptxTab } from './PptxTab';
+import { uploadDeck } from './lib/deck';
 import { ConflictsPanel } from './ConflictsPanel';
 import { SettingsPanel } from './SettingsPanel';
 import { SlideView } from './SlideView';
@@ -200,8 +203,9 @@ export function Operator() {
   };
 
   // --- pptx ---
-  const [selectedPptx, setSelectedPptx] = createSignal<{ hash: string; title: string } | null>(null);
+  const [selectedPptx, setSelectedPptx] = createSignal<{ hash: string; title: string; kind: string } | null>(null);
   let pptxInput!: HTMLInputElement;
+  let deckInput!: HTMLInputElement;
   const uploadPptx = async (file: File) => {
     const form = new FormData();
     form.append('files', file);
@@ -281,8 +285,8 @@ export function Operator() {
                       if (item.kind === 'song' && item.refId) {
                         setSelectedId(item.refId);
                         setTab('songs');
-                      } else if (item.kind === 'pptx' && item.refId) {
-                        setSelectedPptx({ hash: item.refId, title: item.title });
+                      } else if ((item.kind === 'pptx' || item.kind === 'html') && item.refId) {
+                        setSelectedPptx({ hash: item.refId, title: item.title, kind: item.kind });
                         setTab('pptx');
                       }
                     }}
@@ -328,6 +332,22 @@ export function Operator() {
               onChange={(e) => {
                 if (e.currentTarget.files?.[0]) void uploadPptx(e.currentTarget.files[0]);
                 e.currentTarget.value = '';
+              }}
+            />
+            <button data-add-deck onClick={() => deckInput.click()} style={{ ...button, width: '100%', height: '42px', 'margin-top': '8px', border: '1px dashed #4A443D', background: 'transparent', color: '#A39B90', 'font-size': '14px' }}>
+              + Agregar presentación HTML (carpeta)
+            </button>
+            <input
+              ref={deckInput}
+              data-deck-input
+              type="file"
+              {...{ webkitdirectory: true }}
+              style={{ display: 'none' }}
+              onChange={async (e) => {
+                const input = e.currentTarget;
+                const error = await uploadDeck(Array.from(input.files ?? []));
+                input.value = '';
+                if (error) window.alert(error);
               }}
             />
           </div>
@@ -464,7 +484,9 @@ export function Operator() {
             <BibleTab />
           </Show>
           <Show when={tab() === 'pptx'}>
-            <PptxTab hash={selectedPptx()?.hash ?? null} title={selectedPptx()?.title ?? ''} />
+            <Show when={selectedPptx()?.kind === 'html'} fallback={<PptxTab hash={selectedPptx()?.hash ?? null} title={selectedPptx()?.title ?? ''} />}>
+              <DeckTab id={selectedPptx()!.hash} title={selectedPptx()!.title} />
+            </Show>
           </Show>
           <Show when={tab() === 'songs'}>
             <div style={{ display: 'grid', 'grid-template-columns': `repeat(${gridColumns()}, minmax(0, 1fr))`, 'grid-auto-rows': 'max-content', gap: '12px', padding: '14px 16px', 'overflow-y': 'auto', 'align-content': 'start', flex: '1', 'min-height': '0' }}>
@@ -547,8 +569,11 @@ export function Operator() {
               <Show when={state()!.slides[state()!.slideIndex]?.image}>
                 <img src={state()!.slides[state()!.slideIndex]!.image!} alt="" style={{ position: 'absolute', inset: '0', width: '100%', height: '100%', 'object-fit': 'contain' }} />
               </Show>
+              <Show when={state()!.itemKind === 'html' && state()!.itemUrl}>
+                <DeckFrame url={state()!.itemUrl!} index={state()!.slideIndex} />
+              </Show>
               <SlideView
-                text={state()!.currentText}
+                text={state()!.itemKind === 'html' ? null : state()!.currentText}
                 reference={state()!.reference}
                 display={{ ...display()!, uppercase: (display()!.uppercase ?? false) && state()!.itemKind === 'song' }}
                 hidden={state()!.clear}

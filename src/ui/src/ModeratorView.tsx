@@ -1,4 +1,4 @@
-import { For, createEffect, onCleanup } from 'solid-js';
+import { Index, Show, createEffect, onCleanup } from 'solid-js';
 import { DeckFrame } from './DeckFrame';
 import { post } from './lib/api';
 import { fitFontSize } from './lib/fit';
@@ -52,13 +52,16 @@ export function ModeratorView() {
         </div>
       </div>
       <div ref={strip} data-moderator-strip style={{ display: 'flex', gap: '8px', 'overflow-x': 'auto', 'flex-shrink': '0', 'padding-bottom': '2px' }}>
-        <For each={state()?.slides ?? []}>
+        {/* Index (no For): cada estado trae slides nuevos y For recrearía todas las iframes en cada cambio */}
+        <Index each={state()?.slides ?? []}>
           {(_, index) => {
-            const live = () => state()?.slideIndex === index();
+            const live = () => state()?.slideIndex === index;
+            // ponytail: solo ±3 iframes alrededor de la actual; el resto es el número (memoria acotada en el celular)
+            const near = () => Math.abs((state()?.slideIndex ?? 0) - index) <= 3;
             return (
               <div
                 data-moderator-thumb
-                onClick={() => void post('projection/goto', { index: index() })}
+                onClick={() => void post('projection/goto', { index })}
                 style={{
                   position: 'relative',
                   width: '120px',
@@ -66,17 +69,20 @@ export function ModeratorView() {
                   'flex-shrink': '0',
                   'border-radius': '8px',
                   overflow: 'hidden',
+                  background: '#1E1B18',
                   border: live() ? '2px solid #FF6A1A' : '1px solid #2B2724',
                   opacity: live() ? '1' : '0.75',
                   cursor: 'pointer',
                 }}
               >
-                <DeckFrame url={state()!.itemUrl!} index={index()} lazy />
-                <span style={{ position: 'absolute', top: '3px', left: '6px', 'font-size': '11px', 'font-weight': '700', color: live() ? '#FF6A1A' : '#F4F1EC', 'text-shadow': '0 1px 3px rgba(0,0,0,0.9)' }}>{index() + 1}</span>
+                <Show when={near()}>
+                  <DeckFrame url={state()!.itemUrl!} index={index} lazy />
+                </Show>
+                <span style={{ position: 'absolute', top: '3px', left: '6px', 'font-size': '11px', 'font-weight': '700', color: live() ? '#FF6A1A' : '#F4F1EC', 'text-shadow': '0 1px 3px rgba(0,0,0,0.9)' }}>{index + 1}</span>
               </div>
             );
           }}
-        </For>
+        </Index>
       </div>
     </div>
   );

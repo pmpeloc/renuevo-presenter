@@ -5,5 +5,5 @@ import { uploadDeck } from './deck';
 test('un archivo ilegible devuelve un error en vez de fallar en silencio', async () => {
   const unreadable = new File(['x'], 'diapositivas.html');
   unreadable.text = () => Promise.reject(new DOMException('no se puede leer', 'NotReadableError'));
-  expect(await uploadDeck([unreadable])).toMatch(/descomprim/i);
+  expect(await uploadDeck([unreadable])).toEqual({ error: expect.stringMatching(/descomprim/i) });
 });

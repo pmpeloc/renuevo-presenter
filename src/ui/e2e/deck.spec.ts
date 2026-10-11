@@ -45,8 +45,11 @@ test('subir una carpeta HTML, proyectarla y verla en la vista moderador', async 
   await page.locator('[data-deck-input]').setInputFiles(folder);
   const item = page.locator('[data-service-item]', { hasText: 'Deck E2E' });
   await expect(item).toBeVisible();
-  await item.click();
+  // al terminar la carga ya se ven las diapositivas y la 1 sale en vivo, sin buscarla en el servicio
   const cards = page.locator('[data-deck-card]');
+  await expect(cards).toHaveCount(3);
+  await expect(cards.nth(0).locator('[data-live-chip]')).toBeVisible();
+  await item.click();
   await expect(cards).toHaveCount(3);
   await cards.nth(1).click();
   await expect(cards.nth(1).locator('[data-live-chip]')).toBeVisible();
@@ -61,8 +64,11 @@ test('subir una carpeta HTML, proyectarla y verla en la vista moderador', async 
   await expect(phone.locator('[data-moderator-notes]')).toContainText('• Punto A');
   await expect(phone.locator('[data-moderator-thumb]')).toHaveCount(3);
 
+  // cambiar de diapositiva no debe recrear las miniaturas (cada iframe es el deck completo)
+  await phone.locator('[data-moderator-thumb] iframe').first().evaluate((el) => ((el as unknown as { keep: boolean }).keep = true));
   await phone.locator('[data-remote-next]').click();
   await expect(phone.locator('[data-moderator-notes]')).toContainText('Tercer apunte');
+  expect(await phone.locator('[data-moderator-thumb] iframe').first().evaluate((el) => (el as unknown as { keep?: boolean }).keep)).toBe(true);
   // la salida pública sigue al deck solo por hashchange (sin recargar)
   await expect(frame.locator('body')).toHaveAttribute('data-slide', '3');
   await phone.screenshot({ path: 'test-results/deck-moderator.png' });

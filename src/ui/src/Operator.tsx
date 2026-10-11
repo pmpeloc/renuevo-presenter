@@ -345,9 +345,16 @@ export function Operator() {
               style={{ display: 'none' }}
               onChange={async (e) => {
                 const input = e.currentTarget;
-                const error = await uploadDeck(Array.from(input.files ?? []));
+                const result = await uploadDeck(Array.from(input.files ?? []));
                 input.value = '';
-                if (error) window.alert(error);
+                if ('error' in result) {
+                  window.alert(result.error);
+                  return;
+                }
+                // queda abierta en Presentaciones y en vivo en la diapositiva 1
+                setSelectedPptx({ hash: result.id, title: result.title, kind: 'html' });
+                setTab('pptx');
+                void post('projection/deck', { id: result.id, index: 0 });
               }}
             />
           </div>

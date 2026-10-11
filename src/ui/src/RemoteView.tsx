@@ -1,4 +1,4 @@
-import { For, Show, createEffect, createResource, createSignal, onCleanup } from 'solid-js';
+import { For, Index, Show, createEffect, createResource, createSignal, onCleanup } from 'solid-js';
 import { ModeratorView } from './ModeratorView';
 import { post } from './lib/api';
 import { preferredVersion } from './lib/bibles';
@@ -261,13 +261,13 @@ export function RemoteView() {
 
       <Show when={!moderator()} fallback={<ModeratorView />}>
       <div style={{ display: 'grid', 'grid-template-columns': `repeat(${remoteGridColumns()}, minmax(0, 1fr))`, 'grid-auto-rows': 'max-content', gap: '10px', padding: '12px 16px', 'overflow-y': 'auto', flex: '1', 'min-height': '0', 'align-content': 'start' }}>
-        <For each={state()?.slides ?? []}>
+        <Index each={state()?.slides ?? []}>
           {(slide, index) => {
-            const live = () => state()?.slideIndex === index();
+            const live = () => state()?.slideIndex === index;
             return (
               <div
                 data-remote-slide
-                onClick={() => void post('projection/goto', { index: index() })}
+                onClick={() => void post('projection/goto', { index })}
                 style={{
                   position: 'relative',
                   'aspect-ratio': '16/9',
@@ -282,14 +282,14 @@ export function RemoteView() {
                   padding: '8px',
                 }}
               >
-                <Show when={slide.image} fallback={<p style={{ margin: '0', 'font-size': '12px', 'line-height': '1.4', 'font-weight': '500', 'text-align': 'center', 'white-space': 'pre-line', overflow: 'hidden', 'text-transform': (state()?.display.uppercase ?? false) && state()?.itemKind === 'song' ? 'uppercase' : 'none' }}>{slide.text}</p>}>
-                  <img src={slide.image!} alt="" style={{ position: 'absolute', inset: '0', width: '100%', height: '100%', 'object-fit': 'contain' }} />
+                <Show when={slide().image} fallback={<p style={{ margin: '0', 'font-size': '12px', 'line-height': '1.4', 'font-weight': '500', 'text-align': 'center', 'white-space': 'pre-line', overflow: 'hidden', 'text-transform': (state()?.display.uppercase ?? false) && state()?.itemKind === 'song' ? 'uppercase' : 'none' }}>{slide().text}</p>}>
+                  <img src={slide().image!} alt="" style={{ position: 'absolute', inset: '0', width: '100%', height: '100%', 'object-fit': 'contain' }} />
                 </Show>
-                <span style={{ position: 'absolute', top: '4px', left: '8px', 'font-size': '11px', 'font-weight': '600', color: live() ? '#FF6A1A' : '#6E675E' }}>{index() + 1}</span>
+                <span style={{ position: 'absolute', top: '4px', left: '8px', 'font-size': '11px', 'font-weight': '600', color: live() ? '#FF6A1A' : '#6E675E' }}>{index + 1}</span>
               </div>
             );
           }}
-        </For>
+        </Index>
       </div>
       </Show>
 

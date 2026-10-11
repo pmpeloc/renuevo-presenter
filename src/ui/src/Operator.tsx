@@ -351,10 +351,9 @@ export function Operator() {
                   window.alert(result.error);
                   return;
                 }
-                // queda abierta en Presentaciones y en vivo en la diapositiva 1
+                // queda abierta en Presentaciones; sale en vivo recién cuando el operador hace clic
                 setSelectedPptx({ hash: result.id, title: result.title, kind: 'html' });
                 setTab('pptx');
-                void post('projection/deck', { id: result.id, index: 0 });
               }}
             />
           </div>

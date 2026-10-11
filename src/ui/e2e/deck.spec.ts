@@ -45,10 +45,10 @@ test('subir una carpeta HTML, proyectarla y verla en la vista moderador', async 
   await page.locator('[data-deck-input]').setInputFiles(folder);
   const item = page.locator('[data-service-item]', { hasText: 'Deck E2E' });
   await expect(item).toBeVisible();
-  // al terminar la carga ya se ven las diapositivas y la 1 sale en vivo, sin buscarla en el servicio
+  // al terminar la carga ya se ven las diapositivas, pero nada sale en vivo sin clic del operador
   const cards = page.locator('[data-deck-card]');
   await expect(cards).toHaveCount(3);
-  await expect(cards.nth(0).locator('[data-live-chip]')).toBeVisible();
+  await expect(page.locator('[data-live-chip]')).toHaveCount(0);
   await item.click();
   await expect(cards).toHaveCount(3);
   await cards.nth(1).click();

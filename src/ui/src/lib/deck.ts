@@ -48,9 +48,16 @@ export function parseDeck(html: string): ParsedDeck | null {
 }
 
 // Sube la carpeta elegida con <input webkitdirectory>; el entry es el primer .html con diapositivas.
+// Nunca falla en silencio: toda falla vuelve como mensaje para el operador.
 export async function uploadDeck(files: File[]): Promise<string | null> {
   for (const file of files.filter((f) => f.name.toLowerCase().endsWith('.html'))) {
-    const parsed = parseDeck(await file.text());
+    let html: string;
+    try {
+      html = await file.text();
+    } catch {
+      return 'No se pudieron leer los archivos. Si la carpeta está dentro de un .zip, descomprimilo primero y elegí la carpeta descomprimida.';
+    }
+    const parsed = parseDeck(html);
     if (!parsed) continue;
     const form = new FormData();
     for (const f of files) form.append('files', f, f.webkitRelativePath || f.name);
@@ -58,8 +65,12 @@ export async function uploadDeck(files: File[]): Promise<string | null> {
     form.append('entry', entry);
     form.append('title', parsed.title || entry.split('/')[0]!);
     form.append('notes', JSON.stringify(parsed.notes));
-    const response = await fetch('/api/decks/upload', { method: 'POST', body: form });
-    return response.ok ? null : await response.text();
+    try {
+      const response = await fetch('/api/decks/upload', { method: 'POST', body: form });
+      return response.ok ? null : (await response.text()) || `Error del servidor (${response.status})`;
+    } catch (error) {
+      return `No se pudo subir la presentación: ${error instanceof Error ? error.message : String(error)}`;
+    }
   }
   return 'La carpeta no tiene un .html con diapositivas (class="slide")';
 }

@@ -77,3 +77,27 @@ test('subir una carpeta HTML, proyectarla y verla en la vista moderador', async 
   await expect(phone.locator('[data-moderator-notes]')).toContainText('Primer apunte');
   await expect(frame.locator('body')).toHaveAttribute('data-slide', '1');
 });
+
+test('el remoto sigue en el deck si la compu proyecta otra cosa, y lo retoma con un toque', async ({ browser }) => {
+  const items = (await (await fetch(`${base}/api/service`)).json()) as { kind: string; refId: string; title: string }[];
+  const deck = items.find((i) => i.kind === 'html' && i.title.includes('Deck E2E'))!;
+  await api('projection/deck', { id: deck.refId, index: 1 });
+
+  const phone = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await phone.goto('/remote');
+  await expect(phone.locator('[data-moderator-notes]')).toContainText('• Punto A');
+  await expect(phone.locator('[data-remote-offair]')).toHaveCount(0);
+
+  // la compu pasa a un versículo: el celular no cambia de vista
+  await api('projection/live', { id: 'e2e-versiculo', title: 'Versículo', kind: 'bible', slides: [{ text: 'Porque de tal manera' }], index: 0 });
+  await expect(phone.locator('[data-remote-offair]')).toBeVisible();
+  await expect(phone.locator('[data-moderator-notes]')).toContainText('• Punto A');
+  await expect(phone.locator('[data-moderator-thumb]')).toHaveCount(3);
+
+  // tocar una diapositiva vuelve a poner el deck en vivo en esa posición
+  await phone.locator('[data-moderator-thumb]').nth(2).click();
+  await expect(phone.locator('[data-remote-offair]')).toHaveCount(0);
+  await expect(phone.locator('[data-remote-pill]')).toHaveText('3/3');
+  await expect(phone.locator('[data-moderator-notes]')).toContainText('Tercer apunte');
+  await phone.screenshot({ path: 'test-results/deck-remote-retake.png' });
+});

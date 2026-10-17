@@ -32,18 +32,47 @@ const getJson = async <T,>(url: string): Promise<T> => (await fetch(url)).json()
 
 const liveId = (version: string, book: number, chapter: number) => `bible:${version}:${book}:${chapter}`;
 
+// Último pasaje elegido (local a este equipo): sobrevive al cambiar de pestaña y al recargar.
+const REF_KEY = 'renuevo-bible-ref';
+interface SavedRef {
+  version: string | null;
+  book: number;
+  chapter: number;
+  verse: number | null;
+}
+function loadRef(): SavedRef {
+  try {
+    const saved = JSON.parse(localStorage.getItem(REF_KEY) ?? 'null') as SavedRef | null;
+    if (saved && Number.isInteger(saved.book) && Number.isInteger(saved.chapter)) return saved;
+  } catch {
+    // sin almacenamiento o dato corrupto: se usa el valor por defecto
+  }
+  return { version: null, book: 43, chapter: 3, verse: null }; // Juan 3
+}
+
 export function BibleTab() {
   const state = projectionState;
+  const saved = loadRef();
   const [versions] = createResource(() => getJson<Version[]>('/api/bibles'));
-  const [version, setVersion] = createSignal<string | null>(null);
+  const [version, setVersion] = createSignal<string | null>(saved.version);
   createEffect(() => {
-    if (!version() && versions()?.length) setVersion(preferredVersion(versions()!)!.code);
+    const list = versions();
+    // la versión guardada puede ya no estar instalada
+    if (list?.length && !list.some((v) => v.code === version())) setVersion(preferredVersion(list)!.code);
   });
 
   const [books] = createResource(version, (v) => getJson<Book[]>(`/api/bibles/${v}/books`));
-  const [book, setBook] = createSignal(43); // Juan por defecto
-  const [chapter, setChapter] = createSignal(3);
-  const [highlight, setHighlight] = createSignal<number | null>(null);
+  const [book, setBook] = createSignal(saved.book);
+  const [chapter, setChapter] = createSignal(saved.chapter);
+  const [highlight, setHighlight] = createSignal<number | null>(saved.verse);
+  createEffect(() => {
+    const ref: SavedRef = { version: version(), book: book(), chapter: chapter(), verse: highlight() };
+    try {
+      localStorage.setItem(REF_KEY, JSON.stringify(ref));
+    } catch {
+      // ignorar
+    }
+  });
 
   const [verses] = createResource(
     () => (version() ? { v: version()!, b: book(), c: chapter() } : null),
@@ -69,6 +98,7 @@ export function BibleTab() {
   const reference = (verse: Verse) => `${bookName(verse.book)} ${verse.chapter}:${verse.verse} · ${version()}`;
 
   const project = (index: number, list: Verse[]) => {
+    setHighlight(list[index]?.verse ?? null); // el último proyectado es el que se recuerda
     void post('projection/live', {
       id: liveId(version()!, book(), chapter()),
       title: `${bookName(book())} ${chapter()}`,

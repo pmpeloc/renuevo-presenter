@@ -78,3 +78,24 @@ test('cambiar de versión conserva el pasaje en vivo', async ({ page }) => {
   await expect(page.locator('[data-live-pill]')).toContainText('Juan 3 · 2/3');
   await expect(page.locator('[data-verse-card]').nth(1).locator('[data-live-chip]')).toBeVisible();
 });
+
+test('la Biblia recuerda versión y pasaje al cambiar de pestaña y al recargar', async ({ page }) => {
+  await page.goto('/operator');
+  await page.locator('[data-tab="bible"]').click();
+  await page.locator('[data-version="OTRA"]').click();
+  await page.locator('[data-bible-search]').fill('jn 3 18');
+  const highlighted = page.locator('[data-verse-card]', { hasText: 'no es condenado' });
+  await expect(highlighted).toHaveCSS('border-color', 'rgb(163, 155, 144)');
+
+  const expectRemembered = async () => {
+    await expect(page.locator('[data-version="OTRA"]')).toHaveCSS('background-color', 'rgb(255, 106, 26)');
+    await expect(highlighted).toHaveCSS('border-color', 'rgb(163, 155, 144)');
+  };
+  await page.locator('[data-tab="songs"]').click();
+  await page.locator('[data-tab="bible"]').click();
+  await expectRemembered();
+
+  await page.reload();
+  await page.locator('[data-tab="bible"]').click();
+  await expectRemembered();
+});

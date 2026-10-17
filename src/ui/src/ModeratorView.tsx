@@ -1,12 +1,11 @@
 import { Index, Show, createEffect, onCleanup } from 'solid-js';
 import { DeckFrame } from './DeckFrame';
-import { post } from './lib/api';
 import { fitFontSize } from './lib/fit';
-import { projectionState } from './lib/state';
+import type { ProjectionState } from './lib/state';
 
-// Vista moderador (deck HTML en vivo): diapositiva actual, apunte grande, tira de miniaturas.
-export function ModeratorView() {
-  const state = projectionState;
+// Vista moderador (deck HTML): diapositiva actual, apunte grande, tira de miniaturas.
+// `view` es el deck que muestra el celular; puede no ser lo que está en vivo (live = false).
+export function ModeratorView(props: { view: ProjectionState; live: boolean; onPick: (index: number) => void }) {
   let notesBox!: HTMLDivElement;
   let notesText!: HTMLDivElement;
   let strip!: HTMLDivElement;
@@ -22,7 +21,7 @@ export function ModeratorView() {
     notesBox.scrollTop = 0;
   };
   createEffect(() => {
-    void state()?.currentText;
+    void props.view.currentText;
     queueMicrotask(fit);
   });
   const observer = new ResizeObserver(fit);
@@ -31,16 +30,18 @@ export function ModeratorView() {
 
   // la miniatura actual queda centrada en la tira
   createEffect(() => {
-    const index = state()?.slideIndex ?? 0;
+    const index = props.view.slideIndex;
     queueMicrotask(() =>
       strip?.children[index]?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' }),
     );
   });
 
+  const accent = () => (props.live ? '#FF6A1A' : '#A39B90');
+
   return (
     <div style={{ display: 'flex', 'flex-direction': 'column', gap: '10px', padding: '10px 16px', flex: '1', 'min-height': '0' }}>
-      <div style={{ position: 'relative', 'aspect-ratio': '16/9', 'border-radius': '10px', overflow: 'hidden', border: '2px solid #FF6A1A', 'flex-shrink': '0' }}>
-        <DeckFrame url={state()!.itemUrl!} index={state()!.slideIndex} />
+      <div style={{ position: 'relative', 'aspect-ratio': '16/9', 'border-radius': '10px', overflow: 'hidden', border: `2px solid ${accent()}`, 'flex-shrink': '0' }}>
+        <DeckFrame url={props.view.itemUrl!} index={props.view.slideIndex} />
       </div>
       <div
         ref={notesBox}
@@ -48,20 +49,20 @@ export function ModeratorView() {
         style={{ flex: '1', 'min-height': '0', 'overflow-y': 'auto', background: '#1E1B18', border: '1px solid #38332E', 'border-radius': '10px', padding: '12px 14px' }}
       >
         <div ref={notesText} style={{ 'white-space': 'pre-line', 'line-height': '1.3', 'font-weight': '500', color: '#F4F1EC' }}>
-          {state()?.currentText || 'Sin apunte para esta diapositiva'}
+          {props.view.currentText || 'Sin apunte para esta diapositiva'}
         </div>
       </div>
       <div ref={strip} data-moderator-strip style={{ display: 'flex', gap: '8px', 'overflow-x': 'auto', 'flex-shrink': '0', 'padding-bottom': '2px' }}>
         {/* Index (no For): cada estado trae slides nuevos y For recrearía todas las iframes en cada cambio */}
-        <Index each={state()?.slides ?? []}>
+        <Index each={props.view.slides}>
           {(_, index) => {
-            const live = () => state()?.slideIndex === index;
+            const current = () => props.view.slideIndex === index;
             // ponytail: solo ±3 iframes alrededor de la actual; el resto es el número (memoria acotada en el celular)
-            const near = () => Math.abs((state()?.slideIndex ?? 0) - index) <= 3;
+            const near = () => Math.abs(props.view.slideIndex - index) <= 3;
             return (
               <div
                 data-moderator-thumb
-                onClick={() => void post('projection/goto', { index })}
+                onClick={() => props.onPick(index)}
                 style={{
                   position: 'relative',
                   width: '120px',
@@ -70,15 +71,15 @@ export function ModeratorView() {
                   'border-radius': '8px',
                   overflow: 'hidden',
                   background: '#1E1B18',
-                  border: live() ? '2px solid #FF6A1A' : '1px solid #2B2724',
-                  opacity: live() ? '1' : '0.75',
+                  border: current() ? `2px solid ${accent()}` : '1px solid #2B2724',
+                  opacity: current() ? '1' : '0.75',
                   cursor: 'pointer',
                 }}
               >
                 <Show when={near()}>
-                  <DeckFrame url={state()!.itemUrl!} index={index} lazy />
+                  <DeckFrame url={props.view.itemUrl!} index={index} lazy />
                 </Show>
-                <span style={{ position: 'absolute', top: '3px', left: '6px', 'font-size': '11px', 'font-weight': '700', color: live() ? '#FF6A1A' : '#F4F1EC', 'text-shadow': '0 1px 3px rgba(0,0,0,0.9)' }}>{index + 1}</span>
+                <span style={{ position: 'absolute', top: '3px', left: '6px', 'font-size': '11px', 'font-weight': '700', color: current() ? accent() : '#F4F1EC', 'text-shadow': '0 1px 3px rgba(0,0,0,0.9)' }}>{index + 1}</span>
               </div>
             );
           }}

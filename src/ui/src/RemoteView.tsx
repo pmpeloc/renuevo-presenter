@@ -5,7 +5,7 @@ import { preferredVersion } from './lib/bibles';
 import { formatClock } from './lib/clock';
 import { remoteGridColumns, remoteGridSize, setRemoteGridSize } from './lib/prefs';
 import { splitSlides } from './lib/slides';
-import { catalogServiceRev, projectionState } from './lib/state';
+import { catalogServiceRev, projectionState, type ProjectionState } from './lib/state';
 
 interface ServiceItem {
   id: string;
@@ -36,8 +36,28 @@ export function RemoteView() {
     void refetchService();
   });
 
-  // con un deck HTML en vivo el celular pasa a vista moderador; el servicio queda tras un botón
-  const moderator = () => state()?.itemKind === 'html' && !!state()?.itemUrl;
+  // Diapositivas (deck HTML o pptx): si la compu pasa a otra cosa, el celular las sigue
+  // mostrando "fuera del aire" hasta que se toque una (vuelve a vivo) o se proyecte otra cosa desde acá.
+  const slideRef = (s: ProjectionState | null) => {
+    const match = /^(deck|pptx):(.+)$/.exec(s?.itemId ?? '');
+    return match ? { kind: match[1], refId: match[2] } : null;
+  };
+  const [pinned, setPinned] = createSignal<ProjectionState | null>(null);
+  createEffect(() => {
+    const s = state();
+    if (slideRef(s)) setPinned(s);
+  });
+  const offAir = () => !!pinned() && !slideRef(state());
+  const view = () => (offAir() ? pinned() : state());
+  const pick = (index: number) => {
+    const ref = offAir() ? slideRef(pinned()) : null;
+    if (!ref) void post('projection/goto', { index });
+    else if (ref.kind === 'deck') void post('projection/deck', { id: ref.refId, index });
+    else void post('projection/pptx', { hash: ref.refId, title: pinned()!.itemTitle, index });
+  };
+
+  // con un deck HTML el celular pasa a vista moderador; el servicio queda tras un botón
+  const moderator = () => view()?.itemKind === 'html' && !!view()?.itemUrl;
   const [showService, setShowService] = createSignal(false);
 
   // tabs: Servicio (principal) y Canciones (buscar en todo el catálogo)
@@ -50,6 +70,7 @@ export function RemoteView() {
     projectItem({ id: song.id, kind: 'song', refId: song.id, title: song.title });
 
   const projectItem = async (item: ServiceItem) => {
+    if (item.kind !== 'html' && item.kind !== 'pptx') setPinned(null); // desde acá se eligió otra cosa
     if (item.kind === 'html' && item.refId) {
       await post('projection/deck', { id: item.refId, index: 0 });
       setShowService(false);
@@ -81,6 +102,7 @@ export function RemoteView() {
     };
     const target = result.target ?? (result.matches[0] ? { book: result.matches[0].book, chapter: result.matches[0].chapter, verse: result.matches[0].verse } : null);
     if (!target) return;
+    setPinned(null);
     const verses = (await (await fetch(`/api/bibles/${version}/books/${target.book}/chapters/${target.chapter}`)).json()) as Verse[];
     const index = target.verse ? Math.max(0, verses.findIndex((v) => v.verse === target.verse)) : 0;
     await post('projection/live', {
@@ -153,6 +175,12 @@ export function RemoteView() {
         />
         <span style={{ 'font-size': '20px', 'font-weight': '700', 'font-variant-numeric': 'tabular-nums' }}>{now()}</span>
       </div>
+
+      <Show when={offAir()}>
+        <div data-remote-offair style={{ padding: '6px 16px', background: '#2B2724', color: '#C9C2B8', 'font-size': '12px', 'font-weight': '700', 'flex-shrink': '0' }}>
+          Fuera del aire · tocá una diapositiva para volver
+        </div>
+      </Show>
 
       <Show when={!moderator() || showService()}>
       <div style={{ display: 'flex', 'flex-direction': 'column', gap: '8px', padding: '12px 16px 0 16px', 'flex-shrink': '0' }}>
@@ -259,20 +287,21 @@ export function RemoteView() {
       </form>
       </Show>
 
-      <Show when={!moderator()} fallback={<ModeratorView />}>
+      <Show when={!moderator()} fallback={<ModeratorView view={view()!} live={!offAir()} onPick={pick} />}>
       <div style={{ display: 'grid', 'grid-template-columns': `repeat(${remoteGridColumns()}, minmax(0, 1fr))`, 'grid-auto-rows': 'max-content', gap: '10px', padding: '12px 16px', 'overflow-y': 'auto', flex: '1', 'min-height': '0', 'align-content': 'start' }}>
-        <Index each={state()?.slides ?? []}>
+        <Index each={view()?.slides ?? []}>
           {(slide, index) => {
-            const live = () => state()?.slideIndex === index;
+            // fuera del aire la actual se marca en gris: se ve dónde quedó, pero no está en vivo
+            const live = () => !offAir() && view()?.slideIndex === index;
             return (
               <div
                 data-remote-slide
-                onClick={() => void post('projection/goto', { index })}
+                onClick={() => pick(index)}
                 style={{
                   position: 'relative',
                   'aspect-ratio': '16/9',
                   background: live() ? '#26201A' : '#1E1B18',
-                  border: live() ? '2px solid #FF6A1A' : '1px solid #2B2724',
+                  border: live() ? '2px solid #FF6A1A' : offAir() && view()?.slideIndex === index ? '2px solid #A39B90' : '1px solid #2B2724',
                   'border-radius': '10px',
                   overflow: 'hidden',
                   cursor: 'pointer',
@@ -282,7 +311,7 @@ export function RemoteView() {
                   padding: '8px',
                 }}
               >
-                <Show when={slide().image} fallback={<p style={{ margin: '0', 'font-size': '12px', 'line-height': '1.4', 'font-weight': '500', 'text-align': 'center', 'white-space': 'pre-line', overflow: 'hidden', 'text-transform': (state()?.display.uppercase ?? false) && state()?.itemKind === 'song' ? 'uppercase' : 'none' }}>{slide().text}</p>}>
+                <Show when={slide().image} fallback={<p style={{ margin: '0', 'font-size': '12px', 'line-height': '1.4', 'font-weight': '500', 'text-align': 'center', 'white-space': 'pre-line', overflow: 'hidden', 'text-transform': (view()?.display.uppercase ?? false) && view()?.itemKind === 'song' ? 'uppercase' : 'none' }}>{slide().text}</p>}>
                   <img src={slide().image!} alt="" style={{ position: 'absolute', inset: '0', width: '100%', height: '100%', 'object-fit': 'contain' }} />
                 </Show>
                 <span style={{ position: 'absolute', top: '4px', left: '8px', 'font-size': '11px', 'font-weight': '600', color: live() ? '#FF6A1A' : '#6E675E' }}>{index + 1}</span>
@@ -296,10 +325,12 @@ export function RemoteView() {
       {/* Una sola fila y compacta: deja más alto para el contenido. */}
       <div style={{ display: 'flex', gap: '8px', padding: '8px 12px 14px 12px', 'border-top': '1px solid #2B2724', 'flex-shrink': '0' }}>
         <button data-remote-black title="Pantalla negra" aria-label="Pantalla negra" onClick={() => void post('projection/black', { on: !state()?.black })} style={{ ...bigButton, flex: '0.7', height: '52px', 'font-size': '20px', ...(state()?.black ? { background: '#FF6A1A', border: '1px solid #FF6A1A', color: '#131110' } : {}) }}>
-          ■
+          {/* Círculo con diagonal: "prohibido / apagado". */}
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="9.5" /><line x1="5.3" y1="5.3" x2="18.7" y2="18.7" /></svg>
         </button>
         <button data-remote-clear title="Limpiar" aria-label="Limpiar" onClick={() => void post('projection/clear', { on: !state()?.clear })} style={{ ...bigButton, flex: '0.7', height: '52px', 'font-size': '20px', 'font-weight': '800', ...(state()?.clear ? { background: '#FF6A1A', border: '1px solid #FF6A1A', color: '#131110' } : {}) }}>
-          L
+          {/* Escoba: mango diagonal + cerdas. */}
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="20" y1="3" x2="11.5" y2="11.5" /><path d="M9 10.5l4.5 4.5-2.5 6.5c-2.5-.5-5.5-2-7.5-4.5s-2-4-1.5-4.5z" /><line x1="6" y1="17.5" x2="8.5" y2="15" /><line x1="8.7" y1="19.6" x2="10.6" y2="17.3" /></svg>
         </button>
         <button data-remote-prev title="Anterior" aria-label="Anterior" onClick={() => void post('projection/prev')} style={{ ...bigButton, height: '52px', 'font-size': '30px' }}>
           ‹

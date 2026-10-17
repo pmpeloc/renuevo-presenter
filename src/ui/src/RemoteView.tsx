@@ -293,23 +293,20 @@ export function RemoteView() {
       </div>
       </Show>
 
-      <div style={{ display: 'flex', 'flex-direction': 'column', gap: '10px', padding: '12px 16px 20px 16px', 'border-top': '1px solid #2B2724', 'flex-shrink': '0' }}>
-        <div style={{ display: 'flex', gap: '10px' }}>
-          <button data-remote-black onClick={() => void post('projection/black', { on: !state()?.black })} style={{ ...bigButton, height: '48px', 'font-size': '14px', ...(state()?.black ? { background: '#FF6A1A', border: '1px solid #FF6A1A', color: '#131110' } : {}) }}>
-            Pantalla negra
-          </button>
-          <button data-remote-clear onClick={() => void post('projection/clear', { on: !state()?.clear })} style={{ ...bigButton, height: '48px', 'font-size': '14px', ...(state()?.clear ? { background: '#FF6A1A', border: '1px solid #FF6A1A', color: '#131110' } : {}) }}>
-            Limpiar
-          </button>
-        </div>
-        <div style={{ display: 'flex', gap: '10px' }}>
-          <button data-remote-prev onClick={() => void post('projection/prev')} style={{ ...bigButton, height: '68px', 'font-size': '17px' }}>
-            ‹ Anterior
-          </button>
-          <button data-remote-next onClick={() => void post('projection/next')} style={{ ...bigButton, flex: '1.4', height: '68px', 'font-size': '17px', background: '#FF6A1A', border: '1px solid #FF6A1A', color: '#131110', 'font-weight': '800' }}>
-            Siguiente ›
-          </button>
-        </div>
+      {/* Una sola fila y compacta: deja más alto para el contenido. */}
+      <div style={{ display: 'flex', gap: '8px', padding: '8px 12px 14px 12px', 'border-top': '1px solid #2B2724', 'flex-shrink': '0' }}>
+        <button data-remote-black title="Pantalla negra" aria-label="Pantalla negra" onClick={() => void post('projection/black', { on: !state()?.black })} style={{ ...bigButton, flex: '0.7', height: '52px', 'font-size': '20px', ...(state()?.black ? { background: '#FF6A1A', border: '1px solid #FF6A1A', color: '#131110' } : {}) }}>
+          ■
+        </button>
+        <button data-remote-clear title="Limpiar" aria-label="Limpiar" onClick={() => void post('projection/clear', { on: !state()?.clear })} style={{ ...bigButton, flex: '0.7', height: '52px', 'font-size': '20px', 'font-weight': '800', ...(state()?.clear ? { background: '#FF6A1A', border: '1px solid #FF6A1A', color: '#131110' } : {}) }}>
+          L
+        </button>
+        <button data-remote-prev title="Anterior" aria-label="Anterior" onClick={() => void post('projection/prev')} style={{ ...bigButton, height: '52px', 'font-size': '30px' }}>
+          ‹
+        </button>
+        <button data-remote-next title="Siguiente" aria-label="Siguiente" onClick={() => void post('projection/next')} style={{ ...bigButton, flex: '1.4', height: '52px', 'font-size': '30px', background: '#FF6A1A', border: '1px solid #FF6A1A', color: '#131110', 'font-weight': '800' }}>
+          ›
+        </button>
       </div>
     </div>
   );

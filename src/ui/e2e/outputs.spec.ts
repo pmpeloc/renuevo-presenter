@@ -119,3 +119,22 @@ test('latencia operador → salida', async ({ page }) => {
   console.log(`latencia API→render: ${elapsed} ms`);
   expect(elapsed).toBeLessThan(250);
 });
+
+test('la miniatura de escenario del operador ajusta textos largos sin cortarlos', async ({ page }) => {
+  const long = 'En estos valles, en Tilcara y en Humahuaca, se hablaba la lengua omaguaca. Hoy nadie la habla. '.repeat(3);
+  await api('live', { title: 'Largo', kind: 'song', slides: [{ text: long }, { text: long + long }] });
+  await page.goto('/');
+  for (const sel of ['[data-stage-mini-current]', '[data-stage-mini-next]']) {
+    const box = page.locator(sel);
+    await expect(box).toBeVisible();
+    await expect
+      .poll(() => box.evaluate((el) => {
+        const text = el.querySelector('span')!.getBoundingClientRect();
+        const area = el.getBoundingClientRect();
+        // varias líneas y nada fuera del área visible
+        return text.height > 20 && text.bottom <= area.bottom + 1 && text.right <= area.right + 1;
+      }), { timeout: 5000 })
+      .toBe(true);
+  }
+  await page.locator('[data-stage-mini-current]').screenshot({ path: 'test-results/stage-mini-largo.png' });
+});

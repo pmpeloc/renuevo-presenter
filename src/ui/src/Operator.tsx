@@ -10,6 +10,7 @@ import { ConflictsPanel } from './ConflictsPanel';
 import { SettingsPanel } from './SettingsPanel';
 import { SlideView } from './SlideView';
 import { SongEditor } from './SongEditor';
+import { StageText } from './StageOutput';
 import { post } from './lib/api';
 import { formatClock } from './lib/clock';
 import { gridColumns, gridSize, setGridSize } from './lib/prefs';
@@ -66,6 +67,7 @@ export function Operator() {
   const state = projectionState;
   const [now, setNow] = createSignal(formatClock(new Date()));
   const timer = setInterval(() => setNow(formatClock(new Date())), 1000);
+  const stageUppercase = () => (state()?.display.uppercase ?? false) && state()?.itemKind === 'song';
 
   // --- datos ---
   const [query, setQuery] = createSignal('');
@@ -624,16 +626,23 @@ export function Operator() {
             <div style={{ height: '10px' }}></div>
           </Show>
           <span style={sectionLabel}>ESCENARIO</span>
-          <div style={{ position: 'relative', 'aspect-ratio': '16/9', background: '#000000', 'border-radius': '10px', border: '1px solid #38332E', display: 'flex', 'flex-direction': 'column', 'justify-content': 'center', gap: '8px', padding: '12px', overflow: 'hidden' }}>
+          <div style={{ position: 'relative', 'aspect-ratio': '16/9', background: '#000000', 'border-radius': '10px', border: '1px solid #38332E', display: 'flex', 'flex-direction': 'column', gap: '6px', padding: '28px 12px 10px', overflow: 'hidden' }}>
             <span style={{ position: 'absolute', top: '8px', right: '12px', 'font-size': '13px', 'font-weight': '700', color: '#FF6A1A', 'font-variant-numeric': 'tabular-nums', 'z-index': '1' }}>{now()}</span>
             <Show when={state()?.slides[state()!.slideIndex]?.image}>
               <img src={state()!.slides[state()!.slideIndex]!.image!} alt="" style={{ position: 'absolute', inset: '0', width: '100%', height: '100%', 'object-fit': 'contain' }} />
             </Show>
-            <div style={{ 'font-size': '13px', 'font-weight': '700', 'line-height': '1.35', 'white-space': 'pre-line', overflow: 'hidden' }}>{state()?.currentText ?? ''}</div>
+            {/* mismo reparto que la salida de escenario: Actual 65% / Siguiente 35%, letra ajustada al espacio */}
+            <Show when={!state()?.slides[state()!.slideIndex]?.image} fallback={<div style={{ flex: '65' }}></div>}>
+              <div data-stage-mini-current style={{ flex: '65', display: 'flex', 'flex-direction': 'column', 'min-height': '0' }}>
+                <StageText text={state()?.currentText ?? ''} uppercase={stageUppercase()} reflow={state()?.nextText} minPx={5} />
+              </div>
+            </Show>
             <Show when={state()?.nextText}>
-              <div style={{ 'border-top': '1px solid #2B2724', 'padding-top': '6px' }}>
+              <div style={{ flex: '35', 'min-height': '0', display: 'flex', 'flex-direction': 'column', 'border-top': '1px solid #2B2724', 'padding-top': '4px' }}>
                 <div style={{ 'font-size': '9px', 'font-weight': '700', 'letter-spacing': '1.5px', color: '#6E675E' }}>SIGUIENTE</div>
-                <div style={{ 'font-size': '11px', color: '#8A8279', 'line-height': '1.3', 'white-space': 'pre-line', overflow: 'hidden' }}>{state()?.nextText}</div>
+                <div data-stage-mini-next style={{ flex: '1', 'min-height': '0', display: 'flex', 'flex-direction': 'column', color: '#8A8279' }}>
+                  <StageText text={state()!.nextText!} uppercase={stageUppercase()} dim reflow={state()?.currentText} minPx={5} />
+                </div>
               </div>
             </Show>
           </div>

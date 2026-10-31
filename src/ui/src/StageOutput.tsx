@@ -4,22 +4,30 @@ import { fitFontSize } from './lib/fit';
 import { projectionState } from './lib/state';
 
 // Texto que llena el 100% del espacio disponible (mismo patrón que SlideView):
-// sin tamaño fijo, así nunca queda chico ni se desborda.
-function StageText(props: { text: string; uppercase: boolean; dim?: boolean; reflow?: unknown; testId: string }) {
+// sin tamaño fijo, así nunca queda chico ni se desborda. Se reajusta si cambia
+// el tamaño del contenedor (ventana o miniatura del operador).
+export function StageText(props: { text: string; uppercase: boolean; dim?: boolean; reflow?: unknown; testId?: string; minPx?: number }) {
   let container!: HTMLDivElement;
   let content!: HTMLDivElement;
 
-  createEffect(() => {
-    void props.text;
-    void props.uppercase;
-    void props.reflow; // re-ajustar cuando aparece/desaparece la sección Siguiente
+  const fit = () => {
     if (!container || !content) return;
     const fits = (px: number) => {
       content.style.fontSize = `${px}px`;
       return content.scrollHeight <= container.clientHeight && content.scrollWidth <= container.clientWidth;
     };
-    content.style.fontSize = `${fitFontSize(Math.max(12, container.clientHeight), fits)}px`;
+    const min = props.minPx ?? 12;
+    content.style.fontSize = `${fitFontSize(Math.max(min, container.clientHeight), fits, min)}px`;
+  };
+  createEffect(() => {
+    void props.text;
+    void props.uppercase;
+    void props.reflow; // re-ajustar cuando aparece/desaparece la sección Siguiente
+    fit();
   });
+  const observer = new ResizeObserver(fit);
+  queueMicrotask(() => container && observer.observe(container));
+  onCleanup(() => observer.disconnect());
 
   return (
     <div ref={container} style={{ flex: '1', 'min-height': '0', position: 'relative', overflow: 'hidden' }}>

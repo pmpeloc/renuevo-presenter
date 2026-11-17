@@ -65,9 +65,20 @@ public sealed class ProjectionService
     }
 
     /// <param name="refresh">El mismo ítem con contenido corregido (se editó la canción en
-    /// vivo): no es una proyección nueva, así que "Limpiar" queda como estaba.</param>
+    /// vivo): no es una proyección nueva, así que "Limpiar" queda como estaba y la diapositiva
+    /// se decide acá, con lo que hay en pantalla EN ESTE MOMENTO (<paramref name="index"/> se
+    /// ignora: quien avisa de la edición lo calculó antes, y mientras tanto el operador pudo
+    /// pasar de diapositiva o proyectar otra cosa).</param>
     public void SetLive(LiveItem item, int index = 0, bool refresh = false) => Mutate(state =>
     {
+        if (refresh)
+        {
+            if (_item is null || state.ItemId != item.Id || item.Slides.Count == 0)
+            {
+                return state; // ya hay otra cosa en vivo (o la letra quedó vacía): no se pisa
+            }
+            index = MatchIndex(_item.Slides, state.SlideIndex, item.Slides);
+        }
         _item = item;
         var next = Resolve(item, Math.Clamp(index, 0, item.Slides.Count - 1), state) with { Clear = refresh && state.Clear };
         // una presentación (pptx o deck html) ocupa toda la pantalla: el fondo se quita solo
@@ -103,6 +114,42 @@ public sealed class ProjectionService
     public void SetClear(bool on) => Mutate(state => state with { Clear = on });
 
     public void SetDisplay(DisplaySettings display) => Mutate(state => state with { Display = display.Sanitized() });
+
+    /// <summary>Dónde queda la proyección cuando cambia el contenido del ítem en vivo.</summary>
+    private static int MatchIndex(IReadOnlyList<SlideData> before, int current, IReadOnlyList<SlideData> after)
+    {
+        if (current < 0 || current >= before.Count)
+        {
+            return 0;
+        }
+        // Un estribillo aparece varias veces con el mismo texto: la N-ésima aparición de
+        // antes es la N-ésima de ahora (o la última que quede), nunca "la primera que haya".
+        int? Same(int index)
+        {
+            var text = before[index].Text;
+            var matches = Enumerable.Range(0, after.Count).Where(i => after[i].Text == text).ToList();
+            var ordinal = Enumerable.Range(0, index + 1).Count(i => before[i].Text == text);
+            return matches.Count == 0 ? null : matches[Math.Min(ordinal, matches.Count) - 1];
+        }
+        if (Same(current) is { } found)
+        {
+            return found;
+        }
+        // se corrigió justo la diapositiva que está en pantalla, sin agregar ni quitar otras
+        if (after.Count == before.Count)
+        {
+            return current;
+        }
+        // ya no existe: la anterior que sobreviva; si no queda ninguna, el principio
+        for (var i = current - 1; i >= 0; i--)
+        {
+            if (Same(i) is { } previous)
+            {
+                return previous;
+            }
+        }
+        return 0;
+    }
 
     private static ProjectionState Resolve(LiveItem item, int index, ProjectionState state)
     {

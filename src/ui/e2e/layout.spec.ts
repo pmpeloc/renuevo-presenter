@@ -127,6 +127,47 @@ test('un botón cambia la lista de canciones por la de diapositivas', async ({ p
   await expect(page.locator('[data-search]')).toBeVisible();
 });
 
+// Reporte del dueño: al achicar la columna, "Importar" y "+ Nueva" quedaban fijos y se cortaban;
+// y al subir mucho el panel de videos, el cartel de sincronización tapaba la lista.
+test('la columna izquierda se acomoda al ancho y al alto que le queden', async ({ page }) => {
+  // el estado de la sincronización ya no vive en la columna: va arriba, compacto
+  await page.route('**/api/sync/status', (route) =>
+    route.fulfill({ json: { offline: true, lastSync: null, pending: 87, conflicts: 0, storageBytes: 0, storageLimitBytes: 0 } }),
+  );
+  await page.goto('/operator');
+  const column = page.locator('[data-left-column]');
+  const sync = page.locator('[data-sync-label]');
+  await expect(sync).toHaveText('Sin conexión · 87');
+  await expect(page.locator('[data-sync]')).toHaveAttribute('title', 'Sin conexión · 87 pendientes');
+  expect((await box(sync)).y).toBeLessThan(64); // en la barra de arriba
+  await expect(column.locator('[data-sync-label]')).toHaveCount(0);
+
+  // columna angosta: los botones bajan a otro renglón en vez de cortarse
+  await drag(page, page.locator('[data-left-resize]'), { x: 5 });
+  const narrow = await box(column);
+  expect(narrow.width).toBe(240);
+  for (const selector of ['[data-search]', '[data-open-import]', '[data-new-song]', '[data-left-list="slides"]']) {
+    const b = await box(page.locator(selector));
+    expect(b.x).toBeGreaterThanOrEqual(narrow.x);
+    expect(b.x + b.width).toBeLessThanOrEqual(narrow.x + narrow.width);
+  }
+  expect((await box(page.locator('[data-search]'))).width).toBeGreaterThan(140); // se puede escribir
+  await page.locator('[data-left-list="slides"]').click();
+  for (const selector of ['[data-add-pptx]', '[data-add-deck]']) {
+    const b = await box(page.locator(selector));
+    expect(b.x + b.width).toBeLessThanOrEqual(narrow.x + narrow.width);
+  }
+  await page.locator('[data-left-list="songs"]').click();
+
+  // panel de videos subido al máximo: la lista de canciones conserva un alto útil
+  // (la columna se desplaza entera) en vez de quedar aplastada bajo los botones
+  await drag(page, page.locator('[data-media-resize]'), { y: 70 });
+  expect((await box(column)).height).toBeLessThan(200);
+  expect((await box(page.locator('[data-song-list]'))).height).toBeGreaterThanOrEqual(132);
+  expect(await column.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+  await page.screenshot({ path: 'test-results/left-column-short.png' });
+});
+
 test('las columnas no se pueden achicar hasta desaparecer', async ({ page }) => {
   await page.goto('/operator');
   await drag(page, page.locator('[data-left-resize]'), { x: 5 });

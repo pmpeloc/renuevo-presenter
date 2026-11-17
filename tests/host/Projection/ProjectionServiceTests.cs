@@ -102,10 +102,73 @@ public class ProjectionServiceTests
         service.SetLive(Song, 1);
         service.SetClear(true);
 
-        service.SetLive(new LiveItem("Sublime gracia", "song", [new SlideData("uno"), new SlideData("DOS corregido")]), 1, refresh: true);
+        service.SetLive(new LiveItem("Sublime gracia", "song", [new SlideData("uno"), new SlideData("DOS corregido"), new SlideData("tres")]), refresh: true);
 
         Assert.Equal("DOS corregido", service.State.CurrentText);
         Assert.True(service.State.Clear);
+    }
+
+    private static LiveItem SongOf(string id, params string[] slides) =>
+        new("Canción", "song", slides.Select(s => new SlideData(s)).ToList(), id);
+
+    [Theory]
+    // el slide actual sigue existiendo: va a su nueva posición
+    [InlineData("a|b|c", 1, "x|a|b|c", 2)]
+    // el slide actual fue eliminado: cae al anterior que sobreviva
+    [InlineData("a|b|c", 1, "a|c", 0)]
+    // nada sobrevive y cambió la cantidad: al principio
+    [InlineData("a|b", 1, "x|y|z", 0)]
+    // se corrigió justo el slide que está en pantalla: se queda donde está
+    [InlineData("a|b|c", 1, "a|b corregida|c", 1)]
+    // se le dio formato a toda la canción: se queda donde está
+    [InlineData("a|b|c", 2, "[b]a[/b]|[b]b[/b]|[b]c[/b]", 2)]
+    // Reporte del dueño ("salta a cualquier letra"): en el SEGUNDO estribillo, corregir otra
+    // estrofa mandaba la proyección al primer estribillo (se buscaba el texto desde el principio)
+    [InlineData("v1|coro|v2|coro|v3", 3, "v1 corregido|coro|v2|coro|v3", 3)]
+    [InlineData("v1|coro|v2|coro|v3", 3, "intro|v1|coro|v2|coro|v3", 4)]
+    [InlineData("v1|coro|v2|coro|v3", 1, "v1|coro|v2|coro corregido|v3", 1)]
+    // se borró el segundo estribillo estando en él: queda en el estribillo que sigue existiendo
+    [InlineData("v1|coro|v2|coro|v3", 3, "v1|coro|v2|v3", 1)]
+    public void Refresh_KeepsTheProjectionOnTheSameSlide(string before, int index, string after, int expected)
+    {
+        var service = new ProjectionService();
+        service.SetLive(SongOf("s1", before.Split('|')), index);
+
+        service.SetLive(SongOf("s1", after.Split('|')), refresh: true);
+
+        Assert.Equal(expected, service.State.SlideIndex);
+        Assert.Equal(after.Split('|')[expected], service.State.CurrentText);
+    }
+
+    [Fact]
+    public void Refresh_UsesWhereTheProjectionIsNow_NotWhereItWasWhenTheEditStarted()
+    {
+        // el operador siguió pasando diapositivas mientras se guardaba la edición: el
+        // refresco no lo devuelve a la diapositiva vieja
+        var service = new ProjectionService();
+        service.SetLive(SongOf("s1", "a", "b", "c", "d"));
+        service.Next();
+        service.Next();
+
+        service.SetLive(SongOf("s1", "a corregida", "b", "c", "d"), index: 0, refresh: true);
+
+        Assert.Equal(2, service.State.SlideIndex);
+        Assert.Equal("c", service.State.CurrentText);
+    }
+
+    [Fact]
+    public void Refresh_OfSomethingThatIsNoLongerLive_ChangesNothing()
+    {
+        // se editó la canción en vivo y enseguida se proyectó un versículo: el refresco de la
+        // canción, que llega después, no le saca la pantalla al versículo
+        var service = new ProjectionService();
+        service.SetLive(SongOf("s1", "a", "b"));
+        service.SetLive(new LiveItem("Juan 3", "bible", [new SlideData("Porque de tal manera", "Juan 3:16")], "bible:x"));
+
+        service.SetLive(SongOf("s1", "a corregida", "b"), refresh: true);
+
+        Assert.Equal("bible:x", service.State.ItemId);
+        Assert.Equal("Porque de tal manera", service.State.CurrentText);
     }
 
     [Fact]

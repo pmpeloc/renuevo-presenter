@@ -1,4 +1,4 @@
-import { createEffect, For, onCleanup, Show } from 'solid-js';
+import { createEffect, createMemo, For, onCleanup, Show } from 'solid-js';
 import { fitFontSize } from './lib/fit';
 import { parseRich, type RichSegment } from './lib/richText';
 import type { DisplaySettings } from './lib/state';
@@ -76,22 +76,35 @@ export function SlideView(props: {
     fits(fitFontSize(maxPx, fits, MIN_PX));
   };
 
+  // Todo lo que cambia cuánto ocupa el texto, resumido en un valor. Es un memo a propósito:
+  // `display` suele armarse a partir del estado de proyección, que cambia con CADA acción
+  // (pasar de diapositiva, Limpiar, pantalla negra…). Sin el memo, cada acción volvía a
+  // medir todas las miniaturas de la grilla (unas 300 mediciones con una canción de 40
+  // diapositivas) y en una compu lenta la pantalla se trababa cerca de un segundo.
+  const fitKey = createMemo(() =>
+    JSON.stringify([
+      props.text,
+      props.reference,
+      !!props.hidden,
+      maxVh(),
+      props.display.referenceSizeVh,
+      props.display.fontFamily,
+      props.display.blackBox,
+      props.display.uppercase,
+      !!props.rich,
+      textStyle()['font-weight'], // negrita y cursiva cambian cuánto ocupa el texto
+      textStyle()['font-style'],
+    ]),
+  );
   createEffect(() => {
-    // dependencias reactivas: re-ajustar cuando cambia el texto o cualquier ajuste que mueva su tamaño
-    void props.text;
-    void props.reference;
-    void props.hidden;
-    void maxVh();
-    void props.display.referenceSizeVh;
-    void props.display.fontFamily;
-    void props.display.blackBox;
-    void props.display.uppercase;
-    void props.rich;
-    void textStyle(); // negrita y cursiva cambian cuánto ocupa el texto
+    void fitKey();
     // En una microtarea y no acá mismo: este efecto puede correr antes de que Solid termine
     // de poner el texto nuevo en pantalla, y entonces se medía la diapositiva ANTERIOR.
     queueMicrotask(fit);
   });
+  // lo mismo para el texto por partes: si no cambió, no se vuelven a crear sus elementos
+  const text = createMemo(() => props.text ?? '');
+  const segments = createMemo(() => parseRich(text()));
   // también cuando cambia el tamaño de la pantalla o termina de cargar la tipografía
   // (medido con la letra de reemplazo, el texto ocupa distinto)
   const observer = new ResizeObserver(fit);
@@ -136,7 +149,7 @@ export function SlideView(props: {
         >
           <span data-slide-text style={textStyle()}>
             <Show when={props.rich} fallback={props.text}>
-              <For each={parseRich(props.text ?? '')}>{(segment) => <span style={segmentStyle(segment)}>{segment.text}</span>}</For>
+              <For each={segments()}>{(segment) => <span style={segmentStyle(segment)}>{segment.text}</span>}</For>
             </Show>
           </span>
           <Show when={props.reference}>

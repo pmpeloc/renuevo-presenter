@@ -36,7 +36,7 @@ import {
 import { ServiceWindow, type ServiceItem } from './ServiceWindow';
 import { actionFor, comboOf, shortcuts, type ShortcutAction } from './lib/shortcuts';
 import { stripRich } from './lib/richText';
-import { matchIndex, splitSlides } from './lib/slides';
+import { splitSlides } from './lib/slides';
 import { autoFitZoom } from './lib/zoom';
 import {
   catalogServiceRev,
@@ -83,8 +83,10 @@ const button = {
   padding: '0 18px',
   cursor: 'pointer',
   'font-family': 'inherit',
+  'white-space': 'nowrap',
+  'flex-shrink': '0',
 };
-const activeButton = { ...button, background: '#FF6A1A', border: '1px solid #FF6A1A', color: '#131110' };
+const activeButton ={ ...button, background: '#FF6A1A', border: '1px solid #FF6A1A', color: '#131110' };
 const sectionLabel = { 'font-size': '13px', 'font-weight': '700', 'letter-spacing': '1.5px', color: '#A39B90' };
 
 export function Operator() {
@@ -150,21 +152,20 @@ export function Operator() {
     if (!live?.itemId) return;
     const song = await fetchSongOrNull(live.itemId);
     if (!song) return; // la borraron: lo proyectado queda como está
-    const newSlides = splitSlides(song.lyrics);
-    const index = matchIndex(live.slides.map((s) => s.text), live.slideIndex, newSlides);
     await post('projection/live', {
       id: song.id,
       title: song.title,
       kind: 'song',
-      slides: newSlides.map((text) => ({ text })),
-      index,
-      refresh: true, // no es una proyección nueva: "Limpiar" queda como estaba
+      slides: splitSlides(song.lyrics).map((text) => ({ text })),
+      // No es una proyección nueva: "Limpiar" queda como estaba y la diapositiva la decide
+      // el host con lo que hay en pantalla en ese instante (acá ya podría estar viejo).
+      refresh: true,
     });
   };
-  // solo un evento de canciones (no un cambio del vivo) dispara la actualización
+  // solo un evento de canciones (no un cambio del vivo) dispara la actualización, una vez
   createEffect(() => {
     void catalogSongsRev();
-    const changed = lastChangedSongId();
+    const changed = untrack(lastChangedSongId);
     if (changed && changed === untrack(() => state()?.itemId)) void updateLive();
   });
 
@@ -237,6 +238,15 @@ export function Operator() {
     const minutes = Math.max(0, Math.round((Date.now() - Date.parse(status.lastSync)) / 60000));
     const ago = minutes === 0 ? 'recién' : `hace ${minutes} min`;
     return status.pending > 0 ? `Sincronizando · ${status.pending} pendientes` : `Sincronizado · ${ago}`;
+  };
+
+  // versión corta para la barra de arriba; el detalle completo queda en el tooltip
+  const syncShort = () => {
+    const status = currentSyncStatus();
+    if (!status) return '';
+    const pending = status.pending > 0 ? ` · ${status.pending}` : '';
+    if (status.offline) return `Sin conexión${pending}`;
+    return status.pending > 0 || !status.lastSync ? `Sincronizando${pending}` : 'Sincronizado';
   };
 
   // --- pptx ---
@@ -313,17 +323,28 @@ export function Operator() {
     >
       {/* Barra superior */}
       <div style={{ display: 'flex', 'align-items': 'center', gap: '16px', height: '64px', padding: '0 20px', 'border-bottom': '1px solid #2B2724', 'flex-shrink': '0' }}>
-        <span style={{ 'font-size': '17px', 'font-weight': '600' }}>Renuevo Presenter</span>
+        <span style={{ 'font-size': '17px', 'font-weight': '600', 'white-space': 'nowrap', 'flex-shrink': '0' }}>Renuevo Presenter</span>
         <Show when={state()?.itemTitle}>
-          <div style={{ display: 'flex', 'align-items': 'center', gap: '8px', padding: '8px 14px', 'border-radius': '999px', background: 'rgba(255,106,26,0.12)', border: '1px solid rgba(255,106,26,0.35)' }}>
-            <div style={{ width: '9px', height: '9px', 'border-radius': '50%', background: '#FF6A1A' }}></div>
-            <span data-live-pill style={{ 'font-size': '14px', 'font-weight': '600', color: '#FFB98C' }}>
+          <div style={{ display: 'flex', 'align-items': 'center', gap: '8px', padding: '8px 14px', 'border-radius': '999px', background: 'rgba(255,106,26,0.12)', border: '1px solid rgba(255,106,26,0.35)', 'min-width': '0' }}>
+            <div style={{ width: '9px', height: '9px', 'border-radius': '50%', background: '#FF6A1A', 'flex-shrink': '0' }}></div>
+            <span data-live-pill style={{ 'font-size': '14px', 'font-weight': '600', color: '#FFB98C', overflow: 'hidden', 'text-overflow': 'ellipsis', 'white-space': 'nowrap' }}>
               EN VIVO · {state()!.itemTitle} · {state()!.slideIndex + 1}/{state()!.slideCount}
             </span>
           </div>
         </Show>
         <div style={{ flex: '1' }}></div>
-        <span style={{ 'font-size': '30px', 'font-weight': '700', 'font-variant-numeric': 'tabular-nums' }}>{now()}</span>
+        <Show when={syncLabel()}>
+          <div data-sync title={syncLabel()!} style={{ display: 'flex', 'align-items': 'center', gap: '7px', 'flex-shrink': '0' }}>
+            <div style={{ width: '8px', height: '8px', 'border-radius': '50%', 'flex-shrink': '0', background: currentSyncStatus()!.offline ? '#8A8279' : '#6FBF73' }}></div>
+            <span data-sync-label style={{ 'font-size': '12px', color: '#A39B90', 'white-space': 'nowrap' }}>{syncShort()}</span>
+            <Show when={(currentSyncStatus()?.conflicts ?? 0) > 0}>
+              <button data-conflicts-btn onClick={() => setConflictsOpen(true)} style={{ background: 'rgba(255,106,26,0.15)', border: '1px solid rgba(255,106,26,0.45)', 'border-radius': '999px', color: '#FFB98C', 'font-size': '12px', 'font-weight': '700', padding: '4px 10px', cursor: 'pointer', 'font-family': 'inherit', 'white-space': 'nowrap' }}>
+                {currentSyncStatus()!.conflicts} conflicto{currentSyncStatus()!.conflicts > 1 ? 's' : ''}
+              </button>
+            </Show>
+          </div>
+        </Show>
+        <span style={{ 'font-size': '30px', 'font-weight': '700', 'font-variant-numeric': 'tabular-nums', 'flex-shrink': '0' }}>{now()}</span>
         <button
           data-service-toggle
           title="Abre o cierra la ventana del servicio (queda encima y se puede mover)"
@@ -357,7 +378,7 @@ export function Operator() {
       {/* Tres columnas */}
       <div style={{ flex: '1', display: 'flex', 'min-height': '0' }}>
         {/* Izquierda: un botón cambia entre la lista de canciones y la de diapositivas (pptx y html) */}
-        <div data-left-column style={{ width: `${leftWidth()}px`, 'flex-shrink': '0', display: 'flex', 'flex-direction': 'column' }}>
+        <div data-left-column style={{ width: `${leftWidth()}px`, 'flex-shrink': '0', display: 'flex', 'flex-direction': 'column', 'overflow-y': 'auto' }}>
           <div style={{ display: 'flex', margin: '12px 10px 8px 10px', border: '1px solid #38332E', 'border-radius': '10px', overflow: 'hidden', 'flex-shrink': '0' }}>
             <button data-left-list="songs" style={listToggle(leftList() === 0)} onClick={() => setLeftList(0)}>
               Canciones
@@ -402,13 +423,13 @@ export function Operator() {
           />
 
           <Show when={leftList() === 0}>
-            <div style={{ display: 'flex', gap: '6px', padding: '0 10px 8px 10px', 'flex-shrink': '0' }}>
+            <div style={{ display: 'flex', 'flex-wrap': 'wrap', gap: '6px', padding: '0 10px 8px 10px', 'flex-shrink': '0' }}>
               <input
                 data-search
                 placeholder="Buscar canción…"
                 value={query()}
                 onInput={(e) => setQuery(e.currentTarget.value)}
-                style={{ flex: '1', 'min-width': '0', 'box-sizing': 'border-box', height: '40px', background: '#1E1B18', border: '1px solid #38332E', 'border-radius': '10px', color: '#F4F1EC', 'font-size': '15px', padding: '0 12px', 'font-family': 'inherit' }}
+                style={{ flex: '1 1 150px', 'min-width': '0', 'box-sizing': 'border-box', height: '40px', background: '#1E1B18', border: '1px solid #38332E', 'border-radius': '10px', color: '#F4F1EC', 'font-size': '15px', padding: '0 12px', 'font-family': 'inherit' }}
               />
               <button data-open-import title="Importar canciones" style={smallButtonMuted} onClick={() => setImportOpen(true)}>
                 Importar
@@ -417,7 +438,7 @@ export function Operator() {
                 + Nueva
               </button>
             </div>
-            <div style={{ display: 'flex', 'flex-direction': 'column', gap: '2px', padding: '0 10px 8px 10px', 'overflow-y': 'auto', flex: '1', 'min-height': '0' }}>
+            <div data-song-list style={{ display: 'flex', 'flex-direction': 'column', gap: '2px', padding: '0 10px 8px 10px', 'overflow-y': 'auto', flex: '1', 'min-height': '132px' }}>
               <For each={results() ?? []}>
                 {(song) => (
                   <div
@@ -454,7 +475,7 @@ export function Operator() {
           </Show>
 
           <Show when={leftList() === 1}>
-            <div style={{ display: 'flex', gap: '6px', padding: '0 10px 8px 10px', 'flex-shrink': '0' }}>
+            <div style={{ display: 'flex', 'flex-wrap': 'wrap', gap: '6px', padding: '0 10px 8px 10px', 'flex-shrink': '0' }}>
               <button data-add-pptx style={addButton} onClick={() => pptxInput.click()}>
                 + PowerPoint
               </button>
@@ -462,7 +483,7 @@ export function Operator() {
                 + HTML (carpeta)
               </button>
             </div>
-            <div data-presentations style={{ display: 'flex', 'flex-direction': 'column', gap: '2px', padding: '0 10px 8px 10px', 'overflow-y': 'auto', flex: '1', 'min-height': '0' }}>
+            <div data-presentations style={{ display: 'flex', 'flex-direction': 'column', gap: '2px', padding: '0 10px 8px 10px', 'overflow-y': 'auto', flex: '1', 'min-height': '132px' }}>
               <Show when={presentations() && presentations()!.length === 0}>
                 <span style={{ 'font-size': '13px', color: '#6E675E', padding: '8px 6px', 'line-height': '1.5' }}>
                   Todavía no hay diapositivas. Agregá un PowerPoint o una presentación HTML con los botones de arriba.
@@ -520,17 +541,6 @@ export function Operator() {
             </div>
           </Show>
 
-          <Show when={syncLabel()}>
-            <div style={{ padding: '8px 16px', 'border-top': '1px solid #2B2724', display: 'flex', 'align-items': 'center', gap: '8px', 'flex-shrink': '0' }}>
-              <div style={{ width: '8px', height: '8px', 'border-radius': '50%', 'flex-shrink': '0', background: currentSyncStatus()!.offline ? '#8A8279' : '#6FBF73' }}></div>
-              <span data-sync-label style={{ flex: '1', 'font-size': '13px', color: '#A39B90', overflow: 'hidden', 'text-overflow': 'ellipsis', 'white-space': 'nowrap' }}>{syncLabel()}</span>
-              <Show when={(currentSyncStatus()?.conflicts ?? 0) > 0}>
-                <button data-conflicts-btn onClick={() => setConflictsOpen(true)} style={{ background: 'rgba(255,106,26,0.15)', border: '1px solid rgba(255,106,26,0.45)', 'border-radius': '999px', color: '#FFB98C', 'font-size': '12px', 'font-weight': '700', padding: '4px 10px', cursor: 'pointer', 'font-family': 'inherit' }}>
-                  {currentSyncStatus()!.conflicts} conflicto{currentSyncStatus()!.conflicts > 1 ? 's' : ''}
-                </button>
-              </Show>
-            </div>
-          </Show>
         </div>
 
         <div style={columnSplitter}>

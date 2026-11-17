@@ -610,3 +610,32 @@ encontradas al revisar una captura y no por los tests, que solo miraban
   cuando de verdad hay una versión nueva.
 - Suite: dotnet 122/122, vitest 44/44, Playwright 73/73 y
   `git diff --check` limpio.
+
+## Fix: la letra "saltaba" al editar en vivo y la pantalla se trababa con Limpiar (2026-11-17)
+
+Reporte del dueño tras las versiones 0.1.24–0.1.29.
+
+- **Se trababa al tocar Limpiar / pasar de diapositiva** (regresión de 0.1.24,
+  ajuste automático de la letra): el efecto de ajuste de `SlideView` dependía
+  de `display`, que en la grilla del operador se arma a partir del estado de
+  proyección; cada acción volvía a medir TODAS las miniaturas. Medido con una
+  canción de 40 diapositivas y CPU 6x más lenta: ~300 mediciones y ~1 s por
+  clic. Fix: las dependencias del ajuste pasan por un memo (`fitKey`) y el
+  texto por partes también; ahora 14–30 mediciones (solo las vistas previas).
+  Test: `e2e/perf.spec.ts`.
+- **Saltaba a cualquier letra al editar en vivo** (0.1.28): (1) con un
+  estribillo repetido, `matchIndex` buscaba el texto desde el principio y
+  mandaba la proyección a la primera aparición; (2) el operador calculaba la
+  diapositiva con el estado de cuando empezó a guardar: si mientras tanto se
+  pasaba de diapositiva o se proyectaba otra cosa, el refresco lo pisaba;
+  (3) cada edición disparaba dos refrescos. Fix: con `refresh: true` el host
+  decide la diapositiva bajo su lock con lo que hay en pantalla en ese
+  instante (`ProjectionService.MatchIndex`, N-ésima aparición → N-ésima
+  aparición), ignora el refresco si ya hay otra cosa en vivo, y el operador
+  refresca una sola vez. `matchIndex` de TS se eliminó (tests portados a C#).
+- **Columna izquierda**: el buscador y sus botones bajan de renglón si la
+  columna es angosta; si queda muy baja (panel de medios subido), la columna
+  se desplaza entera y las listas conservan 132 px. El estado de
+  sincronización pasó a la barra superior, compacto (detalle en el tooltip).
+- Suite: dotnet 133/133, vitest 39/39, Playwright 75/75 y
+  `git diff --check` limpio.

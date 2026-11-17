@@ -63,10 +63,12 @@ public sealed class ProjectionService
         }
     }
 
-    public void SetLive(LiveItem item, int index = 0) => Mutate(state =>
+    /// <param name="refresh">El mismo ítem con contenido corregido (se editó la canción en
+    /// vivo): no es una proyección nueva, así que "Limpiar" queda como estaba.</param>
+    public void SetLive(LiveItem item, int index = 0, bool refresh = false) => Mutate(state =>
     {
         _item = item;
-        var next = Resolve(item, Math.Clamp(index, 0, item.Slides.Count - 1), state) with { Clear = false };
+        var next = Resolve(item, Math.Clamp(index, 0, item.Slides.Count - 1), state) with { Clear = refresh && state.Clear };
         // una presentación (pptx o deck html) ocupa toda la pantalla: el fondo se quita solo
         return item.Kind is "pptx" or "html" ? next with { BackgroundUrl = null, BackgroundKind = null } : next;
     });

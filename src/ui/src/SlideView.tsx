@@ -55,8 +55,12 @@ export function SlideView(props: {
     // el espacio útil es el contenedor SIN su margen: medir contra el contenedor entero
     // dejaba que el texto se metiera en el margen y se cortara con posición arriba/abajo
     const style = getComputedStyle(container);
-    const height = container.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
-    const width = container.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    // Redondeo hacia arriba a propósito: el margen es 3 % y casi nunca da píxeles enteros
+    // (57,6 px a 1920), mientras que scrollWidth/scrollHeight vienen redondeados. Un texto de
+    // varias líneas ocupa todo el ancho útil (1804,8 → 1805) y contra 1804,8 "no entraba"
+    // nunca: la letra se achicaba hasta quedar en una sola línea diminuta.
+    const height = Math.ceil(container.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom));
+    const width = Math.ceil(container.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight));
     if (height <= 0 || width <= 0) return;
     // tamaño de la cita relativo al contenedor (no al viewport): las miniaturas escalan igual
     const referencePx = props.display.referenceSizeVh
@@ -84,7 +88,9 @@ export function SlideView(props: {
     void props.display.uppercase;
     void props.rich;
     void textStyle(); // negrita y cursiva cambian cuánto ocupa el texto
-    fit();
+    // En una microtarea y no acá mismo: este efecto puede correr antes de que Solid termine
+    // de poner el texto nuevo en pantalla, y entonces se medía la diapositiva ANTERIOR.
+    queueMicrotask(fit);
   });
   // también cuando cambia el tamaño de la pantalla o termina de cargar la tipografía
   // (medido con la letra de reemplazo, el texto ocupa distinto)

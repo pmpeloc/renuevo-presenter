@@ -94,6 +94,21 @@ public class ProjectionServiceTests
     }
 
     [Fact]
+    public void RefreshingTheLiveItem_AfterAnEdit_KeepsTheTextHidden()
+    {
+        // El operador oculta la letra (Limpiar), corrige un error y guarda: la proyección
+        // toma la letra nueva pero no la destapa sola.
+        var service = new ProjectionService();
+        service.SetLive(Song, 1);
+        service.SetClear(true);
+
+        service.SetLive(new LiveItem("Sublime gracia", "song", [new SlideData("uno"), new SlideData("DOS corregido")]), 1, refresh: true);
+
+        Assert.Equal("DOS corregido", service.State.CurrentText);
+        Assert.True(service.State.Clear);
+    }
+
+    [Fact]
     public void BibleSlides_CarryTheirOwnReference()
     {
         var service = new ProjectionService();

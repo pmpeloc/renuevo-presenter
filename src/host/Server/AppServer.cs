@@ -306,7 +306,7 @@ public sealed class AppServer : IAsyncDisposable
     private sealed record SlideRequest(string Text, string? Reference);
     private sealed record VideoPositionRequest(double Time, double Duration);
     private sealed record VideoSeekRequest(double Time);
-    private sealed record LiveRequest(string? Id, string Title, string Kind, List<SlideRequest> Slides, int? Index);
+    private sealed record LiveRequest(string? Id, string Title, string Kind, List<SlideRequest> Slides, int? Index, bool Refresh = false);
     private sealed record IndexRequest(int Index);
     private sealed record ToggleRequest(bool On);
     private sealed record SongRequest(string Title, string Lyrics);
@@ -321,7 +321,7 @@ public sealed class AppServer : IAsyncDisposable
         {
             projection.SetLive(new LiveItem(request.Title, request.Kind,
                 request.Slides.Select(s => new SlideData(s.Text, s.Reference)).ToList(), request.Id),
-                request.Index ?? 0);
+                request.Index ?? 0, request.Refresh);
             return Results.Ok();
         });
         app.MapPost("/api/projection/next", () => { projection.Next(); return Results.Ok(); });

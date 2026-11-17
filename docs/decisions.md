@@ -136,6 +136,10 @@ salvo pedido expreso del dueño del producto.
    botón "Actualizar" → recarga el snapshot manteniendo la posición (misma
    estrofa) y actualiza la pantalla al instante. Si la edición eliminó el
    slide actual, se queda en el anterior que sobreviva.
+   **Cambiado por el dueño (2026-11-17)**: sin cartel ni botón; al guardar,
+   la proyección toma la letra nueva sola. Si se corrigió el slide actual
+   sin agregar ni quitar slides, se queda en ese mismo slide. "Limpiar"
+   queda como estaba.
 2. **Editor LAN**: protegido con el código de iglesia, escrito una vez por
    dispositivo y recordado. Alcance: crear, editar y borrar canciones,
    nada más (ni medios, ni biblias, ni servicio, ni proyección).

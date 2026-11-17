@@ -33,7 +33,8 @@ export const [mediaThumbWidth, setMediaThumbWidth] = persisted('renuevo-media-th
 // Alto en px del panel de medios (se estira arrastrando su borde superior)
 export const [mediaPanelHeight, setMediaPanelHeight] = persisted('renuevo-media-height', 260);
 
-// Selector de libro de la Biblia: 0 = cascada (listas desplegables), 1 = tabla de libros y capítulos
+// Selector de libro de la Biblia: 0 = cascada (listas desplegables), 1 = tabla de libros y
+// capítulos, 2 = menú de navegación (libros siempre a la vista a la izquierda)
 export const [bibleTable, setBibleTable] = persisted('renuevo-bible-table', 0);
 
 // Tamaño de miniaturas del remoto (1 = chicas/3 columnas, 3 = grandes/1 columna)

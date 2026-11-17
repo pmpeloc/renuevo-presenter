@@ -45,7 +45,7 @@ test('crear canción, buscarla, agregarla al servicio y proyectarla', async ({ p
   await page.screenshot({ path: 'test-results/operator-live.png' });
 });
 
-test('editar la canción en vivo muestra el banner y Actualizar mantiene la posición', async ({ page }) => {
+test('editar la canción en vivo actualiza la proyección sola, en la misma diapositiva', async ({ page, browser }) => {
   const title = `E2E Vivo ${Date.now()}`;
   const song = await api('songs', { title, lyrics: 'a\n\nb\n\nc' });
   await api('projection/live', {
@@ -56,17 +56,31 @@ test('editar la canción en vivo muestra el banner y Actualizar mantiene la posi
     index: 1,
   });
 
+  await api('projection/black', { on: false });
+  await api('projection/outputs', { on: true });
   await page.goto('/operator');
   await expect(page.locator('[data-live-pill]')).toContainText('2/3');
-  await expect(page.locator('[data-stale-banner]')).toBeHidden();
+  const output = await browser.newPage();
+  await output.goto('/output/public');
+  await expect(output.locator('[data-slide-text]')).toHaveText('b');
 
+  // se agrega una diapositiva adelante y se corrige la que está en pantalla: sin tocar nada,
+  // la proyección sigue en la misma estrofa (ahora la 3 de 4) con la letra nueva
   await api(`songs/${song.id}`, { title, lyrics: 'x\n\na\n\nb\n\nc' }, 'PUT');
-  await expect(page.locator('[data-stale-banner]')).toBeVisible();
-  await page.screenshot({ path: 'test-results/operator-banner.png' });
-
-  await page.locator('[data-update-live]').click();
   await expect(page.locator('[data-live-pill]')).toContainText('3/4');
-  await expect(page.locator('[data-stale-banner]')).toBeHidden();
+  await api(`songs/${song.id}`, { title, lyrics: 'x\n\na\n\nb corregida\n\nc' }, 'PUT');
+  await expect(output.locator('[data-slide-text]')).toHaveText('b corregida');
+  await expect(page.locator('[data-live-pill]')).toContainText('3/4'); // no saltó de estrofa
+
+  // con la letra oculta (Limpiar), corregir no la destapa (el escenario sí ve la letra nueva)
+  const stage = await browser.newPage();
+  await stage.goto('/output/stage');
+  await api('projection/clear', { on: true });
+  await api(`songs/${song.id}`, { title, lyrics: 'x\n\na\n\nb corregida otra vez\n\nc' }, 'PUT');
+  await expect(stage.getByTestId('stage-current-text')).toHaveText('b corregida otra vez');
+  await expect(page.locator('[data-clear-btn]')).toHaveCSS('background-color', 'rgb(255, 106, 26)');
+  await expect(output.locator('[data-slide-text]')).toHaveCount(0);
+  await api('projection/clear', { on: false });
 });
 
 test('quitar un ítem y vaciar el servicio', async ({ page }) => {

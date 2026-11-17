@@ -145,7 +145,11 @@ const longVerse =
   'Entonces fueron llamados los escribanos del rey en el mes tercero, que es Siván, a los veintitrés días de ese mes; y se escribió conforme a todo lo que mandó Mardoqueo, a los judíos, y a los sátrapas, los capitanes y los príncipes de las provincias que había desde la India hasta Etiopía, ciento veintisiete provincias; a cada provincia según su escritura, y a cada pueblo conforme a su lengua, a los judíos también conforme a su escritura y lengua.';
 
 // el texto completo (con su cita) tiene que quedar dentro del margen de la pantalla
-async function expectInsideMargins(page: import('@playwright/test').Page, label: string) {
+async function expectInsideMargins(
+  page: import('@playwright/test').Page,
+  label: string,
+  ...mustShow: string[] // por defecto, el final de Ester 8:9 y su cita
+) {
   await expect
     .poll(async () => {
       const { width, height } = page.viewportSize()!;
@@ -156,8 +160,9 @@ async function expectInsideMargins(page: import('@playwright/test').Page, label:
       );
     }, { message: `${label}: el versículo se sale de la pantalla` })
     .toBe(true);
-  await expect(page.locator('[data-slide-content]')).toContainText('conforme a su escritura y lengua.');
-  await expect(page.locator('[data-slide-content]')).toContainText('Ester 8:9');
+  for (const text of mustShow.length ? mustShow : ['conforme a su escritura y lengua.', 'Ester 8:9']) {
+    await expect(page.locator('[data-slide-content]')).toContainText(text);
+  }
 }
 
 test('un versículo larguísimo entra completo en cualquier resolución y posición', async ({ page }) => {
@@ -171,6 +176,74 @@ test('un versículo larguísimo entra completo en cualquier resolución y posici
     }
   }
   await page.screenshot({ path: 'test-results/public-long-verse.png' });
+});
+
+// Regresión de 0.1.24: en resoluciones donde el margen no da un número entero de píxeles
+// (1920x1080, 1024x768…) un texto de varias líneas nunca "entraba" por un redondeo de
+// menos de 1 px, y la letra se achicaba hasta quedar en UNA línea diminuta.
+const lineCount = (page: import('@playwright/test').Page) =>
+  page.locator('[data-slide-text]').evaluate((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+  });
+const fontPx = async (page: import('@playwright/test').Page) =>
+  parseFloat(await page.locator('[data-slide-content]').evaluate((el) => getComputedStyle(el).fontSize));
+
+test('un texto de varias líneas usa la letra más grande que entra, en vez de achicarse a una línea', async ({ page }) => {
+  const john =
+    'Porque de tal manera amó Dios al mundo, que ha dado a su Hijo unigénito, para que todo aquel que en él cree, no se pierda, mas tenga vida eterna.';
+  for (const [width, height] of [[1920, 1080], [1366, 768], [1280, 720], [1024, 768], [800, 600]]) {
+    await page.setViewportSize({ width, height });
+    await api('display', defaultDisplay);
+
+    await api('live', { title: 'Juan 3', kind: 'bible', slides: [{ text: john, reference: 'Juan 3:16 · RVR1960' }] });
+    await page.goto('/output/public');
+    await expectInsideMargins(page, `Juan 3:16 ${width}x${height}`, 'vida eterna.', 'Juan 3:16');
+    await expect.poll(() => lineCount(page), { message: `Juan 3:16 ${width}x${height}: líneas` }).toBeGreaterThanOrEqual(3);
+    expect(await fontPx(page), `Juan 3:16 ${width}x${height}: tamaño`).toBeGreaterThanOrEqual(height * 0.08);
+
+    // hasta el versículo más largo de la Biblia queda legible desde el fondo del salón
+    await api('live', { title: 'Ester 8', kind: 'bible', slides: [{ text: longVerse, reference: 'Ester 8:9 · RVR1960' }] });
+    await expect(page.locator('[data-slide-text]')).toContainText('Mardoqueo');
+    await expect.poll(() => fontPx(page), { message: `Ester 8:9 ${width}x${height}: tamaño` }).toBeGreaterThanOrEqual(height * 0.05);
+
+    // y una estrofa de canción con renglones largos
+    await api('live', { title: 'Canción', kind: 'song', slides: [{ text: 'Cuán grande es Él, cuán grande es Él, mi corazón entona la canción\nCuán grande es Él' }] });
+    await expect(page.locator('[data-slide-text]')).toContainText('entona');
+    await expect.poll(() => fontPx(page), { message: `canción ${width}x${height}: tamaño` }).toBeGreaterThanOrEqual(height * 0.09);
+  }
+});
+
+// Regresión de 0.1.25: al pasar de diapositiva el ajuste medía el texto ANTERIOR (todavía en
+// pantalla) y dejaba la letra con el tamaño de la diapositiva de antes.
+test('al pasar de diapositiva, cada una queda con su propio tamaño de letra', async ({ page }) => {
+  const long = 'Cuán grande es Él, cuán grande es Él, mi corazón entona la canción, cuán grande es Él, cuán grande es Él\n'.repeat(4).trim();
+  await api('live', { title: 'Mezcla', kind: 'song', slides: [{ text: long }, { text: 'Amén' }, { text: long }] });
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.goto('/output/public');
+  await expect(page.locator('[data-slide-text]')).toContainText('entona');
+  const longSize = await fontPx(page);
+  expect(longSize).toBeLessThan(100); // la estrofa larga necesita achicarse
+
+  await api('next');
+  await expect(page.locator('[data-slide-text]')).toHaveText('Amén');
+  await expect.poll(() => fontPx(page)).toBe(108); // la corta vuelve al tamaño de Ajustes (10 % de 1080)
+
+  await api('next');
+  await expect(page.locator('[data-slide-text]')).toContainText('entona');
+  await expect.poll(() => fontPx(page)).toBe(longSize); // y la larga vuelve a achicarse
+  await expectInsideMargins(page, 'estrofa larga tras una corta', 'entona');
+  const box = (await page.locator('[data-slide-content]').boundingBox())!;
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.y + box.height).toBeLessThanOrEqual(1080);
+
+  // de un versículo largo a una canción (cambia el tipo de contenido)
+  await api('live', { title: 'Ester 8', kind: 'bible', slides: [{ text: longVerse, reference: 'Ester 8:9 · RVR1960' }] });
+  await expect(page.locator('[data-slide-text]')).toContainText('Mardoqueo');
+  await api('live', { title: 'Corta', kind: 'song', slides: [{ text: 'Amén' }] });
+  await expect(page.locator('[data-slide-text]')).toHaveText('Amén');
+  await expect.poll(() => fontPx(page)).toBe(108);
 });
 
 test('si cambia la resolución con el versículo en pantalla, la letra se vuelve a ajustar sola', async ({ page }) => {

@@ -23,8 +23,10 @@ expreso del dueño). Plan de etapas: `docs/plan.md`. Estado real:
 - No incluir biblias, canciones ni medios del usuario en el repositorio.
   El catálogo FreeShow real y los XML de biblias se leen de sus rutas
   originales, jamás se modifican.
-- Ninguna edición muta contenido ya proyectado (snapshot al poner en
-  vivo). Ningún conflicto de sync se resuelve sobrescribiendo sin
+- Lo proyectado es un snapshot tomado al poner en vivo. Única excepción,
+  decidida por el dueño (2026-11-17): al guardar una edición de la canción
+  que está en vivo, la proyección toma la letra nueva sola, en la misma
+  diapositiva. Ningún conflicto de sync se resuelve sobrescribiendo sin
   confirmación del operador.
 - Al cerrar cada etapa: actualizar `progress.md` y commitear.
 

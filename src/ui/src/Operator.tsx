@@ -102,19 +102,6 @@ export function Operator() {
     if (selectedId()) void refetchSelected();
   });
 
-  // --- banner "versión más nueva" ---
-  // Solo un evento de canciones (no un cambio del vivo) puede encender el banner.
-  const [staleLive, setStaleLive] = createSignal(false);
-  createEffect(() => {
-    void catalogSongsRev();
-    const changed = lastChangedSongId();
-    if (changed && changed === untrack(() => state()?.itemId)) setStaleLive(true);
-  });
-  createEffect(() => {
-    void state()?.itemId;
-    setStaleLive(false);
-  });
-
   // --- proyección ---
   const isLiveSelected = () => selectedId() !== null && selectedId() === state()?.itemId;
   const gridSlides = () =>
@@ -136,14 +123,14 @@ export function Operator() {
     });
   };
 
+  // Edición en vivo (pedido del dueño, 2026-11-17): al guardar cambios en la canción que se
+  // está proyectando —desde acá, el celular o el editor LAN— la proyección toma la letra
+  // nueva sola, en la misma diapositiva. Antes había que tocar "Actualizar" o reabrirla.
   const updateLive = async () => {
     const live = state();
     if (!live?.itemId) return;
     const song = await fetchSongOrNull(live.itemId);
-    if (!song) {
-      setStaleLive(false);
-      return;
-    }
+    if (!song) return; // la borraron: lo proyectado queda como está
     const newSlides = splitSlides(song.lyrics);
     const index = matchIndex(live.slides.map((s) => s.text), live.slideIndex, newSlides);
     await post('projection/live', {
@@ -152,9 +139,15 @@ export function Operator() {
       kind: 'song',
       slides: newSlides.map((text) => ({ text })),
       index,
+      refresh: true, // no es una proyección nueva: "Limpiar" queda como estaba
     });
-    setStaleLive(false);
   };
+  // solo un evento de canciones (no un cambio del vivo) dispara la actualización
+  createEffect(() => {
+    void catalogSongsRev();
+    const changed = lastChangedSongId();
+    if (changed && changed === untrack(() => state()?.itemId)) void updateLive();
+  });
 
   // --- teclado ---
   const [shortcutsOpen, setShortcutsOpen] = createSignal(false);
@@ -512,17 +505,6 @@ export function Operator() {
               </div>
             </Show>
           </div>
-
-          <Show when={staleLive()}>
-            <div data-stale-banner style={{ display: 'flex', 'align-items': 'center', gap: '12px', margin: '12px 16px 0 16px', padding: '10px 14px', 'border-radius': '10px', background: 'rgba(255,106,26,0.10)', border: '1px solid rgba(255,106,26,0.35)', 'flex-shrink': '0' }}>
-              <span style={{ flex: '1', 'font-size': '14px', 'font-weight': '500', color: '#FFB98C' }}>
-                Esta canción fue editada — hay una versión más nueva
-              </span>
-              <button data-update-live style={{ ...activeButton, height: '34px', padding: '0 16px', 'font-size': '14px' }} onClick={() => void updateLive()}>
-                Actualizar
-              </button>
-            </div>
-          </Show>
 
           <Show when={tab() === 'bible'}>
             <BibleTab />

@@ -526,3 +526,40 @@ de verificación ejecutada en la sesión.
   imágenes verticales.
 - Suite: dotnet 116/116, vitest 42/42, Playwright 56/56 y
   `git diff --check` limpio.
+
+## Fix urgente: letra diminuta / tamaño de la diapositiva anterior (2026-11-17)
+
+Dos regresiones mías en el ajuste automático de letra (`SlideView`),
+encontradas al revisar una captura y no por los tests, que solo miraban
+"entra en el margen" y no "se lee":
+
+- **0.1.24 → 0.1.27, letra diminuta en Full HD**: al medir contra el
+  espacio útil (sin el margen del 3 %) quedó un ancho con decimales
+  (1804,8 px a 1920) comparado contra `scrollWidth`, que viene redondeado
+  (1805). Un texto de varias líneas ocupa todo el ancho y "no entraba"
+  nunca: la letra se achicaba hasta caber en UNA línea (Juan 3:16 a 26 px,
+  Ester 8:9 a 9 px en 1920x1080; igual en 1024x768). En 1366/1280 el
+  redondeo caía del otro lado y no se notaba. Fix: `Math.ceil` del espacio
+  útil.
+- **0.1.25 → 0.1.27, tamaño de la diapositiva anterior**: al meter el texto
+  en `<Show>/<For>` (formato por partes), el efecto de ajuste pasó a correr
+  antes de que Solid pusiera el texto nuevo en el DOM y medía la diapositiva
+  ANTERIOR (una corta después de una larga quedaba chica; una larga después
+  de una corta podía cortarse). Fix: el ajuste corre en una microtarea.
+- Tests nuevos que sí miran legibilidad: tamaño mínimo y cantidad de líneas
+  en 5 resoluciones (Juan 3:16, Ester 8:9, estrofa larga) y tamaño propio de
+  cada diapositiva al navegar y al cambiar de versículo a canción.
+
+## Feature: edición en vivo y menú de navegación de la Biblia (2026-11-17)
+
+- **Edición en vivo** (pedido del dueño; cambia la regla del snapshot, ver
+  `CLAUDE.md` y `docs/decisions.md`): al guardar cambios en la canción que
+  está en vivo, el operador re-proyecta solo con la letra nueva
+  (`projection/live` con `refresh: true`, que conserva "Limpiar"). Se fue el
+  cartel "versión más nueva" y su botón. `matchIndex`: si se corrigió el
+  slide actual sin cambiar la cantidad de slides, se queda en el mismo.
+- **Biblia → Menú**: tercer modo junto a Cascada y Tabla. Libros siempre a
+  la vista a la izquierda (por testamento); el libro elegido despliega sus
+  capítulos. Se recuerda por compu.
+- Suite: dotnet 117/117, vitest 44/44, Playwright 59/59 y
+  `git diff --check` limpio.

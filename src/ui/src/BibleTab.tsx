@@ -153,6 +153,32 @@ export function BibleTab() {
     'text-overflow': 'ellipsis',
     'white-space': 'nowrap',
   });
+  const navBook = (active: boolean) => ({
+    'min-height': '30px',
+    padding: '0 10px',
+    'border-radius': '8px',
+    border: 'none',
+    background: active ? 'rgba(255,106,26,0.15)' : 'transparent',
+    color: active ? '#FFB98C' : '#F4F1EC',
+    'font-size': '14px',
+    'font-weight': active ? '700' : '500',
+    'text-align': 'left',
+    cursor: 'pointer',
+    'font-family': 'inherit',
+    'flex-shrink': '0',
+  });
+  const navChapter = (active: boolean) => ({
+    height: '28px',
+    padding: '0',
+    'border-radius': '6px',
+    border: active ? '1px solid #FF6A1A' : '1px solid #2B2724',
+    background: active ? '#FF6A1A' : '#1E1B18',
+    color: active ? '#131110' : '#C9C2B8',
+    'font-size': '12px',
+    'font-weight': '700',
+    cursor: 'pointer',
+    'font-family': 'inherit',
+  });
   const layoutButton = (active: boolean) => ({
     height: '38px',
     padding: '0 12px',
@@ -214,6 +240,9 @@ export function BibleTab() {
           </button>
           <button data-bible-layout="table" style={layoutButton(bibleTable() === 1)} onClick={() => setBibleTable(1)}>
             Tabla
+          </button>
+          <button data-bible-layout="menu" style={layoutButton(bibleTable() === 2)} onClick={() => { setBibleTable(2); setPickerOpen(false); }}>
+            Menú
           </button>
         </div>
         <Show when={bibleTable() === 1 && (books()?.length ?? 0) > 0}>
@@ -326,7 +355,50 @@ export function BibleTab() {
         </div>
       </Show>
 
-      <div style={{ display: 'grid', 'grid-template-columns': `repeat(${gridColumns()}, minmax(0, 1fr))`, 'grid-auto-rows': 'max-content', gap: '12px', padding: '14px 16px', 'overflow-y': 'auto', 'align-content': 'start', flex: '1', 'min-height': '0' }}>
+      <div style={{ display: 'flex', flex: '1', 'min-height': '0' }}>
+      {/* Menú de navegación: libros siempre a la vista a la izquierda; el libro elegido despliega sus capítulos */}
+      <Show when={bibleTable() === 2}>
+        <div data-bible-nav style={{ width: '230px', 'flex-shrink': '0', display: 'flex', 'flex-direction': 'column', gap: '2px', padding: '12px 8px 12px 16px', 'margin-top': '10px', 'border-right': '1px solid #2B2724', 'overflow-y': 'auto' }}>
+          <For each={testaments()}>
+            {([key, label, list]) => (
+              <>
+                <span data-testament={key} style={{ 'font-size': '11px', 'font-weight': '700', 'letter-spacing': '1.5px', color: '#A39B90', padding: '6px 4px 2px 4px' }}>{label}</span>
+                <For each={list}>
+                  {(b) => (
+                    <>
+                      <button
+                        data-nav-book={b.number}
+                        ref={(el) => b.number === book() && queueMicrotask(() => el.scrollIntoView({ block: 'center' }))}
+                        style={navBook(b.number === book())}
+                        onClick={() => {
+                          if (b.number === book()) return;
+                          setBook(b.number);
+                          setChapter(1);
+                          setHighlight(null);
+                        }}
+                      >
+                        {b.name}
+                      </button>
+                      <Show when={b.number === book()}>
+                        <div style={{ display: 'grid', 'grid-template-columns': 'repeat(5, minmax(0, 1fr))', gap: '4px', padding: '4px 0 8px 0' }}>
+                          <For each={chapterNumbers(b.number)}>
+                            {(c) => (
+                              <button data-nav-chapter={c} style={navChapter(c === chapter())} onClick={() => { setChapter(c); setHighlight(null); }}>
+                                {c}
+                              </button>
+                            )}
+                          </For>
+                        </div>
+                      </Show>
+                    </>
+                  )}
+                </For>
+              </>
+            )}
+          </For>
+        </div>
+      </Show>
+      <div style={{ display: 'grid', 'grid-template-columns': `repeat(${gridColumns()}, minmax(0, 1fr))`, 'grid-auto-rows': 'max-content', gap: '12px', padding: '14px 16px', 'overflow-y': 'auto', 'align-content': 'start', flex: '1', 'min-width': '0', 'min-height': '0' }}>
         <For each={verses() ?? []}>
           {(verse, index) => {
             const isLive = () => isChapterLive() && state()?.slideIndex === index();
@@ -357,6 +429,7 @@ export function BibleTab() {
             );
           }}
         </For>
+      </div>
       </div>
     </div>
   );

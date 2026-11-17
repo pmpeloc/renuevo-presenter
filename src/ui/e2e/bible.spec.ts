@@ -106,6 +106,39 @@ test('en modo tabla se elige libro por testamento y después capítulo; el modo 
   await expect(page.locator('[data-book]')).toBeVisible();
 });
 
+test('en modo menú los libros quedan siempre a la vista y el libro elegido muestra sus capítulos', async ({ page }) => {
+  await page.goto('/operator');
+  await page.locator('[data-tab="bible"]').click();
+  await page.locator('[data-bible-layout="menu"]').click();
+
+  // sin desplegables ni botón: el menú está siempre abierto al lado de los versículos
+  await expect(page.locator('[data-book]')).toHaveCount(0);
+  await expect(page.locator('[data-book-picker]')).toHaveCount(0);
+  const nav = page.locator('[data-bible-nav]');
+  await expect(nav.locator('[data-testament="nt"]')).toHaveText('NUEVO TESTAMENTO');
+  await expect(nav.locator('[data-nav-book="43"]')).toHaveText('Juan');
+  await expect(nav.locator('[data-nav-chapter="3"]')).toHaveCSS('background-color', 'rgb(255, 106, 26)'); // capítulo actual
+
+  // elegir otro capítulo y volver: los versículos siguen el menú
+  await nav.locator('[data-nav-chapter="1"]').click();
+  await expect(page.locator('[data-verse-card]')).toHaveCount(0); // la versión de prueba solo trae el capítulo 3
+  await nav.locator('[data-nav-chapter="3"]').click();
+  const cards = page.locator('[data-verse-card]');
+  await expect(cards).toHaveCount(3);
+  // el menú queda a la izquierda de los versículos, sin taparlos
+  const navBox = (await nav.boundingBox())!;
+  const cardBox = (await cards.first().boundingBox())!;
+  expect(navBox.x + navBox.width).toBeLessThanOrEqual(cardBox.x);
+  await page.screenshot({ path: 'test-results/bible-menu.png' });
+
+  await page.reload();
+  await page.locator('[data-tab="bible"]').click();
+  await expect(page.locator('[data-bible-nav]')).toBeVisible(); // el modo se recuerda
+  await page.locator('[data-bible-layout="list"]').click();
+  await expect(page.locator('[data-bible-nav]')).toHaveCount(0);
+  await expect(page.locator('[data-book]')).toBeVisible();
+});
+
 test('la Biblia recuerda versión y pasaje al cambiar de pestaña y al recargar', async ({ page }) => {
   await page.goto('/operator');
   await page.locator('[data-tab="bible"]').click();

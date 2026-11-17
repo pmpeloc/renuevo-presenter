@@ -4,6 +4,7 @@ import { post } from './lib/api';
 import { preferredVersion } from './lib/bibles';
 import { formatClock } from './lib/clock';
 import { remoteGridColumns, remoteGridSize, setRemoteGridSize } from './lib/prefs';
+import { stripRich } from './lib/richText';
 import { splitSlides } from './lib/slides';
 import { SongEditor } from './SongEditor';
 import { catalogServiceRev, catalogSongsRev, projectionState, type ProjectionState } from './lib/state';
@@ -386,7 +387,7 @@ export function RemoteView() {
                   padding: '8px',
                 }}
               >
-                <Show when={slide().image} fallback={<p style={{ margin: '0', 'font-size': '12px', 'line-height': '1.4', 'font-weight': '500', 'text-align': 'center', 'white-space': 'pre-line', overflow: 'hidden', 'text-transform': (view()?.display.uppercase ?? false) && view()?.itemKind === 'song' ? 'uppercase' : 'none' }}>{slide().text}</p>}>
+                <Show when={slide().image} fallback={<p style={{ margin: '0', 'font-size': '12px', 'line-height': '1.4', 'font-weight': '500', 'text-align': 'center', 'white-space': 'pre-line', overflow: 'hidden', 'text-transform': (view()?.display.uppercase ?? false) && view()?.itemKind === 'song' ? 'uppercase' : 'none' }}>{view()?.itemKind === 'song' ? stripRich(slide().text) : slide().text}</p>}>
                   <img src={slide().image!} alt="" style={{ position: 'absolute', inset: '0', width: '100%', height: '100%', 'object-fit': 'contain' }} />
                 </Show>
                 <span style={{ position: 'absolute', top: '4px', left: '8px', 'font-size': '11px', 'font-weight': '600', color: live() ? '#FF6A1A' : '#6E675E' }}>{index + 1}</span>

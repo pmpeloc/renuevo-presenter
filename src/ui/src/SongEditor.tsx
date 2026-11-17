@@ -1,6 +1,7 @@
 import { For, Show, createResource, createSignal } from 'solid-js';
 import { SlideView } from './SlideView';
 import { post } from './lib/api';
+import { TEXT_COLORS, applyTag, clearFormat, type Edit } from './lib/richText';
 import { splitSlides } from './lib/slides';
 import { projectionState, type DisplaySettings } from './lib/state';
 
@@ -10,7 +11,15 @@ const previewDisplay = (): DisplaySettings => ({
   fontFamily: 'Outfit',
   sizeVh: 16,
   uppercase: projectionState()?.display.uppercase ?? false,
+  // el estilo general de Ajustes también se ve en la vista previa
+  color: projectionState()?.display.color,
+  bold: projectionState()?.display.bold,
+  italic: projectionState()?.display.italic,
+  underline: projectionState()?.display.underline,
 });
+
+const formatButton = { width: '34px', height: '32px', 'border-radius': '8px', background: '#131110', border: '1px solid #38332E', color: '#F4F1EC', 'font-size': '15px', cursor: 'pointer', 'font-family': 'inherit' };
+const formatButtonWide = { ...formatButton, width: 'auto', padding: '0 12px', 'font-size': '13px', color: '#C9C2B8' };
 
 async function fetchSong(id: string) {
   const response = await fetch(`/api/songs/${id}`);
@@ -29,6 +38,15 @@ export function SongEditor(props: { songId?: string; onClose: (saved: boolean) =
   const currentTitle = () => title() ?? song()?.title ?? '';
   const currentLyrics = () => lyrics() ?? song()?.lyrics ?? '';
   const slides = () => splitSlides(currentLyrics());
+  // botones de formato: actúan sobre lo seleccionado en el cuadro de la letra y lo dejan seleccionado
+  let textarea!: HTMLTextAreaElement;
+  const format = (edit: (value: string, start: number, end: number) => Edit) => {
+    const result = edit(currentLyrics(), textarea.selectionStart, textarea.selectionEnd);
+    setLyrics(result.value);
+    textarea.value = result.value;
+    textarea.focus();
+    textarea.setSelectionRange(result.start, result.end);
+  };
   const canSave = () => currentTitle().trim().length > 0 && !saving();
 
   const save = async () => {
@@ -117,8 +135,68 @@ export function SongEditor(props: { songId?: string; onClose: (saved: boolean) =
           </Show>
         </div>
 
+        {/* Formato por partes, como en Word: seleccionar texto y tocar un botón (sin selección: la línea del cursor).
+            mousedown cancelado: el clic en un botón no le saca la selección al cuadro de la letra */}
+        <div
+          data-format-bar
+          style={{ display: 'flex', 'align-items': 'center', gap: '6px', 'flex-wrap': 'wrap' }}
+          onMouseDown={(e) => {
+            if ((e.target as HTMLElement).closest('button')) e.preventDefault();
+          }}
+        >
+          <button data-format="b" title="Negrita" style={formatButton} onClick={() => format((v, s, e) => applyTag(v, s, e, 'b'))}>
+            <b>N</b>
+          </button>
+          <button data-format="i" title="Cursiva" style={formatButton} onClick={() => format((v, s, e) => applyTag(v, s, e, 'i'))}>
+            <i>K</i>
+          </button>
+          <button data-format="u" title="Subrayado" style={formatButton} onClick={() => format((v, s, e) => applyTag(v, s, e, 'u'))}>
+            <u>S</u>
+          </button>
+          <span style={{ width: '1px', height: '22px', background: '#38332E', margin: '0 4px' }}></span>
+          <For each={TEXT_COLORS}>
+            {(color) => (
+              <button
+                data-format-color={color}
+                title={`Color ${color}`}
+                onClick={() => format((v, s, e) => applyTag(v, s, e, 'color', color))}
+                style={{ width: '26px', height: '26px', 'border-radius': '50%', border: '2px solid #38332E', background: color, cursor: 'pointer', padding: '0' }}
+              ></button>
+            )}
+          </For>
+          <input
+            data-format-color-custom
+            type="color"
+            title="Otro color"
+            value="#FFD400"
+            onChange={(e) => {
+              const color = e.currentTarget.value.toUpperCase();
+              format((v, s, end) => applyTag(v, s, end, 'color', color));
+            }}
+            style={{ width: '32px', height: '30px', padding: '0', border: '1px solid #38332E', 'border-radius': '6px', background: '#131110', cursor: 'pointer' }}
+          />
+          <span style={{ width: '1px', height: '22px', background: '#38332E', margin: '0 4px' }}></span>
+          <select
+            data-format-size
+            title="Tamaño de lo seleccionado"
+            onChange={(e) => {
+              const size = e.currentTarget.value;
+              e.currentTarget.value = '';
+              if (size) format((v, s, end) => applyTag(v, s, end, 'size', size));
+            }}
+            style={{ height: '32px', background: '#131110', border: '1px solid #38332E', 'border-radius': '8px', color: '#F4F1EC', 'font-size': '13px', padding: '0 6px', 'font-family': 'inherit' }}
+          >
+            <option value="">Tamaño…</option>
+            <For each={[50, 75, 125, 150, 200]}>{(size) => <option value={size}>{size} %</option>}</For>
+          </select>
+          <button data-format="clear" title="Quitar el formato de lo seleccionado (o de toda la letra)" style={formatButtonWide} onClick={() => format(clearFormat)}>
+            Quitar formato
+          </button>
+        </div>
+
         <div class="editor-grid">
           <textarea
+            ref={textarea}
             data-lyrics-input
             placeholder={'Pegá o escribí la letra acá.\n\nUna línea en blanco separa cada slide.'}
             value={currentLyrics()}
@@ -151,7 +229,7 @@ export function SongEditor(props: { songId?: string; onClose: (saved: boolean) =
                       overflow: 'hidden',
                     }}
                   >
-                    <SlideView text={slide} display={previewDisplay()} />
+                    <SlideView text={slide} rich display={previewDisplay()} />
                     <span style={{ position: 'absolute', top: '4px', left: '8px', 'font-size': '11px', color: '#6E675E' }}>{index() + 1}</span>
                     <Show when={lines > 3}>
                       <span data-too-long style={{ position: 'absolute', top: '4px', right: '8px', 'font-size': '10px', 'font-weight': '700', color: '#E0A100' }}>

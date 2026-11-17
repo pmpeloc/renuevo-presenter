@@ -7,11 +7,21 @@ public sealed record SlideData(string Text, string? Reference = null, string? Im
 public sealed record LiveItem(string Title, string Kind, IReadOnlyList<SlideData> Slides, string? Id = null, string? Url = null);
 
 // SizeVh: canciones; VerseSizeVh/ReferenceSizeVh: versículos y cita (null = heredan el comportamiento previo).
+// Color/Bold/Italic/Underline: estilo general de las canciones; Verse*: el de los versículos.
+// null = como siempre (blanco, negrita, sin cursiva ni subrayado).
 public sealed record DisplaySettings(
     string Position, bool BlackBox, string FontFamily, int SizeVh, bool Uppercase = false,
-    int? VerseSizeVh = null, double? ReferenceSizeVh = null)
+    int? VerseSizeVh = null, double? ReferenceSizeVh = null,
+    string? Color = null, bool? Bold = null, bool? Italic = null, bool? Underline = null,
+    string? VerseColor = null, bool? VerseBold = null, bool? VerseItalic = null, bool? VerseUnderline = null)
 {
     public static DisplaySettings Default => new("middle", true, "Outfit", 10);
+
+    /// <summary>Borde de confianza (operador, remoto LAN o la nube): un color es #RRGGBB o no es nada.</summary>
+    public DisplaySettings Sanitized() => this with { Color = Hex(Color), VerseColor = Hex(VerseColor) };
+
+    private static string? Hex(string? color) =>
+        color is { Length: 7 } && color[0] == '#' && color.Skip(1).All(char.IsAsciiHexDigit) ? color : null;
 }
 
 public sealed record ProjectionState(
@@ -80,7 +90,7 @@ public sealed class ProjectionService
 
     public void SetClear(bool on) => Mutate(state => state with { Clear = on });
 
-    public void SetDisplay(DisplaySettings display) => Mutate(state => state with { Display = display });
+    public void SetDisplay(DisplaySettings display) => Mutate(state => state with { Display = display.Sanitized() });
 
     private static ProjectionState Resolve(LiveItem item, int index, ProjectionState state)
     {

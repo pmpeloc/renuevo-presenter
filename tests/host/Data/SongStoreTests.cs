@@ -45,6 +45,17 @@ public class SongStoreTests : IDisposable
     }
 
     [Fact]
+    public void Search_IgnoresFormatMarks_EvenInTheMiddleOfAWord()
+    {
+        Store.Create("Con formato", "San[b]to[/b] es el [color=#FFD400]Señor[/color] [size=150]fuerte[/size]");
+        Store.Create("Con acordes", "[B] gloria [Am] a Dios");
+
+        Assert.Equal("Con formato", Assert.Single(Store.List("santo es el señor fuerte")).Title);
+        // lo que no es una marca de formato (acordes) se sigue buscando tal cual
+        Assert.Equal("Con acordes", Assert.Single(Store.List("[b] gloria")).Title);
+    }
+
+    [Fact]
     public void Search_MatchesLyrics()
     {
         Store.Create("Canción A", "en las aguas profundas");

@@ -99,7 +99,7 @@ public sealed class SongStore(Database db)
             command.Parameters.AddWithValue("$title", title);
             command.Parameters.AddWithValue("$lyrics", lyrics);
             command.Parameters.AddWithValue("$titleNorm", Normalize(title));
-            command.Parameters.AddWithValue("$lyricsNorm", Normalize(lyrics));
+            command.Parameters.AddWithValue("$lyricsNorm", NormalizeLyrics(lyrics));
             command.Parameters.AddWithValue("$updatedAt", remoteUpdatedAt);
             command.Parameters.AddWithValue("$deletedAt", (object?)deletedAt ?? DBNull.Value);
             command.ExecuteNonQuery();
@@ -198,11 +198,23 @@ public sealed class SongStore(Database db)
         command.Parameters.AddWithValue("$title", song.Title);
         command.Parameters.AddWithValue("$lyrics", song.Lyrics);
         command.Parameters.AddWithValue("$titleNorm", Normalize(song.Title));
-        command.Parameters.AddWithValue("$lyricsNorm", Normalize(song.Lyrics));
+        command.Parameters.AddWithValue("$lyricsNorm", NormalizeLyrics(song.Lyrics));
         command.Parameters.AddWithValue("$updatedAt", song.UpdatedAt);
     }
 
     private static string Now() => DateTime.UtcNow.ToString("O");
+
+    // Marcas de formato dentro de la letra ([b], [color=#RRGGBB], [size=150]…). Misma
+    // gramática que src/ui/src/lib/richText.ts: si cambia una, cambiar la otra.
+    private static readonly System.Text.RegularExpressions.Regex Markup = new(
+        @"\[(?:b|i|u|color=#[0-9A-Fa-f]{6}|size=(\d{2,3})|/(?:b|i|u|color|size))\]",
+        System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    /// <summary>La letra sin marcas de formato: "San[b]to[/b]" se busca como "santo".</summary>
+    public static string StripMarkup(string lyrics) => Markup.Replace(lyrics, match =>
+        match.Groups[1].Success && int.Parse(match.Groups[1].Value) is < 25 or > 400 ? match.Value : "");
+
+    private static string NormalizeLyrics(string lyrics) => Normalize(StripMarkup(lyrics));
 
     /// <summary>Minúsculas y sin acentos, para búsqueda insensible en español.</summary>
     public static string Normalize(string text)

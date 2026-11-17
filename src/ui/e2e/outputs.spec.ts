@@ -62,7 +62,8 @@ test('posición arriba y abajo mueven la letra', async ({ page }) => {
 
 test('caja negra se puede apagar', async ({ page }) => {
   await page.goto('/output/public');
-  const box = page.getByText('Sublime gracia del Señor');
+  await expect(page.getByText('Sublime gracia del Señor')).toBeVisible();
+  const box = page.locator('[data-slide-content]'); // la caja envuelve la letra (y la cita)
   await expect(box).toHaveCSS('background-color', 'rgb(0, 0, 0)');
   await api('display', { ...defaultDisplay, blackBox: false });
   await expect(box).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');

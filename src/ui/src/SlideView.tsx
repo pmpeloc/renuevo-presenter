@@ -1,5 +1,6 @@
-import { createEffect, onCleanup, Show } from 'solid-js';
+import { createEffect, For, onCleanup, Show } from 'solid-js';
 import { fitFontSize } from './lib/fit';
+import { parseRich, type RichSegment } from './lib/richText';
 import type { DisplaySettings } from './lib/state';
 
 // Piso del ajuste automático. Bajo a propósito: lo que no puede pasar es que falte texto.
@@ -12,6 +13,8 @@ export function SlideView(props: {
   reference?: string | null;
   display: DisplaySettings;
   hidden?: boolean;
+  /** Letra de canción: puede traer formato por partes ([b], [color=…]…). Los versículos nunca. */
+  rich?: boolean;
 }) {
   let container!: HTMLDivElement;
   let content!: HTMLDivElement;
@@ -22,6 +25,28 @@ export function SlideView(props: {
 
   // versículos (hay referencia) con su propio tamaño, independiente del de canciones
   const maxVh = () => (props.reference ? (props.display.verseSizeVh ?? 10) : props.display.sizeVh);
+
+  // Estilo general elegido en Ajustes: uno para las canciones y otro para los versículos.
+  const textStyle = () => {
+    const d = props.display;
+    const verse = !!props.reference;
+    return {
+      color: (verse ? d.verseColor : d.color) ?? '#FFFFFF',
+      'font-weight': ((verse ? d.verseBold : d.bold) ?? true) ? '700' : '400',
+      'font-style': (verse ? d.verseItalic : d.italic) ? 'italic' : 'normal',
+      'text-decoration': (verse ? d.verseUnderline : d.underline) ? 'underline' : 'none',
+    };
+  };
+  // Formato de una parte de la letra, encima del estilo general. Tamaño en em: el ajuste
+  // automático sigue mandando sobre el conjunto.
+  const segmentStyle = (segment: RichSegment) => ({
+    // si la letra ya va en negrita, la negrita de una parte tiene que notarse igual
+    'font-weight': segment.b ? (textStyle()['font-weight'] === '700' ? '900' : '700') : undefined,
+    'font-style': segment.i ? 'italic' : undefined,
+    'text-decoration': segment.u ? 'underline' : undefined,
+    color: segment.color,
+    'font-size': segment.size ? `${segment.size / 100}em` : undefined,
+  });
 
   // La letra arranca en el tamaño elegido en Ajustes y se achica lo necesario para que
   // TODO el texto (y su cita) entre dentro del margen, sea cual sea la resolución.
@@ -57,6 +82,8 @@ export function SlideView(props: {
     void props.display.fontFamily;
     void props.display.blackBox;
     void props.display.uppercase;
+    void props.rich;
+    void textStyle(); // negrita y cursiva cambian cuánto ocupa el texto
     fit();
   });
   // también cuando cambia el tamaño de la pantalla o termina de cargar la tipografía
@@ -93,7 +120,6 @@ export function SlideView(props: {
             'border-radius': props.display.blackBox ? '0.08em' : '0',
             color: '#FFFFFF',
             'font-family': `'${props.display.fontFamily}', 'Segoe UI', system-ui, sans-serif`,
-            'font-weight': '700',
             'text-align': 'center',
             'line-height': '1.3',
             'text-transform': props.display.uppercase ? 'uppercase' : 'none',
@@ -102,7 +128,11 @@ export function SlideView(props: {
             'text-shadow': props.display.blackBox ? 'none' : '0 0.05em 0.15em rgba(0,0,0,0.8)',
           }}
         >
-          {props.text}
+          <span data-slide-text style={textStyle()}>
+            <Show when={props.rich} fallback={props.text}>
+              <For each={parseRich(props.text ?? '')}>{(segment) => <span style={segmentStyle(segment)}>{segment.text}</span>}</For>
+            </Show>
+          </span>
           <Show when={props.reference}>
             <div ref={refEl} style={{ 'font-size': '0.45em', 'font-weight': '600', opacity: '0.85', 'margin-top': '0.3em' }}>
               {props.reference}

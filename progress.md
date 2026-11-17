@@ -446,3 +446,34 @@ de verificación ejecutada en la sesión.
   re-ajuste al cambiar la resolución sin recargar, y que un versículo
   corto conserve el tamaño de Ajustes. Suite: dotnet 109/109, vitest
   29/29, Playwright 45/45 y `git diff --check` limpio.
+
+## Feature: formato del texto, general y por partes (2026-11-17)
+
+- Pedido del dueño: color, tamaño, negrita, cursiva y subrayado para la
+  letra de canciones y de la Biblia, "como en Word". Eligió: estilo general
+  + formato por partes dentro de cada canción.
+- **Estilo general** (Ajustes → "Color y estilo de letra"): una fila para
+  canciones y otra para versículos (color, N, K, S). Campos nuevos y
+  opcionales en `DisplaySettings` (`Color/Bold/Italic/Underline` y
+  `Verse*`); se sincronizan como el resto de la pantalla. Los colores se
+  validan (#RRGGBB) en `ProjectionService.SetDisplay`, por donde pasan el
+  operador, el remoto y la nube. La cita bíblica no hereda el estilo.
+- **Por partes** (editor de canciones): barra N / K / S / colores / tamaño
+  / "Quitar formato" que actúa sobre lo seleccionado (sin selección, la
+  línea del cursor). La letra sigue siendo texto plano con marcas cortas
+  (`[b]`, `[i]`, `[u]`, `[color=#RRGGBB]`, `[size=150]`), así la sync, los
+  conflictos y la importación no cambian. `lib/richText.ts` las interpreta
+  y `SlideView` las dibuja solo para canciones (`rich`): un versículo con
+  corchetes no se toma como formato; `[B]`/`[Am]` (acordes) tampoco.
+  Escenario y remoto muestran la letra limpia. La búsqueda ignora las
+  marcas (`SongStore.StripMarkup`, misma gramática que el cliente).
+- Simplificación deliberada: no es un editor WYSIWYG (contenteditable); las
+  marcas se ven en el cuadro de texto y el resultado en la vista previa de
+  al lado. Las compus con versión vieja muestran las marcas crudas hasta
+  actualizarse.
+- Hallazgo y fix de raíz: los E2E escribían el `config.json` REAL del
+  operador (estilo de pantalla y `HevcSupported`); la app instalada lo
+  tomaba como cambio local y lo sincronizaba a las otras compus. Ahora
+  `RENUEVO_CONFIG` redirige el archivo y Playwright usa `e2e-config.json`.
+- Suite: dotnet 112/112, vitest 41/41, Playwright 49/49 y
+  `git diff --check` limpio.

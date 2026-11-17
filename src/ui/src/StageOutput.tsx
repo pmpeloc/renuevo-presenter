@@ -1,6 +1,7 @@
 import { Show, createEffect, createSignal, onCleanup } from 'solid-js';
 import { formatClock } from './lib/clock';
 import { fitFontSize } from './lib/fit';
+import { stripRich } from './lib/richText';
 import { projectionState } from './lib/state';
 
 // Texto que llena el 100% del espacio disponible (mismo patrón que SlideView):
@@ -59,6 +60,8 @@ export function StageOutput() {
   const timer = setInterval(() => setNow(formatClock(new Date())), 1000);
   onCleanup(() => clearInterval(timer));
 
+  // los músicos leen la letra limpia: el formato por partes es solo para la salida pública
+  const plain = (text: string | null | undefined) => (state()?.itemKind === 'song' ? stripRich(text ?? '') : (text ?? ''));
   const uppercase = () => (state()?.display.uppercase ?? false) && state()?.itemKind === 'song';
   const sectionLabel = { 'font-size': '4vh', 'font-weight': '700', 'letter-spacing': '0.2em', color: '#FF6A1A' } as const;
 
@@ -100,14 +103,14 @@ export function StageOutput() {
         }
       >
         <div data-current style={{ flex: '65', display: 'flex', 'flex-direction': 'column', 'min-height': '0' }}>
-          <StageText text={state()?.currentText ?? ''} uppercase={uppercase()} reflow={state()?.nextText} testId="stage-current-text" />
+          <StageText text={plain(state()?.currentText)} uppercase={uppercase()} reflow={state()?.nextText} testId="stage-current-text" />
         </div>
       </Show>
       <Show when={state()?.nextText}>
         <div style={{ flex: '35', 'min-height': '0', display: 'flex', 'flex-direction': 'column', 'border-top': '1px solid #333', padding: '1vh 0 0 0' }}>
           <div style={sectionLabel}>SIGUIENTE</div>
           <div data-next style={{ flex: '1', 'min-height': '0', display: 'flex', 'flex-direction': 'column' }}>
-            <StageText text={state()!.nextText!} uppercase={uppercase()} dim reflow={state()?.currentText} testId="stage-next-text" />
+            <StageText text={plain(state()!.nextText)} uppercase={uppercase()} dim reflow={state()?.currentText} testId="stage-next-text" />
           </div>
         </div>
       </Show>

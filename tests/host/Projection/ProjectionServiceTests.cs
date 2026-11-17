@@ -12,6 +12,18 @@ public class ProjectionServiceTests
     ]);
 
     [Fact]
+    public void SetDisplay_KeepsValidColors_AndDropsAnythingElse()
+    {
+        var service = new ProjectionService();
+
+        service.SetDisplay(service.State.Display with { Color = "#FFD400", VerseColor = "red; background: url(x)", Italic = true });
+
+        Assert.Equal("#FFD400", service.State.Display.Color);
+        Assert.Null(service.State.Display.VerseColor); // viene del operador o de la nube: solo #RRGGBB
+        Assert.True(service.State.Display.Italic);
+    }
+
+    [Fact]
     public void InitialState_HasNothingLive()
     {
         var service = new ProjectionService();

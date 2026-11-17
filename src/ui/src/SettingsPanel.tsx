@@ -1,6 +1,7 @@
 import { toDataURL } from 'qrcode';
 import { For, Show, createResource, createSignal } from 'solid-js';
 import { post } from './lib/api';
+import { TEXT_COLORS } from './lib/richText';
 import { projectionState } from './lib/state';
 
 interface DisplaysInfo {
@@ -47,6 +48,71 @@ function SizeSlider(props: {
   );
 }
 
+// Estilo general del texto: una fila para las canciones y otra para los versículos.
+function TextStyleRow(props: {
+  label: string;
+  kind: 'song' | 'verse';
+  color: string | null | undefined;
+  bold: boolean;
+  italic: boolean;
+  underline: boolean;
+  onChange: (patch: Record<string, string | boolean>) => void;
+}) {
+  // los versículos guardan sus campos con prefijo: verseColor, verseBold…
+  const field = (name: string) => (props.kind === 'song' ? name : `verse${name[0].toUpperCase()}${name.slice(1)}`);
+  const current = () => (props.color ?? '#FFFFFF').toUpperCase();
+  const swatch = (color: string) => ({
+    width: '26px',
+    height: '26px',
+    'border-radius': '50%',
+    border: current() === color ? '2px solid #FF6A1A' : '2px solid #38332E',
+    background: color,
+    cursor: 'pointer',
+    padding: '0',
+    'flex-shrink': '0',
+  });
+  const toggle = (on: boolean) => ({
+    width: '34px',
+    height: '32px',
+    'border-radius': '8px',
+    background: on ? '#FF6A1A' : '#131110',
+    border: on ? '1px solid #FF6A1A' : '1px solid #38332E',
+    color: on ? '#131110' : '#F4F1EC',
+    'font-size': '15px',
+    cursor: 'pointer',
+    'font-family': 'inherit',
+    'flex-shrink': '0',
+  });
+  return (
+    <div style={{ display: 'flex', 'align-items': 'center', gap: '6px', 'flex-wrap': 'wrap' }}>
+      <span style={{ 'font-size': '14px', width: '110px' }}>{props.label}</span>
+      <For each={TEXT_COLORS}>
+        {(color) => (
+          <button data-style-color={`${props.kind}:${color}`} title={`Color ${color}`} style={swatch(color)} onClick={() => props.onChange({ [field('color')]: color })}></button>
+        )}
+      </For>
+      <input
+        data-style-color-custom={props.kind}
+        type="color"
+        title="Otro color"
+        value={current()}
+        onChange={(e) => props.onChange({ [field('color')]: e.currentTarget.value.toUpperCase() })}
+        style={{ width: '32px', height: '30px', padding: '0', border: '1px solid #38332E', 'border-radius': '6px', background: '#131110', cursor: 'pointer' }}
+      />
+      <span style={{ width: '1px', height: '22px', background: '#38332E', margin: '0 4px' }}></span>
+      <button data-style-toggle={`${props.kind}:bold`} title="Negrita" style={toggle(props.bold)} onClick={() => props.onChange({ [field('bold')]: !props.bold })}>
+        <b>N</b>
+      </button>
+      <button data-style-toggle={`${props.kind}:italic`} title="Cursiva" style={toggle(props.italic)} onClick={() => props.onChange({ [field('italic')]: !props.italic })}>
+        <i>K</i>
+      </button>
+      <button data-style-toggle={`${props.kind}:underline`} title="Subrayado" style={toggle(props.underline)} onClick={() => props.onChange({ [field('underline')]: !props.underline })}>
+        <u>S</u>
+      </button>
+    </div>
+  );
+}
+
 function PantallasSection(props: { onNeedsRestart: () => void }) {
   const state = projectionState;
   const [info, { refetch }] = createResource(
@@ -87,7 +153,7 @@ function PantallasSection(props: { onNeedsRestart: () => void }) {
     if (display) void post('projection/display', { ...display, uppercase: !(display.uppercase ?? false) });
   };
 
-  const setDisplay = (patch: Record<string, number>) => {
+  const setDisplay = (patch: Record<string, number | string | boolean>) => {
     const display = state()?.display;
     if (display) void post('projection/display', { ...display, ...patch });
   };
@@ -142,6 +208,30 @@ function PantallasSection(props: { onNeedsRestart: () => void }) {
         testId="size-reference"
         onInput={(v) => setDisplay({ referenceSizeVh: v })}
       />
+      <span style={{ 'font-size': '13px', 'font-weight': '700', 'letter-spacing': '1.5px', color: '#A39B90', 'margin-top': '8px' }}>
+        COLOR Y ESTILO DE LETRA (SALIDA PÚBLICA)
+      </span>
+      <TextStyleRow
+        label="Canciones"
+        kind="song"
+        color={state()?.display.color}
+        bold={state()?.display.bold ?? true}
+        italic={state()?.display.italic ?? false}
+        underline={state()?.display.underline ?? false}
+        onChange={setDisplay}
+      />
+      <TextStyleRow
+        label="Versículos"
+        kind="verse"
+        color={state()?.display.verseColor}
+        bold={state()?.display.verseBold ?? true}
+        italic={state()?.display.verseItalic ?? false}
+        underline={state()?.display.verseUnderline ?? false}
+        onChange={setDisplay}
+      />
+      <span style={{ 'font-size': '12px', color: '#6E675E' }}>
+        Para dar formato solo a una palabra o frase de una canción, abrí la canción con Editar y usá los botones de arriba de la letra.
+      </span>
       <label style={{ display: 'flex', 'align-items': 'center', gap: '10px', 'font-size': '14px', cursor: 'pointer', 'margin-top': '4px' }}>
         <input
           data-uppercase-check

@@ -16,6 +16,7 @@ import { post } from './lib/api';
 import { formatClock } from './lib/clock';
 import { gridColumns, gridSize, setGridSize } from './lib/prefs';
 import { actionFor, comboOf, shortcuts, type ShortcutAction } from './lib/shortcuts';
+import { stripRich } from './lib/richText';
 import { matchIndex, splitSlides } from './lib/slides';
 import { autoFitZoom } from './lib/zoom';
 import {
@@ -70,6 +71,8 @@ export function Operator() {
   const state = projectionState;
   const [now, setNow] = createSignal(formatClock(new Date()));
   const timer = setInterval(() => setNow(formatClock(new Date())), 1000);
+  // el escenario y su miniatura muestran la letra sin marcas de formato
+  const stageText = (text: string | null | undefined) => (state()?.itemKind === 'song' ? stripRich(text ?? '') : (text ?? ''));
   const stageUppercase = () => (state()?.display.uppercase ?? false) && state()?.itemKind === 'song';
 
   // --- datos ---
@@ -545,7 +548,7 @@ export function Operator() {
                         cursor: 'pointer',
                       }}
                     >
-                      <SlideView text={slide} display={{ position: 'middle', blackBox: false, fontFamily: 'Outfit', sizeVh: 14, uppercase: display()?.uppercase ?? false }} />
+                      <SlideView text={slide} rich display={{ position: 'middle', blackBox: false, fontFamily: 'Outfit', sizeVh: 14, uppercase: display()?.uppercase ?? false }} />
                       <span style={{ position: 'absolute', top: '6px', left: '10px', 'font-size': '12px', 'font-weight': '600', color: isLive() ? '#FF6A1A' : '#6E675E' }}>{index() + 1}</span>
                       <Show when={isLive()}>
                         <span data-live-chip style={{ position: 'absolute', top: '6px', right: '8px', padding: '3px 9px', 'border-radius': '999px', background: '#FF6A1A', color: '#131110', 'font-size': '11px', 'font-weight': '800' }}>
@@ -613,6 +616,7 @@ export function Operator() {
               <SlideView
                 text={state()!.itemKind === 'html' ? null : state()!.currentText}
                 reference={state()!.reference}
+                rich={state()!.itemKind === 'song'}
                 display={{ ...display()!, uppercase: (display()!.uppercase ?? false) && state()!.itemKind === 'song' }}
                 hidden={state()!.clear}
               />
@@ -664,14 +668,14 @@ export function Operator() {
             {/* mismo reparto que la salida de escenario: Actual 65% / Siguiente 35%, letra ajustada al espacio */}
             <Show when={!state()?.slides[state()!.slideIndex]?.image} fallback={<div style={{ flex: '65' }}></div>}>
               <div data-stage-mini-current style={{ flex: '65', display: 'flex', 'flex-direction': 'column', 'min-height': '0' }}>
-                <StageText text={state()?.currentText ?? ''} uppercase={stageUppercase()} reflow={state()?.nextText} minPx={5} />
+                <StageText text={stageText(state()?.currentText)} uppercase={stageUppercase()} reflow={state()?.nextText} minPx={5} />
               </div>
             </Show>
             <Show when={state()?.nextText}>
               <div style={{ flex: '35', 'min-height': '0', display: 'flex', 'flex-direction': 'column', 'border-top': '1px solid #2B2724', 'padding-top': '4px' }}>
                 <div style={{ 'font-size': '9px', 'font-weight': '700', 'letter-spacing': '1.5px', color: '#6E675E' }}>SIGUIENTE</div>
                 <div data-stage-mini-next style={{ flex: '1', 'min-height': '0', display: 'flex', 'flex-direction': 'column', color: '#8A8279' }}>
-                  <StageText text={state()!.nextText!} uppercase={stageUppercase()} dim reflow={state()?.currentText} minPx={5} />
+                  <StageText text={stageText(state()!.nextText)} uppercase={stageUppercase()} dim reflow={state()?.currentText} minPx={5} />
                 </div>
               </div>
             </Show>

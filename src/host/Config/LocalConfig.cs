@@ -22,8 +22,10 @@ public sealed class LocalConfig
     // Fuente de actualizaciones alternativa (carpeta o URL); vacío = GitHub Releases.
     public string? UpdateUrl { get; set; }
 
-    public static string DefaultPath => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RenuevoPresenter", "config.json");
+    // RENUEVO_CONFIG: los E2E usan su propio archivo y jamás tocan los ajustes reales del operador.
+    public static string DefaultPath => Environment.GetEnvironmentVariable("RENUEVO_CONFIG") is { Length: > 0 } custom
+        ? Path.GetFullPath(custom)
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RenuevoPresenter", "config.json");
 
     public static LocalConfig Load(string? path = null)
     {

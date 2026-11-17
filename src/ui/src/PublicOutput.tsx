@@ -76,6 +76,7 @@ export function PublicOutput() {
             <SlideView
               text={s().itemKind === 'html' ? null : s().currentText}
               reference={s().reference}
+              rich={s().itemKind === 'song'}
               display={{ ...s().display, uppercase: (s().display.uppercase ?? false) && s().itemKind === 'song' }}
               hidden={s().clear}
             />

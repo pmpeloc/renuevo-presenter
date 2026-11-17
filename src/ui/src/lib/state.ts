@@ -8,6 +8,16 @@ export interface DisplaySettings {
   uppercase?: boolean;
   verseSizeVh?: number | null;
   referenceSizeVh?: number | null;
+  // estilo general de las canciones (null/ausente = blanco, negrita, sin cursiva ni subrayado)
+  color?: string | null;
+  bold?: boolean | null;
+  italic?: boolean | null;
+  underline?: boolean | null;
+  // ídem para los versículos
+  verseColor?: string | null;
+  verseBold?: boolean | null;
+  verseItalic?: boolean | null;
+  verseUnderline?: boolean | null;
 }
 
 export interface SlideData {

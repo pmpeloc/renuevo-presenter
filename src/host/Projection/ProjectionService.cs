@@ -50,6 +50,7 @@ public sealed class ProjectionService
 {
     private readonly Lock _lock = new();
     private LiveItem? _item;
+    private (string Url, string? Kind)? _lastBackground;
 
     public event Action<ProjectionState>? Changed;
 
@@ -85,6 +86,15 @@ public sealed class ProjectionService
     public void SetBackground(string? url, string? kind) =>
         Mutate(state => state with { BackgroundUrl = url, BackgroundKind = kind });
 
+    /// <summary>Atajo "quitar / poner el fondo": si hay fondo lo quita; si no, vuelve a poner el
+    /// último que hubo (se haya quitado a mano o lo haya quitado una presentación).</summary>
+    /// <param name="stillThere">Dice si el archivo de ese fondo sigue existiendo.</param>
+    public void ToggleBackground(Func<string, bool>? stillThere = null) => Mutate(state =>
+        state.BackgroundUrl is not null ? state with { BackgroundUrl = null, BackgroundKind = null }
+        : _lastBackground is { } last && (stillThere?.Invoke(last.Url) ?? true)
+            ? state with { BackgroundUrl = last.Url, BackgroundKind = last.Kind }
+        : state);
+
     public void SetBlack(bool on) => Mutate(state => state with { Black = on });
 
     /// <summary>Corta (o restablece) todas las salidas: pública y escenario.</summary>
@@ -119,6 +129,10 @@ public sealed class ProjectionService
         lock (_lock)
         {
             newState = change(State);
+            if (State.BackgroundUrl is { } url && newState.BackgroundUrl is null)
+            {
+                _lastBackground = (url, State.BackgroundKind); // para poder volver a ponerlo
+            }
             State = newState;
         }
         Changed?.Invoke(newState);

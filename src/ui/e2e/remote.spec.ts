@@ -82,6 +82,86 @@ test('desde el remoto se sube un archivo a los medios de la compu', async ({ pag
   expect(images.some((m) => m.originalName === name)).toBe(true);
 });
 
+test('la línea naranja estira, achica y oculta la lista de canciones y las diapositivas', async ({ page }) => {
+  const song = await api('songs', { title: `Lista ${Date.now()}`, lyrics: 'uno\n\ndos\n\ntres' });
+  await api('projection/live', { id: song.id, title: song.title, kind: 'song', slides: [{ text: 'uno' }, { text: 'dos' }, { text: 'tres' }] });
+  await page.goto('/remote');
+  await page.locator('[data-remote-tab-songs]').click();
+  const list = page.locator('[data-remote-list]');
+  const handle = page.locator('[data-remote-list-handle]');
+  const slides = page.locator('[data-remote-slides]');
+  const height = async (locator: typeof list) => (await locator.boundingBox())?.height ?? 0;
+  const dragTo = async (y: number) => {
+    const from = (await handle.boundingBox())!;
+    await page.mouse.move(195, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(195, y, { steps: 6 });
+    await page.mouse.up();
+  };
+  await expect(list).toBeVisible();
+  expect(await height(list)).toBe(220);
+  // la línea está justo debajo de la lista y es naranja
+  const listBox = (await list.boundingBox())!;
+  expect(Math.abs((await handle.boundingBox())!.y - (listBox.y + listBox.height))).toBeLessThan(12);
+  await expect(handle.locator('div').first()).toHaveCSS('background-color', 'rgb(255, 106, 26)');
+
+  // arrastrar hacia abajo agranda la lista y achica las diapositivas
+  const slidesBefore = await height(slides);
+  await dragTo((await handle.boundingBox())!.y + 13 + 100);
+  expect(Math.abs((await height(list)) - 320)).toBeLessThan(4);
+  expect(Math.abs(slidesBefore - (await height(slides)) - 100)).toBeLessThan(4);
+
+  // hasta abajo de todo: las diapositivas quedan ocultas y los botones siguen en su lugar
+  await dragTo(840);
+  expect(await height(slides)).toBeLessThanOrEqual(24); // solo le queda su margen: no se ve ninguna
+  const next = (await page.locator('[data-remote-next]').boundingBox())!;
+  expect(next.y + next.height).toBeLessThanOrEqual(844);
+  await page.screenshot({ path: 'test-results/remote-list-max.png' });
+
+  // hasta arriba: la lista se oculta y las diapositivas ocupan todo
+  await dragTo(60);
+  await expect(list).toBeHidden();
+  expect(await height(slides)).toBeGreaterThan(slidesBefore + 200);
+  await page.screenshot({ path: 'test-results/remote-list-hidden.png' });
+
+  // queda así al volver a entrar; un toque en la línea la muestra de nuevo y otro la oculta
+  await page.reload();
+  await page.locator('[data-remote-tab-songs]').click();
+  await expect(list).toBeHidden();
+  await handle.click();
+  await expect(list).toBeVisible();
+  await page.screenshot({ path: 'test-results/remote-list.png' });
+  await handle.click();
+  await expect(list).toBeHidden();
+});
+
+test('desde el remoto se cambia el fondo', async ({ page }) => {
+  const name = `fondo-${Date.now()}.png`;
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  await api('projection/background', { mediaId: null });
+
+  await page.goto('/remote');
+  await page.locator('[data-remote-tab-media]').click();
+  await page.locator('[data-remote-upload-input]').setInputFiles({ name, mimeType: 'image/png', buffer: Buffer.concat([png, Buffer.from(name)]) });
+
+  // aparece solo en la lista cuando la compu termina de optimizarlo
+  const thumb = page.locator(`[data-remote-background][title="${name}"]`);
+  await expect(thumb).toBeVisible({ timeout: 20_000 });
+  await thumb.click();
+  await expect(thumb.locator('[data-remote-background-on]')).toBeVisible();
+  await page.screenshot({ path: 'test-results/remote-fondos.png' });
+  // y es lo que sale por la pantalla
+  const output = await page.context().newPage();
+  await output.goto('/output/public');
+  await expect(output.locator('img[data-background]')).toHaveAttribute('src', /\/media\/.+\.webp/);
+
+  // tocarlo de nuevo lo saca
+  await thumb.click();
+  await expect(thumb.locator('[data-remote-background-on]')).toHaveCount(0);
+  await expect(output.locator('[data-background]')).toHaveCount(0);
+  await output.close();
+});
+
 test('el editor LAN crea una canción', async ({ page }) => {
   const title = `LAN ${Date.now()}`;
   await page.goto('/editor');

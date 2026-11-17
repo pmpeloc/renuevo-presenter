@@ -99,6 +99,33 @@ public class MediaApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task BackgroundToggle_RemovesAndBringsBackTheSameBackground()
+    {
+        var media = ReadyVideo();
+        (await _client.PostAsync(Url("/api/projection/background"), Json(new { mediaId = media.Id }))).EnsureSuccessStatusCode();
+
+        (await _client.PostAsync(Url("/api/projection/background/toggle"), null)).EnsureSuccessStatusCode();
+        Assert.Null(_projection.State.BackgroundUrl);
+
+        (await _client.PostAsync(Url("/api/projection/background/toggle"), null)).EnsureSuccessStatusCode();
+        Assert.Equal($"/media/{Hash}.mp4", _projection.State.BackgroundUrl);
+        Assert.Equal("video", _projection.State.BackgroundKind);
+    }
+
+    [Fact]
+    public async Task BackgroundToggle_DoesNotBringBackADeletedMedia()
+    {
+        var media = ReadyVideo();
+        (await _client.PostAsync(Url("/api/projection/background"), Json(new { mediaId = media.Id }))).EnsureSuccessStatusCode();
+        (await _client.PostAsync(Url("/api/projection/background/toggle"), null)).EnsureSuccessStatusCode();
+        (await _client.DeleteAsync(Url($"/api/media/{media.Id}"))).EnsureSuccessStatusCode();
+
+        (await _client.PostAsync(Url("/api/projection/background/toggle"), null)).EnsureSuccessStatusCode();
+
+        Assert.Null(_projection.State.BackgroundUrl); // el archivo ya no está: no se proyecta un fondo roto
+    }
+
+    [Fact]
     public async Task Delete_Unknown_IsNotFound()
     {
         var response = await _client.DeleteAsync(Url("/api/media/no-existe"));

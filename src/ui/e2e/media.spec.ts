@@ -121,16 +121,30 @@ test('un video vertical (tipo TikTok) se ve entero, sin recortar; uno horizontal
   await page.goto('/output/public');
   const video = page.locator('video[data-background]');
   await expect(video).toHaveCSS('object-fit', 'contain');
-  // entero: el video ocupa todo el alto y queda centrado, con negro a los costados
+  // entero: el video ocupa todo el alto y queda centrado
   const shown = await video.evaluate((el: HTMLVideoElement) => ({ ratio: el.videoWidth / el.videoHeight, box: el.getBoundingClientRect().height }));
   expect(shown.ratio).toBeLessThan(1);
   expect(shown.box).toBe(1080);
+
+  // los costados no quedan negros: detrás va el mismo video llenando la pantalla, borroso y apagado
+  const fill = page.locator('[data-background-fill]');
+  await expect(fill).toBeVisible();
+  await expect(fill).toHaveCSS('object-fit', 'cover');
+  await expect(fill).toHaveCSS('opacity', '0.5');
+  const painted = () =>
+    fill.evaluate((el: HTMLCanvasElement) => {
+      const { data } = el.getContext('2d')!.getImageData(0, 0, el.width, el.height);
+      return { vertical: el.height > el.width, lit: data.some((value, i) => i % 4 !== 3 && value > 40) };
+    });
+  await expect.poll(painted).toEqual({ vertical: true, lit: true });
   await page.screenshot({ path: 'test-results/public-video-vertical.png' });
 
   // el operador ve lo mismo en su vista previa
   const operator = await page.context().newPage();
   await operator.goto('/operator');
   await expect(operator.locator('[data-preview-background]')).toHaveCSS('object-fit', 'contain');
+  await expect(operator.locator('[data-preview-fill]')).toHaveCSS('object-fit', 'cover');
+  await operator.screenshot({ path: 'test-results/operator-video-vertical.png' });
   await operator.close();
 
   // al cambiar a un video horizontal vuelve a llenar la pantalla
@@ -140,6 +154,38 @@ test('un video vertical (tipo TikTok) se ve entero, sin recortar; uno horizontal
   }
   await api('projection/background', { mediaId: await readyMediaId(horizontal, 'video') });
   await expect(video).toHaveCSS('object-fit', 'cover');
+  await expect(fill).toBeHidden(); // el horizontal ya llena la pantalla: sin relleno
+  await api('projection/background', { mediaId: null });
+});
+
+test('el atajo del fondo lo saca y lo vuelve a poner', async ({ page }) => {
+  const horizontal = resolve('test-results/e2e-horizontal.mp4');
+  if (!existsSync(horizontal)) {
+    execFileSync(ffmpeg, ['-y', '-f', 'lavfi', '-i', 'testsrc=duration=1:size=480x270:rate=30', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', horizontal]);
+  }
+  const mediaId = await readyMediaId(horizontal, 'video');
+  await api('projection/black', { on: false });
+  await api('projection/background', { mediaId });
+
+  await page.goto('/operator');
+  await page.locator('[data-shortcuts-btn]').click();
+  await page.locator('[data-shortcut="background"]').click();
+  await page.keyboard.press('F4');
+  await page.locator('[data-shortcuts-close]').click();
+
+  const current = page.locator('[data-current-bg]');
+  await expect(current).toBeVisible();
+  await page.keyboard.press('F4');
+  await expect(current).toHaveCount(0);
+  await page.keyboard.press('F4');
+  await expect(current).toBeVisible();
+  await expect(page.locator('[data-media-thumb] [data-in-use]')).toHaveCount(1); // es el mismo fondo
+
+  // también vuelve el que se sacó con el botón "Quitar"
+  await page.locator('[data-clear-bg]').click();
+  await expect(current).toHaveCount(0);
+  await page.keyboard.press('F4');
+  await expect(current).toBeVisible();
   await api('projection/background', { mediaId: null });
 });
 

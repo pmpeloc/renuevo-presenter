@@ -763,6 +763,13 @@ public sealed class AppServer : IAsyncDisposable
             return Results.Ok();
         });
 
+        // Atajo de teclado: saca el fondo y, apretado de nuevo, vuelve a poner el mismo.
+        app.MapPost("/api/projection/background/toggle", () =>
+        {
+            projection.ToggleBackground(url => File.Exists(Path.Combine(media.MediaDir, Path.GetFileName(url))));
+            return Results.Ok();
+        });
+
         app.MapPost("/api/system/hevc", (HevcRequest request) =>
         {
             media.SetHevcSupported(request.Supported);

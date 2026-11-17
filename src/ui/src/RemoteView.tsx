@@ -3,11 +3,21 @@ import { ModeratorView } from './ModeratorView';
 import { post } from './lib/api';
 import { preferredVersion } from './lib/bibles';
 import { formatClock } from './lib/clock';
-import { remoteGridColumns, remoteGridSize, setRemoteGridSize } from './lib/prefs';
+import { dragHandle } from './lib/drag';
+import { remoteGridColumns, remoteGridSize, remoteListHeight, setRemoteGridSize, setRemoteListHeight } from './lib/prefs';
 import { stripRich } from './lib/richText';
 import { splitSlides } from './lib/slides';
 import { SongEditor } from './SongEditor';
-import { catalogServiceRev, catalogSongsRev, projectionState, type ProjectionState } from './lib/state';
+import { catalogMediaRev, catalogServiceRev, catalogSongsRev, projectionState, type ProjectionState } from './lib/state';
+
+interface RemoteMedia {
+  id: string;
+  hash: string;
+  kind: string;
+  originalName: string;
+  file: string | null;
+  status: string;
+}
 
 interface ServiceItem {
   id: string;
@@ -82,6 +92,36 @@ export function RemoteView() {
   });
   const [newSong, setNewSong] = createSignal(false);
 
+  // fondos: los videos e imágenes que ya están listos en la compu; tocar uno lo pone (o lo saca)
+  const [backgrounds, { refetch: refetchBackgrounds }] = createResource(async () => {
+    const lists = await Promise.all(
+      ['video', 'image'].map(async (kind) => (await (await fetch(`/api/media?kind=${kind}`)).json()) as RemoteMedia[]),
+    );
+    return lists.flat().filter((media) => media.status === 'ready' && media.file);
+  });
+  createEffect(() => {
+    void catalogMediaRev(); // lo que se sube (de acá o de la compu) aparece solo cuando queda listo
+    void refetchBackgrounds();
+  });
+  const backgroundInUse = (media: RemoteMedia) => state()?.backgroundUrl === `/media/${media.file}`;
+
+  // La lista (canciones o fondos) se estira, se achica o se oculta con la línea naranja de
+  // abajo: arrastrarla hasta arriba oculta la lista; hasta abajo, oculta las diapositivas.
+  // Un toque la oculta o la vuelve a mostrar.
+  let list: HTMLDivElement | undefined;
+  let slidesGrid: HTMLDivElement | undefined;
+  let listRoom = 0; // alto máximo: lo que mide la lista más lo que le queda a las diapositivas
+  const listDrag = dragHandle({
+    axis: 'y',
+    get: () => {
+      const shown = remoteListHeight() > 0 ? (list?.offsetHeight ?? 0) : 0;
+      listRoom = shown + (slidesGrid?.isConnected ? slidesGrid.clientHeight : 0);
+      return shown;
+    },
+    set: (value) => setRemoteListHeight(value < 40 ? 0 : Math.round(Math.min(listRoom, value))),
+    onTap: () => setRemoteListHeight(remoteListHeight() > 0 ? 0 : 220),
+  });
+
   // subir videos o imágenes del celular a los medios de la compu (XHR: fetch no informa el progreso)
   const [uploadStatus, setUploadStatus] = createSignal<string | null>(null);
   const uploadMedia = (files: FileList) => {
@@ -154,6 +194,13 @@ export function RemoteView() {
     setPassage('');
   };
 
+  const listBox = () => ({
+    flex: `0 1 ${remoteListHeight()}px`,
+    'min-height': '0',
+    'overflow-y': 'auto' as const,
+    display: remoteListHeight() > 0 ? 'block' : 'none',
+  });
+
   const bigButton = {
     flex: '1',
     display: 'flex',
@@ -222,8 +269,9 @@ export function RemoteView() {
       </Show>
 
       <Show when={!moderator() || showService()}>
-      <div style={{ display: 'flex', 'flex-direction': 'column', gap: '8px', padding: '12px 16px 0 16px', 'flex-shrink': '0' }}>
-        <div style={{ display: 'flex', gap: '16px' }}>
+      {/* se achica si hace falta (teclado abierto, celular chico): la que cede es la lista */}
+      <div style={{ display: 'flex', 'flex-direction': 'column', gap: '8px', padding: '12px 16px 0 16px', flex: '0 1 auto', 'min-height': '0' }}>
+        <div style={{ display: 'flex', gap: '16px', 'flex-shrink': '0' }}>
           <button
             data-remote-tab-service
             onClick={() => setTab('service')}
@@ -243,12 +291,12 @@ export function RemoteView() {
             onClick={() => setTab('media')}
             style={{ background: 'none', border: 'none', padding: '0', cursor: 'pointer', 'font-family': 'inherit', 'font-size': '12px', 'font-weight': '700', 'letter-spacing': '1.5px', color: tab() === 'media' ? '#FF6A1A' : '#A39B90' }}
           >
-            SUBIR
+            FONDOS
           </button>
         </div>
         <Show when={tab() === 'media'}>
           <label
-            style={{ display: 'flex', 'align-items': 'center', 'justify-content': 'center', height: '48px', 'border-radius': '10px', background: '#1E1B18', border: '1px dashed #4A443D', color: '#F4F1EC', 'font-size': '15px', 'font-weight': '700', cursor: 'pointer' }}
+            style={{ display: 'flex', 'align-items': 'center', 'justify-content': 'center', height: '44px', 'flex-shrink': '0', 'border-radius': '10px', background: '#1E1B18', border: '1px dashed #4A443D', color: '#F4F1EC', 'font-size': '15px', 'font-weight': '700', cursor: 'pointer' }}
           >
             Subir video o imagen
             <input
@@ -263,12 +311,49 @@ export function RemoteView() {
               }}
             />
           </label>
-          <span data-remote-upload-status style={{ 'font-size': '13px', color: '#A39B90', 'min-height': '18px' }}>
-            {uploadStatus() ?? 'Queda en Videos o Imágenes de la compu, listo para usar de fondo.'}
+          <span data-remote-upload-status style={{ 'font-size': '13px', color: '#A39B90', 'min-height': '18px', 'flex-shrink': '0' }}>
+            {uploadStatus() ?? 'Tocá un video o imagen para ponerlo de fondo; tocalo de nuevo para sacarlo.'}
           </span>
+          <div ref={list} data-remote-list style={listBox()}>
+            <div style={{ display: 'grid', 'grid-template-columns': 'repeat(3, minmax(0, 1fr))', gap: '8px' }}>
+              <For each={backgrounds() ?? []}>
+                {(media) => (
+                  <button
+                    data-remote-background
+                    title={media.originalName}
+                    onClick={() => void post('projection/background', { mediaId: backgroundInUse(media) ? null : media.id })}
+                    style={{
+                      position: 'relative',
+                      'aspect-ratio': '16/9',
+                      padding: '0',
+                      'border-radius': '9px',
+                      overflow: 'hidden',
+                      border: backgroundInUse(media) ? '2px solid #FF6A1A' : '1px solid #2B2724',
+                      background: '#1B1917',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <img
+                      src={media.kind === 'image' ? `/media/${media.file}` : `/media/${media.hash}.jpg`}
+                      alt={media.originalName}
+                      style={{ position: 'absolute', inset: '0', width: '100%', height: '100%', 'object-fit': 'cover' }}
+                    />
+                    <Show when={backgroundInUse(media)}>
+                      <span data-remote-background-on style={{ position: 'absolute', top: '4px', right: '4px', padding: '2px 6px', 'border-radius': '999px', background: '#FF6A1A', color: '#131110', 'font-size': '9px', 'font-weight': '800' }}>
+                        EN USO
+                      </span>
+                    </Show>
+                    <span style={{ position: 'absolute', bottom: '3px', left: '5px', right: '5px', 'font-size': '10px', 'font-weight': '600', color: '#FFFFFF', 'text-shadow': '0 1px 4px rgba(0,0,0,0.9)', overflow: 'hidden', 'text-overflow': 'ellipsis', 'white-space': 'nowrap', 'text-align': 'left' }}>
+                      {media.kind === 'video' ? '▶ ' : ''}{media.originalName}
+                    </span>
+                  </button>
+                )}
+              </For>
+            </div>
+          </div>
         </Show>
         <Show when={tab() === 'service'}>
-        <div style={{ display: 'flex', gap: '8px', 'overflow-x': 'auto', 'padding-bottom': '4px' }}>
+        <div style={{ display: 'flex', gap: '8px', 'overflow-x': 'auto', 'padding-bottom': '4px', 'flex-shrink': '0' }}>
           <For each={service() ?? []}>
             {(item) => {
               const live = () =>
@@ -303,7 +388,7 @@ export function RemoteView() {
         </div>
         </Show>
         <Show when={tab() === 'songs'}>
-          <div style={{ display: 'flex', gap: '8px' }}>
+          <div style={{ display: 'flex', gap: '8px', 'flex-shrink': '0' }}>
             <input
               data-remote-song-search
               placeholder="Buscar canción…"
@@ -319,7 +404,8 @@ export function RemoteView() {
               + Letra
             </button>
           </div>
-          <div style={{ display: 'flex', 'flex-direction': 'column', gap: '4px', 'max-height': '30vh', 'overflow-y': 'auto' }}>
+          <div ref={list} data-remote-list style={listBox()}>
+          <div style={{ display: 'flex', 'flex-direction': 'column', gap: '4px' }}>
             <For each={songResults() ?? []}>
               {(song) => {
                 const live = () => state()?.itemId === song.id;
@@ -349,6 +435,20 @@ export function RemoteView() {
               }}
             </For>
           </div>
+          </div>
+        </Show>
+        <Show when={tab() !== 'service'}>
+          <div
+            data-remote-list-handle
+            title="Arrastrá para agrandar, achicar u ocultar; un toque oculta o muestra"
+            {...listDrag}
+            style={{ position: 'relative', height: '26px', margin: '0 -16px', 'flex-shrink': '0', display: 'flex', 'align-items': 'center', 'justify-content': 'center', cursor: 'ns-resize', 'touch-action': 'none' }}
+          >
+            <div style={{ position: 'absolute', left: '0', right: '0', top: '11.5px', height: '3px', background: '#FF6A1A' }}></div>
+            <div style={{ position: 'relative', width: '60px', height: '16px', 'border-radius': '8px', background: '#FF6A1A', color: '#131110', 'font-size': '10px', 'line-height': '16px', 'text-align': 'center', 'font-weight': '800' }}>
+              {remoteListHeight() > 0 ? '▲' : '▼'}
+            </div>
+          </div>
         </Show>
       </div>
 
@@ -364,7 +464,7 @@ export function RemoteView() {
       </Show>
 
       <Show when={!moderator()} fallback={<ModeratorView view={view()!} live={!offAir()} onPick={pick} />}>
-      <div style={{ display: 'grid', 'grid-template-columns': `repeat(${remoteGridColumns()}, minmax(0, 1fr))`, 'grid-auto-rows': 'max-content', gap: '10px', padding: '12px 16px', 'overflow-y': 'auto', flex: '1', 'min-height': '0', 'align-content': 'start' }}>
+      <div ref={slidesGrid} data-remote-slides style={{ display: 'grid', 'grid-template-columns': `repeat(${remoteGridColumns()}, minmax(0, 1fr))`, 'grid-auto-rows': 'max-content', gap: '10px', padding: '12px 16px', 'overflow-y': 'auto', flex: '1', 'min-height': '0', 'align-content': 'start' }}>
         <Index each={view()?.slides ?? []}>
           {(slide, index) => {
             // fuera del aire la actual se marca en gris: se ve dónde quedó, pero no está en vivo

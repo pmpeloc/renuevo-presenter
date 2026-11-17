@@ -177,8 +177,11 @@ internal static class Program
         // APAGADO libera los monitores (ventanas ocultas → Windows recupera la
         // pantalla). Con pptx en vivo, la salida pública cede el frente para que
         // el slideshow real de PowerPoint quede arriba.
+        var outputsShown = true;
         projection.Changed += state =>
         {
+            var reappear = state.OutputsOn && !outputsShown;
+            outputsShown = state.OutputsOn;
             publicWindow?.BeginInvoke(() =>
             {
                 publicWindow.Visible = state.OutputsOn;
@@ -189,6 +192,12 @@ internal static class Program
                 stageWindow.Visible = state.OutputsOn;
                 stageWindow.TopMost = state.OutputsOn;
             });
+            // Una ventana que vuelve a mostrarse se queda con el teclado: se lo devolvemos al
+            // operador, si no los atajos dejan de responder después de restablecer la salida.
+            if (reappear && (publicWindow ?? stageWindow) is not null && operatorWindow.IsHandleCreated)
+            {
+                operatorWindow.BeginInvoke(() => operatorWindow.Activate());
+            }
         };
         if (plan.Missing.Count > 0)
         {

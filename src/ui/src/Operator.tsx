@@ -15,7 +15,20 @@ import { StageText } from './StageOutput';
 import { post } from './lib/api';
 import { formatClock } from './lib/clock';
 import { mediaFit } from './lib/fit';
-import { gridColumns, gridSize, setGridSize } from './lib/prefs';
+import { dragHandle } from './lib/drag';
+import {
+  bibleGridSize,
+  gridColumns,
+  gridSize,
+  leftWidth,
+  rightWidth,
+  servicePercent,
+  setBibleGridSize,
+  setGridSize,
+  setLeftWidth,
+  setRightWidth,
+  setServicePercent,
+} from './lib/prefs';
 import { actionFor, comboOf, shortcuts, type ShortcutAction } from './lib/shortcuts';
 import { stripRich } from './lib/richText';
 import { matchIndex, splitSlides } from './lib/slides';
@@ -157,7 +170,7 @@ export function Operator() {
     tabPptx: () => setTab('pptx'),
     tabBible: () => setTab('bible'),
     clear: () => void post('projection/clear', { on: !state()?.clear }),
-    background: () => void post('projection/background', { mediaId: null }),
+    background: () => void post('projection/background/toggle'), // saca el fondo y lo vuelve a poner
     black: () => void post('projection/black', { on: !state()?.black }),
     outputs: () => void post('projection/outputs', { on: !(state()?.outputsOn ?? true) }),
     next: () => void post('projection/next'),
@@ -243,6 +256,25 @@ export function Operator() {
   const [tab, setTab] = createSignal<'songs' | 'bible' | 'pptx'>('songs');
   const display = () => state()?.display;
 
+  // --- columnas que se estiran arrastrando sus bordes (como el panel de medios) ---
+  let leftColumn!: HTMLDivElement;
+  let serviceBox!: HTMLDivElement;
+  const clamp = (value: number, min: number, max: number) => Math.round(Math.max(min, Math.min(max, value)));
+  const leftResize = dragHandle({ axis: 'x', get: leftWidth, set: (v) => setLeftWidth(clamp(v, 240, 620)) });
+  const rightResize = dragHandle({ axis: 'x', sign: -1, get: rightWidth, set: (v) => setRightWidth(clamp(v, 280, 760)) });
+  const serviceResize = dragHandle({
+    axis: 'y',
+    get: () => serviceBox.offsetHeight,
+    // ni SERVICIO ni CANCIONES quedan con menos de 150 px
+    set: (v) => {
+      const total = leftColumn.offsetHeight;
+      setServicePercent(Math.round((clamp(v, 150, Math.max(150, total - 150)) / total) * 1000) / 10);
+    },
+  });
+  // línea de 1 px con una zona de agarre más ancha encima
+  const columnSplitter = { position: 'relative', width: '1px', 'flex-shrink': '0', background: '#2B2724' } as const;
+  const columnGrip = { position: 'absolute', top: '0', bottom: '0', left: '-4px', width: '9px', cursor: 'ew-resize', 'z-index': '2', 'touch-action': 'none' } as const;
+
   return (
     <div
       style={{
@@ -293,8 +325,8 @@ export function Operator() {
       {/* Tres columnas */}
       <div style={{ flex: '1', display: 'flex', 'min-height': '0' }}>
         {/* Izquierda: SERVICIO + buscador */}
-        <div style={{ width: '350px', 'flex-shrink': '0', display: 'flex', 'flex-direction': 'column', 'border-right': '1px solid #2B2724' }}>
-          <div style={{ height: '50%', 'min-height': '0', display: 'flex', 'flex-direction': 'column' }}>
+        <div ref={leftColumn} data-left-column style={{ width: `${leftWidth()}px`, 'flex-shrink': '0', display: 'flex', 'flex-direction': 'column' }}>
+          <div ref={serviceBox} data-service-box style={{ height: `${servicePercent()}%`, 'min-height': '0', overflow: 'hidden', display: 'flex', 'flex-direction': 'column' }}>
           <div style={{ display: 'flex', 'align-items': 'center', 'justify-content': 'space-between', padding: '14px 16px 8px 16px' }}>
             <span style={sectionLabel}>SERVICIO</span>
             <button data-clear-service style={{ ...button, height: '30px', padding: '0 10px', 'font-size': '13px', color: confirmClear() ? '#FF6A1A' : '#A39B90' }} onClick={clearService}>
@@ -390,7 +422,16 @@ export function Operator() {
           </div>
           </div>
 
-          <div style={{ 'margin-top': '14px', 'border-top': '1px solid #2B2724', display: 'flex', 'flex-direction': 'column', flex: '1', 'min-height': '0' }}>
+          <div style={{ position: 'relative', 'margin-top': '14px', 'border-top': '1px solid #2B2724', display: 'flex', 'flex-direction': 'column', flex: '1', 'min-height': '0' }}>
+            {/* borde entre SERVICIO y CANCIONES: arrastrar para repartir el alto */}
+            <div
+              data-service-resize
+              title="Arrastrá para agrandar o achicar"
+              {...serviceResize}
+              style={{ position: 'absolute', top: '-5px', left: '0', right: '0', height: '9px', cursor: 'ns-resize', 'z-index': '2', display: 'flex', 'justify-content': 'center', 'align-items': 'center', 'touch-action': 'none' }}
+            >
+              <div style={{ width: '44px', height: '4px', 'border-radius': '2px', background: '#4A443D' }}></div>
+            </div>
             <div style={{ display: 'flex', 'align-items': 'center', 'justify-content': 'space-between', padding: '14px 16px 8px 16px' }}>
               <span style={sectionLabel}>CANCIONES</span>
               <div style={{ display: 'flex', gap: '6px' }}>
@@ -458,6 +499,10 @@ export function Operator() {
           </div>
         </div>
 
+        <div style={columnSplitter}>
+          <div data-left-resize title="Arrastrá para agrandar o achicar" {...leftResize} style={columnGrip}></div>
+        </div>
+
         {/* Centro: pestañas + grilla */}
         <div style={{ flex: '1', 'min-width': '0', display: 'flex', 'flex-direction': 'column' }}>
           <div style={{ display: 'flex', 'align-items': 'stretch', height: '52px', 'border-bottom': '1px solid #2B2724', padding: '0 16px', gap: '4px', 'flex-shrink': '0' }}>
@@ -491,8 +536,8 @@ export function Operator() {
                 min="2"
                 max="6"
                 step="1"
-                value={gridSize()}
-                onInput={(e) => setGridSize(Number(e.currentTarget.value))}
+                value={tab() === 'bible' ? bibleGridSize() : gridSize()}
+                onInput={(e) => (tab() === 'bible' ? setBibleGridSize : setGridSize)(Number(e.currentTarget.value))}
                 style={{ width: '100px', 'accent-color': '#FF6A1A' }}
               />
             </div>
@@ -548,8 +593,12 @@ export function Operator() {
           </Show>
         </div>
 
+        <div style={columnSplitter}>
+          <div data-right-resize title="Arrastrá para agrandar o achicar" {...rightResize} style={columnGrip}></div>
+        </div>
+
         {/* Derecha: previews y controles */}
-        <div style={{ width: '360px', 'flex-shrink': '0', display: 'flex', 'flex-direction': 'column', gap: '6px', 'border-left': '1px solid #2B2724', padding: '14px 16px', 'overflow-y': 'auto' }}>
+        <div data-right-column style={{ width: `${rightWidth()}px`, 'flex-shrink': '0', display: 'flex', 'flex-direction': 'column', gap: '6px', padding: '14px 16px', 'overflow-y': 'auto' }}>
           <span style={sectionLabel}>SALIDA PÚBLICA</span>
           <Show when={display()}>
             <div style={{ display: 'flex', gap: '10px', margin: '2px 0 4px 0' }}>
@@ -585,6 +634,15 @@ export function Operator() {
               </button>
             </div>
             <div style={{ position: 'relative', 'aspect-ratio': '16/9', background: '#0a1220', 'border-radius': '10px', overflow: 'hidden', border: '1px solid #38332E' }}>
+              {/* fondo vertical: detrás, el mismo fondo agrandado y borroso llena los costados (igual que la salida) */}
+              <Show when={state()!.backgroundUrl && previewFit() === 'contain'}>
+                <img
+                  data-preview-fill
+                  src={state()!.backgroundKind === 'video' ? state()!.backgroundUrl!.replace(/\.mp4$/, '.jpg') : state()!.backgroundUrl!}
+                  alt=""
+                  style={{ position: 'absolute', inset: '0', width: '100%', height: '100%', 'object-fit': 'cover', filter: 'blur(5px)', opacity: '0.5', transform: 'scale(1.08)' }}
+                />
+              </Show>
               <Show when={state()!.backgroundUrl}>
                 <img
                   data-preview-background

@@ -563,3 +563,29 @@ encontradas al revisar una captura y no por los tests, que solo miraban
   capítulos. Se recuerda por compu.
 - Suite: dotnet 117/117, vitest 44/44, Playwright 59/59 y
   `git diff --check` limpio.
+
+## Feature: paneles ajustables, fondos desde el celular y relleno de videos verticales (2026-11-17)
+
+- **Remoto**: la lista de canciones se estira, achica u oculta con una línea
+  naranja debajo (arrastrar; un toque la oculta/muestra). Llevada hasta abajo
+  oculta las diapositivas. La pestaña SUBIR pasó a FONDOS: además de subir,
+  lista los videos e imágenes listos y un toque los pone o saca de fondo.
+- **Operador**: se arrastran el ancho de la columna izquierda, el de la
+  derecha (pantallas) y el borde entre SERVICIO y CANCIONES (`lib/drag.ts`,
+  con zoom). Se recuerda por compu.
+- **Biblia**: la tabla de libros es una ventana encima (no empuja los
+  versículos). El tamaño de los cuadros es propio de cascada, tabla y menú.
+- **Atajos**: el del fondo ahora lo saca y lo vuelve a poner
+  (`POST /api/projection/background/toggle`; el host recuerda el último
+  fondo, se haya quitado a mano o por una presentación). Al restablecer la
+  salida (EN VIVO) la ventana de salida se quedaba con el teclado y los
+  atajos dejaban de responder: el host devuelve el foco al operador. Esto
+  último está corregido leyendo el código; no se pudo probar con un segundo
+  monitor real.
+- **Ajustes**: ventana ancha en dos columnas; entra sin desplazarse en
+  1366x698 (netbook sin barra de tareas).
+- **Fondo vertical**: los costados se llenan con el mismo fondo agrandado,
+  borroso y al 50 % (lienzo de 160 px pintado por cuadro: un solo video
+  decodificado). El operador lo ve igual en su vista previa.
+- Suite: dotnet 120/120, vitest 44/44, Playwright 70/70 y
+  `git diff --check` limpio.

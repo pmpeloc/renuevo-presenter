@@ -135,6 +135,28 @@ public class ProjectionServiceTests
     }
 
     [Fact]
+    public void ToggleBackground_BringsBackTheLastOne_HoweverItWasRemoved()
+    {
+        var service = new ProjectionService();
+        service.ToggleBackground(); // nunca hubo fondo: no pasa nada
+        Assert.Null(service.State.BackgroundUrl);
+
+        service.SetBackground("/media/x.mp4", "video");
+        service.SetBackground(null, null); // botón "Quitar"
+        service.ToggleBackground();
+        Assert.Equal("/media/x.mp4", service.State.BackgroundUrl);
+        Assert.Equal("video", service.State.BackgroundKind);
+
+        service.ToggleBackground();
+        Assert.Null(service.State.BackgroundUrl);
+
+        service.SetBackground("/media/y.webp", "image");
+        service.SetLive(new LiveItem("Anuncios", "pptx", [new SlideData("", null, "/pptx/h/1.png")])); // lo quita sola
+        service.ToggleBackground();
+        Assert.Equal("/media/y.webp", service.State.BackgroundUrl);
+    }
+
+    [Fact]
     public void HtmlDeckLive_ClearsBackground_AndExposesUrl()
     {
         var service = new ProjectionService();

@@ -79,6 +79,24 @@ for (const [width, height] of [[911, 465], [962, 495], [1366, 716], [800, 420], 
   });
 }
 
+// Reporte del dueño: en la netbook (1366x768) Ajustes obligaba a desplazarse para ver todo.
+// 1366x698 es lo que queda de esa pantalla sin la barra de tareas ni el título de la ventana.
+for (const [width, height] of [[1366, 698], [1366, 768], [1920, 1080]]) {
+  test(`Ajustes entra entera, sin desplazarse, en una ventana de ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto('/operator');
+    await page.locator('[data-settings-btn]').click();
+    const panel = page.locator('[data-settings-panel]');
+    await expect(page.locator('[data-remote-qr]').first()).toBeVisible(); // ya cargó todo su contenido
+    const size = await panel.evaluate((el) => ({ content: el.scrollHeight, shown: el.clientHeight }));
+    expect(size.content).toBeLessThanOrEqual(size.shown);
+    const b = await box(panel);
+    expect(b.y).toBeGreaterThanOrEqual(0);
+    expect(b.y + b.height).toBeLessThanOrEqual(height);
+    await page.screenshot({ path: `test-results/ajustes-${width}x${height}.png` });
+  });
+}
+
 test('en una pantalla grande no cambia nada', async ({ page }) => {
   await page.goto('/operator');
   await expect(page.locator('html')).toHaveCSS('zoom', '1');

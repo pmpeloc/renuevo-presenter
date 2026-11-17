@@ -35,6 +35,28 @@ test('por defecto 1, 2 y 3 cambian entre letras, diapositivas y Biblia', async (
   await expect(page.locator('[data-tab="songs"]')).toHaveCSS('color', orange);
 });
 
+test('los atajos de pantalla negra y EN VIVO ponen y sacan con la misma tecla', async ({ page }) => {
+  await page.goto('/operator');
+  await page.locator('[data-shortcuts-btn]').click();
+  await page.locator('[data-shortcut="black"]').click();
+  await page.keyboard.press('F6');
+  await page.locator('[data-shortcut="outputs"]').click();
+  await page.keyboard.press('F7');
+  await page.locator('[data-shortcuts-close]').click();
+
+  for (let round = 0; round < 2; round++) {
+    await page.keyboard.press('F6');
+    await expect(page.locator('[data-black-btn]')).toHaveCSS('background-color', orange);
+    await page.keyboard.press('F6');
+    await expect(page.locator('[data-black-btn]')).not.toHaveCSS('background-color', orange);
+
+    await page.keyboard.press('F7');
+    await expect(page.locator('[data-outputs-btn]')).not.toHaveCSS('background-color', orange);
+    await page.keyboard.press('F7');
+    await expect(page.locator('[data-outputs-btn]')).toHaveCSS('background-color', orange);
+  }
+});
+
 test('se asigna F2 a "quitar la letra", funciona, se recuerda y se puede sacar', async ({ page }) => {
   await page.goto('/operator');
   await page.locator('[data-shortcuts-btn]').click();

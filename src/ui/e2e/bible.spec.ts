@@ -87,6 +87,18 @@ test('en modo tabla se elige libro por testamento y después capítulo; el modo 
 
   await page.locator('[data-bible-layout="table"]').click();
   await expect(page.locator('[data-book]')).toHaveCount(0);
+  const firstCard = page.locator('[data-verse-card]').first();
+  const cardBefore = (await firstCard.boundingBox())!;
+  await page.locator('[data-book-picker]').click();
+  // la tabla es una ventana encima de todo: no empuja los versículos, y se cierra tocando afuera
+  await expect(page.locator('[data-book-overlay]')).toHaveCSS('position', 'fixed');
+  expect((await firstCard.boundingBox())!.y).toBe(cardBefore.y);
+  const table = (await page.locator('[data-book-table]').boundingBox())!;
+  expect(table.y).toBeGreaterThan(0);
+  expect(table.y + table.height).toBeLessThan(1080);
+  await page.screenshot({ path: 'test-results/bible-table.png' });
+  await page.mouse.click(10, 10);
+  await expect(page.locator('[data-book-table]')).toHaveCount(0);
   await page.locator('[data-book-picker]').click();
   // la versión de prueba solo trae Juan: aparece bajo Nuevo Testamento y no hay sección vacía de Antiguo
   await expect(page.locator('[data-testament="nt"]')).toHaveText('NUEVO TESTAMENTO');
@@ -137,6 +149,39 @@ test('en modo menú los libros quedan siempre a la vista y el libro elegido mues
   await page.locator('[data-bible-layout="list"]').click();
   await expect(page.locator('[data-bible-nav]')).toHaveCount(0);
   await expect(page.locator('[data-book]')).toBeVisible();
+});
+
+test('el tamaño de los cuadros es independiente en cascada, tabla y menú (y del de las canciones)', async ({ page }) => {
+  await page.goto('/operator');
+  const size = page.locator('[data-grid-size]');
+  const columns = async () =>
+    (await page.locator('[data-verse-card]').first().evaluate((el) => getComputedStyle(el.parentElement!).gridTemplateColumns)).split(' ').length;
+  await page.locator('[data-tab="bible"]').click();
+
+  await size.fill('2'); // cascada: cuadros chicos (6 columnas)
+  expect(await columns()).toBe(6);
+  await page.locator('[data-bible-layout="table"]').click();
+  await expect(size).toHaveValue('5'); // la tabla no hereda el de la cascada
+  await size.fill('6'); // tabla: cuadros grandes (2 columnas)
+  expect(await columns()).toBe(2);
+  await page.locator('[data-bible-layout="menu"]').click();
+  await expect(size).toHaveValue('5');
+  await size.fill('4');
+
+  // cada forma conserva el suyo, también después de recargar
+  await page.reload();
+  await page.locator('[data-tab="bible"]').click();
+  await expect(size).toHaveValue('4');
+  expect(await columns()).toBe(4);
+  await page.locator('[data-bible-layout="table"]').click();
+  await expect(size).toHaveValue('6');
+  await page.locator('[data-bible-layout="list"]').click();
+  await expect(size).toHaveValue('2');
+  expect(await columns()).toBe(6);
+
+  // y las canciones siguen con su propio tamaño
+  await page.locator('[data-tab="songs"]').click();
+  await expect(size).toHaveValue('5');
 });
 
 test('la Biblia recuerda versión y pasaje al cambiar de pestaña y al recargar', async ({ page }) => {

@@ -2,7 +2,7 @@ import { For, Show, createEffect, createResource, createSignal, untrack } from '
 import { SlideView } from './SlideView';
 import { post } from './lib/api';
 import { preferredVersion } from './lib/bibles';
-import { bibleTable, gridColumns, setBibleTable } from './lib/prefs';
+import { bibleGridColumns, bibleTable, setBibleTable } from './lib/prefs';
 import { projectionState } from './lib/state';
 
 interface Version {
@@ -276,9 +276,25 @@ export function BibleTab() {
         />
       </div>
 
-      {/* Tabla de libros (de izquierda a derecha, de arriba hacia abajo) y, elegido el libro, sus capítulos */}
+      {/* Tabla de libros (de izquierda a derecha, de arriba hacia abajo) y, elegido el libro, sus
+          capítulos. Es una ventana encima de todo: no empuja ni tapa a medias los versículos. */}
       <Show when={bibleTable() === 1 && pickerOpen()}>
-        <div data-book-table style={{ display: 'flex', 'flex-direction': 'column', gap: '8px', margin: '10px 16px 0 16px', 'max-height': '60%', 'overflow-y': 'auto', background: '#1B1917', border: '1px solid #2B2724', 'border-radius': '10px', padding: '10px 12px', 'flex-shrink': '0' }}>
+        <div
+          data-book-overlay
+          onClick={() => setPickerOpen(false)}
+          style={{ position: 'fixed', inset: '0', background: 'rgba(0,0,0,0.6)', 'z-index': '40', display: 'flex', 'align-items': 'center', 'justify-content': 'center' }}
+        >
+        <div
+          data-book-table
+          onClick={(e) => e.stopPropagation()}
+          style={{ display: 'flex', 'flex-direction': 'column', gap: '8px', 'box-sizing': 'border-box', width: 'min(1040px, 94%)', 'max-height': '90%', 'overflow-y': 'auto', background: '#1B1917', border: '1px solid #38332E', 'border-radius': '14px', padding: '16px 18px', 'box-shadow': '0 20px 60px rgba(0,0,0,0.6)' }}
+        >
+          <div style={{ display: 'flex', 'align-items': 'center', 'justify-content': 'space-between' }}>
+            <span style={{ 'font-size': '16px', 'font-weight': '700' }}>Elegir libro y capítulo</span>
+            <button data-book-close title="Cerrar" style={cell(false)} onClick={() => setPickerOpen(false)}>
+              ✕
+            </button>
+          </div>
           <Show
             when={pickBook() !== null}
             fallback={
@@ -326,6 +342,7 @@ export function BibleTab() {
               </For>
             </div>
           </Show>
+        </div>
         </div>
       </Show>
 
@@ -398,7 +415,7 @@ export function BibleTab() {
           </For>
         </div>
       </Show>
-      <div style={{ display: 'grid', 'grid-template-columns': `repeat(${gridColumns()}, minmax(0, 1fr))`, 'grid-auto-rows': 'max-content', gap: '12px', padding: '14px 16px', 'overflow-y': 'auto', 'align-content': 'start', flex: '1', 'min-width': '0', 'min-height': '0' }}>
+      <div style={{ display: 'grid', 'grid-template-columns': `repeat(${bibleGridColumns()}, minmax(0, 1fr))`, 'grid-auto-rows': 'max-content', gap: '12px', padding: '14px 16px', 'overflow-y': 'auto', 'align-content': 'start', flex: '1', 'min-width': '0', 'min-height': '0' }}>
         <For each={verses() ?? []}>
           {(verse, index) => {
             const isLive = () => isChapterLive() && state()?.slideIndex === index();

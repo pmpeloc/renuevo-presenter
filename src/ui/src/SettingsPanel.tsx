@@ -159,7 +159,7 @@ function PantallasSection(props: { onNeedsRestart: () => void }) {
   };
 
   return (
-    <div style={{ display: 'flex', 'flex-direction': 'column', gap: '10px', 'border-top': '1px solid #2B2724', 'padding-top': '16px' }}>
+    <div style={{ display: 'flex', 'flex-direction': 'column', gap: '10px' }}>
       <span style={{ 'font-size': '13px', 'font-weight': '700', 'letter-spacing': '1.5px', color: '#A39B90' }}>PANTALLAS</span>
       <Show when={info()}>
         <div style={{ display: 'flex', gap: '10px', 'align-items': 'center' }}>
@@ -288,7 +288,8 @@ export function SettingsPanel(props: { onClose: () => void }) {
 
   return (
     <div style={{ position: 'fixed', inset: '0', background: 'rgba(0,0,0,0.6)', 'z-index': '50', display: 'grid', 'place-items': 'center' }}>
-      <div data-settings-panel style={{ width: 'min(560px, 94%)', 'max-height': '90%', 'overflow-y': 'auto', background: '#1B1917', border: '1px solid #38332E', 'border-radius': '14px', padding: '22px', display: 'flex', 'flex-direction': 'column', gap: '18px', color: '#F4F1EC' }}>
+      {/* Ancha y en dos columnas: entra entera en la pantalla sin tener que desplazarse */}
+      <div data-settings-panel style={{ 'box-sizing': 'border-box', width: 'min(1140px, 96%)', 'max-height': '94%', 'overflow-y': 'auto', background: '#1B1917', border: '1px solid #38332E', 'border-radius': '14px', padding: '18px 22px', display: 'flex', 'flex-direction': 'column', gap: '12px', color: '#F4F1EC' }}>
         <div style={{ display: 'flex', 'align-items': 'baseline', gap: '10px' }}>
           <span style={{ 'font-size': '18px', 'font-weight': '700' }}>Ajustes</span>
           <span data-app-version style={{ 'font-size': '13px', color: '#6E675E' }}>v{info()?.version ?? '…'}</span>
@@ -299,6 +300,8 @@ export function SettingsPanel(props: { onClose: () => void }) {
           </Show>
         </div>
 
+        <div style={{ display: 'flex', 'flex-wrap': 'wrap', 'align-items': 'flex-start', gap: '14px 28px' }}>
+        <div style={{ flex: '1 1 440px', 'min-width': '0', display: 'flex', 'flex-direction': 'column', gap: '12px' }}>
         <div style={{ display: 'flex', 'flex-direction': 'column', gap: '8px' }}>
           <span style={{ 'font-size': '13px', 'font-weight': '700', 'letter-spacing': '1.5px', color: '#A39B90' }}>CÓDIGO DE IGLESIA</span>
           <span style={{ 'font-size': '14px', color: '#A39B90' }}>
@@ -323,7 +326,7 @@ export function SettingsPanel(props: { onClose: () => void }) {
           </Show>
         </div>
 
-        <div style={{ display: 'flex', 'flex-direction': 'column', gap: '8px', 'border-top': '1px solid #2B2724', 'padding-top': '16px' }}>
+        <div style={{ display: 'flex', 'flex-direction': 'column', gap: '8px', 'border-top': '1px solid #2B2724', 'padding-top': '12px' }}>
           <span style={{ 'font-size': '13px', 'font-weight': '700', 'letter-spacing': '1.5px', color: '#A39B90' }}>SINCRONIZACIÓN (SUPABASE)</span>
           <span style={{ 'font-size': '14px', color: '#A39B90' }}>
             {info()?.supabaseKeySet
@@ -359,9 +362,7 @@ export function SettingsPanel(props: { onClose: () => void }) {
           </Show>
         </div>
 
-        <PantallasSection onNeedsRestart={() => setNeedsRestart(true)} />
-
-        <div style={{ display: 'flex', 'flex-direction': 'column', gap: '8px', 'border-top': '1px solid #2B2724', 'padding-top': '16px' }}>
+        <div style={{ display: 'flex', 'flex-direction': 'column', gap: '8px', 'border-top': '1px solid #2B2724', 'padding-top': '12px' }}>
           <span style={{ 'font-size': '13px', 'font-weight': '700', 'letter-spacing': '1.5px', color: '#A39B90' }}>ACCESO DESDE LA RED</span>
           <span style={{ 'font-size': '14px', color: '#A39B90' }}>
             Escaneá el QR con el celular (mismo wifi) — funciona aunque cambie la IP de esta computadora:
@@ -372,9 +373,9 @@ export function SettingsPanel(props: { onClose: () => void }) {
                 toDataURL(`${url}/remote`, { width: 180, margin: 1, color: { dark: '#131110', light: '#F4F1EC' } }),
               );
               return (
-                <div style={{ display: 'flex', gap: '14px', 'align-items': 'center', padding: '10px 12px', background: '#131110', border: '1px solid #2B2724', 'border-radius': '10px' }}>
+                <div style={{ display: 'flex', gap: '14px', 'align-items': 'center', padding: '8px 12px', background: '#131110', border: '1px solid #2B2724', 'border-radius': '10px' }}>
                   <Show when={qr()}>
-                    <img data-remote-qr src={qr()!} alt="QR del remoto" style={{ width: '120px', height: '120px', 'border-radius': '8px' }} />
+                    <img data-remote-qr src={qr()!} alt="QR del remoto" style={{ width: '104px', height: '104px', 'border-radius': '8px', 'flex-shrink': '0' }} />
                   </Show>
                   <div style={{ display: 'flex', 'flex-direction': 'column', gap: '4px' }}>
                     <span style={{ 'font-size': '14px', 'font-weight': '600' }}>Remoto: {url}/remote</span>
@@ -385,6 +386,11 @@ export function SettingsPanel(props: { onClose: () => void }) {
               );
             }}
           </For>
+        </div>
+        </div>
+        <div style={{ flex: '1 1 440px', 'min-width': '0' }}>
+          <PantallasSection onNeedsRestart={() => setNeedsRestart(true)} />
+        </div>
         </div>
 
         <div style={{ display: 'flex', 'justify-content': 'flex-end', gap: '8px' }}>

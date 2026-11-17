@@ -70,6 +70,23 @@ public class DeckApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task List_ShowsEveryStoredDeck_EvenIfTheServiceWasCleared()
+    {
+        var id = (await Upload()).GetProperty("id").GetString()!;
+        (await _client.PostAsync(new Uri(_server.BaseUri, "/api/service/clear"), null)).EnsureSuccessStatusCode();
+        // restos que no son presentaciones: una carga a medias y una carpeta sin deck.json
+        Directory.CreateDirectory(Path.Combine(_root, "decks", "upload-a-medias"));
+
+        var list = JsonSerializer.Deserialize<JsonElement>(
+            await _client.GetStringAsync(new Uri(_server.BaseUri, "/api/decks")));
+
+        Assert.Equal(1, list.GetArrayLength());
+        Assert.Equal(id, list[0].GetProperty("id").GetString());
+        Assert.Equal("Las 5 Solas", list[0].GetProperty("title").GetString());
+        Assert.Equal(2, list[0].GetProperty("count").GetInt32());
+    }
+
+    [Fact]
     public async Task Upload_SameContentTwice_GivesSameId()
     {
         Assert.Equal((await Upload()).GetProperty("id").GetString(), (await Upload()).GetProperty("id").GetString());

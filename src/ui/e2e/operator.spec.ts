@@ -30,6 +30,7 @@ test('crear canción, buscarla, agregarla al servicio y proyectarla', async ({ p
   const result = page.locator('[data-result]', { hasText: title });
   await expect(result).toBeVisible();
   await result.locator('[data-add-to-service]').click();
+  await page.locator('[data-service-toggle]').click(); // el servicio es una ventana aparte
 
   const serviceItem = page.locator('[data-service-item]', { hasText: title });
   await expect(serviceItem).toBeVisible();
@@ -90,6 +91,7 @@ test('quitar un ítem y vaciar el servicio', async ({ page }) => {
   await api('service', { kind: 'song', refId: b.id, title: b.title });
 
   await page.goto('/operator');
+  await page.locator('[data-service-toggle]').click();
   const items = page.locator('[data-service-item]');
   await expect(items).toHaveCount(2);
 

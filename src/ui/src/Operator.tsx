@@ -20,15 +20,20 @@ import {
   bibleGridSize,
   gridColumns,
   gridSize,
+  leftList,
   leftWidth,
   rightWidth,
-  servicePercent,
+  serviceOpen,
   setBibleGridSize,
   setGridSize,
+  setLeftList,
   setLeftWidth,
   setRightWidth,
-  setServicePercent,
+  setServiceOpen,
+  setStageCollapsed,
+  stageCollapsed,
 } from './lib/prefs';
+import { ServiceWindow, type ServiceItem } from './ServiceWindow';
 import { actionFor, comboOf, shortcuts, type ShortcutAction } from './lib/shortcuts';
 import { stripRich } from './lib/richText';
 import { matchIndex, splitSlides } from './lib/slides';
@@ -52,11 +57,12 @@ interface SongSummary {
   title: string;
 }
 
-interface ServiceItem {
+// Una presentación guardada en esta compu: PowerPoint (pptx) o HTML (deck)
+interface Presentation {
+  kind: 'pptx' | 'html';
   id: string;
-  kind: string;
-  refId: string | null;
   title: string;
+  count: number;
 }
 
 interface SongRecord {
@@ -205,25 +211,15 @@ export function Operator() {
     stopZoom();
   });
 
-  // --- servicio ---
-  const [confirmClear, setConfirmClear] = createSignal(false);
-  const clearService = () => {
-    if (!confirmClear()) {
-      setConfirmClear(true);
-      setTimeout(() => setConfirmClear(false), 3000);
-      return;
+  // --- servicio (ventana flotante): elegir un ítem lo abre en su pestaña ---
+  const pickServiceItem = (item: ServiceItem) => {
+    if (item.kind === 'song' && item.refId) {
+      setSelectedId(item.refId);
+      setTab('songs');
+    } else if ((item.kind === 'pptx' || item.kind === 'html') && item.refId) {
+      setSelectedPptx({ hash: item.refId, title: item.title, kind: item.kind });
+      setTab('pptx');
     }
-    setConfirmClear(false);
-    void post('service/clear');
-  };
-  const [dragId, setDragId] = createSignal<string | null>(null);
-  const dropOn = (targetId: string) => {
-    const from = dragId();
-    const items = service() ?? [];
-    if (!from || from === targetId) return;
-    const ids = items.map((i) => i.id).filter((id) => id !== from);
-    ids.splice(ids.findIndex((id) => id === targetId), 0, from);
-    void post('service/reorder', { ids });
   };
 
   // --- editor e importación ---
@@ -247,30 +243,58 @@ export function Operator() {
   const [selectedPptx, setSelectedPptx] = createSignal<{ hash: string; title: string; kind: string } | null>(null);
   let pptxInput!: HTMLInputElement;
   let deckInput!: HTMLInputElement;
+  // Diapositivas: todo lo guardado en esta compu, esté o no en el servicio de hoy
+  const [presentations, { refetch: refetchPresentations }] = createResource(async () => {
+    const load = async (url: string, kind: Presentation['kind']): Promise<Presentation[]> => {
+      try {
+        const response = await fetch(url);
+        if (!response.ok) return [];
+        const list = (await response.json()) as { id?: string; hash?: string; title: string; count: number }[];
+        return list.map((p) => ({ kind, id: (p.hash ?? p.id)!, title: p.title, count: p.count }));
+      } catch {
+        return []; // sin PowerPoint instalado esa lista no existe
+      }
+    };
+    return [...(await load('/api/pptx', 'pptx')), ...(await load('/api/decks', 'html'))];
+  });
+  createEffect(() => {
+    void catalogServiceRev(); // lo que se sube (acá o desde otra ventana) entra al servicio: refrescar
+    void refetchPresentations();
+  });
   const uploadPptx = async (file: File) => {
     const form = new FormData();
     form.append('files', file);
-    await fetch('/api/pptx/upload', { method: 'POST', body: form });
+    const response = await fetch('/api/pptx/upload', { method: 'POST', body: form });
+    if (!response.ok) return void window.alert('No se pudo abrir ese PowerPoint.');
+    const { hash } = (await response.json()) as { hash: string };
+    void refetchPresentations();
+    setSelectedPptx({ hash, title: file.name, kind: 'pptx' });
+    setTab('pptx');
   };
 
   const [tab, setTab] = createSignal<'songs' | 'bible' | 'pptx'>('songs');
   const display = () => state()?.display;
 
   // --- columnas que se estiran arrastrando sus bordes (como el panel de medios) ---
-  let leftColumn!: HTMLDivElement;
-  let serviceBox!: HTMLDivElement;
   const clamp = (value: number, min: number, max: number) => Math.round(Math.max(min, Math.min(max, value)));
   const leftResize = dragHandle({ axis: 'x', get: leftWidth, set: (v) => setLeftWidth(clamp(v, 240, 620)) });
   const rightResize = dragHandle({ axis: 'x', sign: -1, get: rightWidth, set: (v) => setRightWidth(clamp(v, 280, 760)) });
-  const serviceResize = dragHandle({
-    axis: 'y',
-    get: () => serviceBox.offsetHeight,
-    // ni SERVICIO ni CANCIONES quedan con menos de 150 px
-    set: (v) => {
-      const total = leftColumn.offsetHeight;
-      setServicePercent(Math.round((clamp(v, 150, Math.max(150, total - 150)) / total) * 1000) / 10);
-    },
+  // estilos armados acá y no en el JSX: Solid aplica los spread de `style` después de las propiedades fijas
+  const listToggle = (active: boolean) => ({
+    flex: '1',
+    height: '38px',
+    border: 'none',
+    background: active ? 'rgba(255,106,26,0.2)' : 'transparent',
+    color: active ? '#FF6A1A' : '#A39B90',
+    'font-size': '14px',
+    'font-weight': '700',
+    cursor: 'pointer',
+    'font-family': 'inherit',
   });
+  const smallButton = { ...button, height: '40px', padding: '0 10px', 'font-size': '13px', 'flex-shrink': '0' };
+  const smallButtonMuted = { ...smallButton, color: '#A39B90' };
+  const addButton = { ...button, flex: '1', height: '38px', padding: '0 8px', border: '1px dashed #4A443D', background: 'transparent', color: '#A39B90', 'font-size': '13px' };
+  const serviceButton = () => (serviceOpen() ? activeButton : { ...button, color: '#A39B90' });
   // línea de 1 px con una zona de agarre más ancha encima
   const columnSplitter = { position: 'relative', width: '1px', 'flex-shrink': '0', background: '#2B2724' } as const;
   const columnGrip = { position: 'absolute', top: '0', bottom: '0', left: '-4px', width: '9px', cursor: 'ew-resize', 'z-index': '2', 'touch-action': 'none' } as const;
@@ -300,6 +324,14 @@ export function Operator() {
         </Show>
         <div style={{ flex: '1' }}></div>
         <span style={{ 'font-size': '30px', 'font-weight': '700', 'font-variant-numeric': 'tabular-nums' }}>{now()}</span>
+        <button
+          data-service-toggle
+          title="Abre o cierra la ventana del servicio (queda encima y se puede mover)"
+          style={serviceButton()}
+          onClick={() => setServiceOpen(serviceOpen() ? 0 : 1)}
+        >
+          Servicio{(service()?.length ?? 0) > 0 ? ` · ${service()!.length}` : ''}
+        </button>
         <button data-shortcuts-btn title="Atajos de teclado" style={{ ...button, color: '#A39B90' }} onClick={() => setShortcutsOpen(true)}>
           Atajos
         </button>
@@ -324,135 +356,68 @@ export function Operator() {
 
       {/* Tres columnas */}
       <div style={{ flex: '1', display: 'flex', 'min-height': '0' }}>
-        {/* Izquierda: SERVICIO + buscador */}
-        <div ref={leftColumn} data-left-column style={{ width: `${leftWidth()}px`, 'flex-shrink': '0', display: 'flex', 'flex-direction': 'column' }}>
-          <div ref={serviceBox} data-service-box style={{ height: `${servicePercent()}%`, 'min-height': '0', overflow: 'hidden', display: 'flex', 'flex-direction': 'column' }}>
-          <div style={{ display: 'flex', 'align-items': 'center', 'justify-content': 'space-between', padding: '14px 16px 8px 16px' }}>
-            <span style={sectionLabel}>SERVICIO</span>
-            <button data-clear-service style={{ ...button, height: '30px', padding: '0 10px', 'font-size': '13px', color: confirmClear() ? '#FF6A1A' : '#A39B90' }} onClick={clearService}>
-              {confirmClear() ? '¿Vaciar todo?' : 'Vaciar'}
+        {/* Izquierda: un botón cambia entre la lista de canciones y la de diapositivas (pptx y html) */}
+        <div data-left-column style={{ width: `${leftWidth()}px`, 'flex-shrink': '0', display: 'flex', 'flex-direction': 'column' }}>
+          <div style={{ display: 'flex', margin: '12px 10px 8px 10px', border: '1px solid #38332E', 'border-radius': '10px', overflow: 'hidden', 'flex-shrink': '0' }}>
+            <button data-left-list="songs" style={listToggle(leftList() === 0)} onClick={() => setLeftList(0)}>
+              Canciones
             </button>
-          </div>
-          <div style={{ display: 'flex', 'flex-direction': 'column', gap: '4px', padding: '4px 10px', 'overflow-y': 'auto', flex: '1', 'min-height': '0' }}>
-            <For each={service() ?? []}>
-              {(item) => {
-                const live = () => item.refId !== null && item.refId === state()?.itemId;
-                return (
-                  <div
-                    data-service-item
-                    draggable={true}
-                    onDragStart={() => setDragId(item.id)}
-                    onDragOver={(e) => e.preventDefault()}
-                    onDrop={() => dropOn(item.id)}
-                    onClick={() => {
-                      if (item.kind === 'song' && item.refId) {
-                        setSelectedId(item.refId);
-                        setTab('songs');
-                      } else if ((item.kind === 'pptx' || item.kind === 'html') && item.refId) {
-                        setSelectedPptx({ hash: item.refId, title: item.title, kind: item.kind });
-                        setTab('pptx');
-                      }
-                    }}
-                    style={{
-                      display: 'flex',
-                      'align-items': 'center',
-                      gap: '10px',
-                      'min-height': '46px',
-                      padding: '0 10px',
-                      'border-radius': '9px',
-                      background: live() ? 'rgba(255,106,26,0.12)' : '#1B1917',
-                      border: live() ? '1px solid rgba(255,106,26,0.4)' : '1px solid transparent',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    <span style={{ flex: '1', 'font-size': '15px', 'font-weight': live() ? '600' : '500', color: live() ? '#FFB98C' : '#F4F1EC', overflow: 'hidden', 'text-overflow': 'ellipsis', 'white-space': 'nowrap' }}>
-                      {item.title}
-                    </span>
-                    <button
-                      data-remove-item
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        void fetch(`/api/service/${item.id}`, { method: 'DELETE' });
-                      }}
-                      style={{ background: 'none', border: 'none', color: '#8A8279', cursor: 'pointer', 'font-size': '16px', 'font-family': 'inherit' }}
-                    >
-                      ×
-                    </button>
-                  </div>
-                );
-              }}
-            </For>
-          </div>
-          <div style={{ padding: '10px 10px 0 10px' }}>
-            <button data-add-pptx onClick={() => pptxInput.click()} style={{ ...button, width: '100%', height: '42px', border: '1px dashed #4A443D', background: 'transparent', color: '#A39B90', 'font-size': '14px' }}>
-              + Agregar PPTX
+            <button data-left-list="slides" style={listToggle(leftList() === 1)} onClick={() => setLeftList(1)}>
+              Diapositivas
             </button>
-            <input
-              ref={pptxInput}
-              type="file"
-              accept=".pptx"
-              style={{ display: 'none' }}
-              onChange={(e) => {
-                if (e.currentTarget.files?.[0]) void uploadPptx(e.currentTarget.files[0]);
-                e.currentTarget.value = '';
-              }}
-            />
-            <button data-add-deck onClick={() => deckInput.click()} style={{ ...button, width: '100%', height: '42px', 'margin-top': '8px', border: '1px dashed #4A443D', background: 'transparent', color: '#A39B90', 'font-size': '14px' }}>
-              + Agregar presentación HTML (carpeta)
-            </button>
-            <input
-              ref={deckInput}
-              data-deck-input
-              type="file"
-              {...{ webkitdirectory: true }}
-              style={{ display: 'none' }}
-              onChange={async (e) => {
-                const input = e.currentTarget;
-                const result = await uploadDeck(Array.from(input.files ?? []));
-                input.value = '';
-                if ('error' in result) {
-                  window.alert(result.error);
-                  return;
-                }
-                // queda abierta en Presentaciones; sale en vivo recién cuando el operador hace clic
-                setSelectedPptx({ hash: result.id, title: result.title, kind: 'html' });
-                setTab('pptx');
-              }}
-            />
-          </div>
           </div>
 
-          <div style={{ position: 'relative', 'margin-top': '14px', 'border-top': '1px solid #2B2724', display: 'flex', 'flex-direction': 'column', flex: '1', 'min-height': '0' }}>
-            {/* borde entre SERVICIO y CANCIONES: arrastrar para repartir el alto */}
-            <div
-              data-service-resize
-              title="Arrastrá para agrandar o achicar"
-              {...serviceResize}
-              style={{ position: 'absolute', top: '-5px', left: '0', right: '0', height: '9px', cursor: 'ns-resize', 'z-index': '2', display: 'flex', 'justify-content': 'center', 'align-items': 'center', 'touch-action': 'none' }}
-            >
-              <div style={{ width: '44px', height: '4px', 'border-radius': '2px', background: '#4A443D' }}></div>
-            </div>
-            <div style={{ display: 'flex', 'align-items': 'center', 'justify-content': 'space-between', padding: '14px 16px 8px 16px' }}>
-              <span style={sectionLabel}>CANCIONES</span>
-              <div style={{ display: 'flex', gap: '6px' }}>
-                <button data-open-import style={{ ...button, height: '30px', padding: '0 10px', 'font-size': '13px', color: '#A39B90' }} onClick={() => setImportOpen(true)}>
-                  Importar
-                </button>
-                <button data-new-song style={{ ...button, height: '30px', padding: '0 10px', 'font-size': '13px' }} onClick={() => setEditor({})}>
-                  + Nueva
-                </button>
-              </div>
-            </div>
-            <div style={{ padding: '0 10px' }}>
+          {/* siempre montados: se abren desde los botones de la lista de diapositivas */}
+          <input
+            ref={pptxInput}
+            data-pptx-input
+            type="file"
+            accept=".pptx"
+            style={{ display: 'none' }}
+            onChange={(e) => {
+              const file = e.currentTarget.files?.[0];
+              e.currentTarget.value = '';
+              if (file) void uploadPptx(file);
+            }}
+          />
+          <input
+            ref={deckInput}
+            data-deck-input
+            type="file"
+            {...{ webkitdirectory: true }}
+            style={{ display: 'none' }}
+            onChange={async (e) => {
+              const input = e.currentTarget;
+              const result = await uploadDeck(Array.from(input.files ?? []));
+              input.value = '';
+              if ('error' in result) {
+                window.alert(result.error);
+                return;
+              }
+              void refetchPresentations();
+              // queda abierta en Presentaciones; sale en vivo recién cuando el operador hace clic
+              setSelectedPptx({ hash: result.id, title: result.title, kind: 'html' });
+              setTab('pptx');
+            }}
+          />
+
+          <Show when={leftList() === 0}>
+            <div style={{ display: 'flex', gap: '6px', padding: '0 10px 8px 10px', 'flex-shrink': '0' }}>
               <input
                 data-search
                 placeholder="Buscar canción…"
                 value={query()}
                 onInput={(e) => setQuery(e.currentTarget.value)}
-                style={{ width: '100%', 'box-sizing': 'border-box', height: '44px', background: '#1E1B18', border: '1px solid #38332E', 'border-radius': '10px', color: '#F4F1EC', 'font-size': '15px', padding: '0 12px', 'font-family': 'inherit' }}
+                style={{ flex: '1', 'min-width': '0', 'box-sizing': 'border-box', height: '40px', background: '#1E1B18', border: '1px solid #38332E', 'border-radius': '10px', color: '#F4F1EC', 'font-size': '15px', padding: '0 12px', 'font-family': 'inherit' }}
               />
+              <button data-open-import title="Importar canciones" style={smallButtonMuted} onClick={() => setImportOpen(true)}>
+                Importar
+              </button>
+              <button data-new-song title="Canción nueva" style={smallButton} onClick={() => setEditor({})}>
+                + Nueva
+              </button>
             </div>
-            <div style={{ display: 'flex', 'flex-direction': 'column', gap: '2px', padding: '8px 10px', 'overflow-y': 'auto', flex: '1' }}>
+            <div style={{ display: 'flex', 'flex-direction': 'column', gap: '2px', padding: '0 10px 8px 10px', 'overflow-y': 'auto', flex: '1', 'min-height': '0' }}>
               <For each={results() ?? []}>
                 {(song) => (
                   <div
@@ -467,6 +432,7 @@ export function Operator() {
                       'border-radius': '9px',
                       background: selectedId() === song.id ? '#211E1B' : 'transparent',
                       cursor: 'pointer',
+                      'flex-shrink': '0',
                     }}
                   >
                     <span style={{ flex: '1', 'font-size': '15px', 'font-weight': '500', overflow: 'hidden', 'text-overflow': 'ellipsis', 'white-space': 'nowrap' }}>{song.title}</span>
@@ -485,18 +451,86 @@ export function Operator() {
                 )}
               </For>
             </div>
-            <Show when={syncLabel()}>
-              <div style={{ padding: '8px 16px', 'border-top': '1px solid #2B2724', display: 'flex', 'align-items': 'center', gap: '8px' }}>
-                <div style={{ width: '8px', height: '8px', 'border-radius': '50%', 'flex-shrink': '0', background: currentSyncStatus()!.offline ? '#8A8279' : '#6FBF73' }}></div>
-                <span data-sync-label style={{ flex: '1', 'font-size': '13px', color: '#A39B90', overflow: 'hidden', 'text-overflow': 'ellipsis', 'white-space': 'nowrap' }}>{syncLabel()}</span>
-                <Show when={(currentSyncStatus()?.conflicts ?? 0) > 0}>
-                  <button data-conflicts-btn onClick={() => setConflictsOpen(true)} style={{ background: 'rgba(255,106,26,0.15)', border: '1px solid rgba(255,106,26,0.45)', 'border-radius': '999px', color: '#FFB98C', 'font-size': '12px', 'font-weight': '700', padding: '4px 10px', cursor: 'pointer', 'font-family': 'inherit' }}>
-                    {currentSyncStatus()!.conflicts} conflicto{currentSyncStatus()!.conflicts > 1 ? 's' : ''}
-                  </button>
-                </Show>
-              </div>
-            </Show>
-          </div>
+          </Show>
+
+          <Show when={leftList() === 1}>
+            <div style={{ display: 'flex', gap: '6px', padding: '0 10px 8px 10px', 'flex-shrink': '0' }}>
+              <button data-add-pptx style={addButton} onClick={() => pptxInput.click()}>
+                + PowerPoint
+              </button>
+              <button data-add-deck title="Elegí la carpeta de la presentación HTML" style={addButton} onClick={() => deckInput.click()}>
+                + HTML (carpeta)
+              </button>
+            </div>
+            <div data-presentations style={{ display: 'flex', 'flex-direction': 'column', gap: '2px', padding: '0 10px 8px 10px', 'overflow-y': 'auto', flex: '1', 'min-height': '0' }}>
+              <Show when={presentations() && presentations()!.length === 0}>
+                <span style={{ 'font-size': '13px', color: '#6E675E', padding: '8px 6px', 'line-height': '1.5' }}>
+                  Todavía no hay diapositivas. Agregá un PowerPoint o una presentación HTML con los botones de arriba.
+                </span>
+              </Show>
+              {/* cada tipo en su grupo, la más nueva primero */}
+              <For each={[['pptx', 'POWERPOINT'], ['html', 'HTML']] as const}>
+                {([kind, label]) => (
+                  <Show when={(presentations() ?? []).some((p) => p.kind === kind)}>
+                    <span data-presentation-group={kind} style={{ 'font-size': '11px', 'font-weight': '700', 'letter-spacing': '1.5px', color: '#A39B90', padding: '8px 6px 4px 6px', 'flex-shrink': '0' }}>{label}</span>
+                    <For each={(presentations() ?? []).filter((p) => p.kind === kind)}>
+                      {(item) => (
+                        <div
+                          data-presentation={item.kind}
+                          title={item.title}
+                          onClick={() => {
+                            setSelectedPptx({ hash: item.id, title: item.title, kind: item.kind });
+                            setTab('pptx');
+                          }}
+                          style={{
+                            display: 'flex',
+                            'align-items': 'center',
+                            gap: '10px',
+                            'min-height': '44px',
+                            padding: '0 10px',
+                            'border-radius': '9px',
+                            background: selectedPptx()?.hash === item.id ? '#211E1B' : 'transparent',
+                            cursor: 'pointer',
+                            'flex-shrink': '0',
+                          }}
+                        >
+                          {/* la primera diapositiva: se reconoce aunque el nombre no diga nada */}
+                          <Show when={item.kind === 'pptx'}>
+                            <img src={`/pptx/${item.id}/1.png`} alt="" loading="lazy" style={{ width: '50px', height: '28px', 'object-fit': 'cover', 'border-radius': '4px', 'flex-shrink': '0', background: '#131110' }} />
+                          </Show>
+                          <span style={{ flex: '1', 'font-size': '15px', 'font-weight': '500', overflow: 'hidden', 'text-overflow': 'ellipsis', 'white-space': 'nowrap' }}>{item.title}</span>
+                          <span title="Cantidad de diapositivas" style={{ 'font-size': '12px', color: '#6E675E', 'flex-shrink': '0' }}>{item.count}</span>
+                          <button
+                            data-add-to-service
+                            title="Agregar al servicio"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void post('service', { kind: item.kind, refId: item.id, title: item.title });
+                            }}
+                            style={{ background: 'none', border: 'none', color: '#A39B90', cursor: 'pointer', 'font-size': '18px', 'font-family': 'inherit' }}
+                          >
+                            +
+                          </button>
+                        </div>
+                      )}
+                    </For>
+                  </Show>
+                )}
+              </For>
+            </div>
+          </Show>
+
+          <Show when={syncLabel()}>
+            <div style={{ padding: '8px 16px', 'border-top': '1px solid #2B2724', display: 'flex', 'align-items': 'center', gap: '8px', 'flex-shrink': '0' }}>
+              <div style={{ width: '8px', height: '8px', 'border-radius': '50%', 'flex-shrink': '0', background: currentSyncStatus()!.offline ? '#8A8279' : '#6FBF73' }}></div>
+              <span data-sync-label style={{ flex: '1', 'font-size': '13px', color: '#A39B90', overflow: 'hidden', 'text-overflow': 'ellipsis', 'white-space': 'nowrap' }}>{syncLabel()}</span>
+              <Show when={(currentSyncStatus()?.conflicts ?? 0) > 0}>
+                <button data-conflicts-btn onClick={() => setConflictsOpen(true)} style={{ background: 'rgba(255,106,26,0.15)', border: '1px solid rgba(255,106,26,0.45)', 'border-radius': '999px', color: '#FFB98C', 'font-size': '12px', 'font-weight': '700', padding: '4px 10px', cursor: 'pointer', 'font-family': 'inherit' }}>
+                  {currentSyncStatus()!.conflicts} conflicto{currentSyncStatus()!.conflicts > 1 ? 's' : ''}
+                </button>
+              </Show>
+            </div>
+          </Show>
         </div>
 
         <div style={columnSplitter}>
@@ -704,8 +738,19 @@ export function Operator() {
             </div>
             <div style={{ height: '10px' }}></div>
           </Show>
-          <span style={sectionLabel}>ESCENARIO</span>
-          <div style={{ position: 'relative', 'aspect-ratio': '16/9', background: '#000000', 'border-radius': '10px', border: '1px solid #38332E', display: 'flex', 'flex-direction': 'column', gap: '6px', padding: '28px 12px 10px', overflow: 'hidden' }}>
+          <div style={{ display: 'flex', 'align-items': 'center', 'justify-content': 'space-between' }}>
+            <span style={sectionLabel}>ESCENARIO</span>
+            <button
+              data-stage-toggle
+              title="Minimiza o vuelve a mostrar la vista previa del escenario (la salida al escenario no cambia)"
+              onClick={() => setStageCollapsed(stageCollapsed() ? 0 : 1)}
+              style={{ background: 'none', border: 'none', color: '#A39B90', cursor: 'pointer', 'font-size': '12px', 'font-weight': '700', 'font-family': 'inherit', padding: '2px 0' }}
+            >
+              {stageCollapsed() ? 'Mostrar ▾' : 'Minimizar ▴'}
+            </button>
+          </div>
+          <Show when={!stageCollapsed()}>
+          <div data-stage-preview style={{ position: 'relative', 'aspect-ratio': '16/9', background: '#000000', 'border-radius': '10px', border: '1px solid #38332E', display: 'flex', 'flex-direction': 'column', gap: '6px', padding: '28px 12px 10px', overflow: 'hidden' }}>
             <span style={{ position: 'absolute', top: '8px', right: '12px', 'font-size': '13px', 'font-weight': '700', color: '#FF6A1A', 'font-variant-numeric': 'tabular-nums', 'z-index': '1' }}>{now()}</span>
             <Show when={state()?.slides[state()!.slideIndex]?.image}>
               <img src={state()!.slides[state()!.slideIndex]!.image!} alt="" style={{ position: 'absolute', inset: '0', width: '100%', height: '100%', 'object-fit': 'contain' }} />
@@ -725,10 +770,15 @@ export function Operator() {
               </div>
             </Show>
           </div>
+          </Show>
         </div>
       </div>
 
       <MediaPanel />
+
+      <Show when={serviceOpen()}>
+        <ServiceWindow items={service() ?? []} onPick={pickServiceItem} onClose={() => setServiceOpen(0)} />
+      </Show>
 
       <Show when={editor()}>
         <SongEditor

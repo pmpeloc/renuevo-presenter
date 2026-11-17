@@ -25,6 +25,19 @@ public class AppUpdaterTests
     }
 
     [Fact]
+    public void Splash_OnlyMentionsUpdates_WhenThereIsOne_OrTheCheckIsSlow()
+    {
+        // el chequeo normal de cada arranque (~4 s) no muestra ningún cartel
+        Assert.Equal("", AppUpdater.StatusText(UpdatePhase.Checking, null, 0));
+        Assert.Equal("", AppUpdater.StatusText(UpdatePhase.Checking, null, 5_000));
+        Assert.Equal("", AppUpdater.StatusText(UpdatePhase.Done, null, 3_000));
+        // hay versión nueva: se avisa enseguida
+        Assert.Equal("Descargando la versión 0.1.30…", AppUpdater.StatusText(UpdatePhase.Downloading, "0.1.30", 1_000));
+        // conexión lenta: se explica por qué todavía no abrió
+        Assert.Equal("Buscando actualizaciones…", AppUpdater.StatusText(UpdatePhase.Checking, null, 6_000));
+    }
+
+    [Fact]
     public void Splash_DoesNotWait_WhenThereIsNothingToDo()
     {
         Assert.False(AppUpdater.SplashShouldWait(UpdatePhase.Done, 0));

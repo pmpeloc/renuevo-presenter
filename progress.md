@@ -589,3 +589,24 @@ encontradas al revisar una captura y no por los tests, que solo miraban
   decodificado). El operador lo ve igual en su vista previa.
 - Suite: dotnet 120/120, vitest 44/44, Playwright 70/70 y
   `git diff --check` limpio.
+
+## Feature: lista de diapositivas, servicio flotante y escenario minimizable (2026-11-17)
+
+- **Diapositivas**: la columna izquierda tiene un botón Canciones /
+  Diapositivas. La segunda lista todo lo guardado en la compu, esté o no en
+  el servicio: PowerPoint y HTML en grupos separados, lo más nuevo primero,
+  con "+" para sumarlo al servicio (`GET /api/pptx`, `GET /api/decks`). El
+  nombre de un pptx se guarda en `title.txt` junto a sus imágenes; los
+  subidos antes lo toman del servicio la primera vez que se listan y, si ya
+  no estaban ahí, figuran como "Presentación abc123" (se reconocen por la
+  miniatura de su primera diapositiva).
+- **Servicio**: dejó la columna y es una ventana flotante no modal
+  (`ServiceWindow.tsx`), que se abre con el botón "Servicio · N" de la barra
+  superior, se mueve desde su título y se estira desde su esquina. Abierta o
+  cerrada, posición y tamaño se recuerdan por compu. Arranca cerrada.
+- **Escenario**: su vista previa se minimiza / muestra con un botón.
+- **Splash**: "Buscando actualizaciones…" ya no aparece en cada arranque;
+  solo si el chequeo tarda más de 6 s. "Descargando la versión X…" aparece
+  cuando de verdad hay una versión nueva.
+- Suite: dotnet 122/122, vitest 44/44, Playwright 73/73 y
+  `git diff --check` limpio.

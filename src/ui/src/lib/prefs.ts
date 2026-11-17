@@ -48,8 +48,18 @@ export const bibleGridColumns = () => 8 - bibleGridSize();
 // Columnas del operador: se estiran o achican arrastrando sus bordes
 export const [leftWidth, setLeftWidth] = persisted('renuevo-left-width', 350);
 export const [rightWidth, setRightWidth] = persisted('renuevo-right-width', 360);
-// Alto de SERVICIO dentro de la columna izquierda, en % (el resto es CANCIONES)
-export const [servicePercent, setServicePercent] = persisted('renuevo-service-percent', 50);
+// Lista de la columna izquierda: 0 = canciones, 1 = diapositivas (pptx y html)
+export const [leftList, setLeftList] = persisted('renuevo-left-list', 0);
+
+// Ventana flotante del SERVICIO: abierta (1) o cerrada (0), posición (-1 = todavía sin mover) y tamaño
+export const [serviceOpen, setServiceOpen] = persisted('renuevo-service-open', 0);
+export const [serviceX, setServiceX] = persisted('renuevo-service-x', -1);
+export const [serviceY, setServiceY] = persisted('renuevo-service-y', -1);
+export const [serviceWidth, setServiceWidth] = persisted('renuevo-service-width', 340);
+export const [serviceHeight, setServiceHeight] = persisted('renuevo-service-height', 320);
+
+// Vista previa del ESCENARIO minimizada (1): queda solo la salida pública
+export const [stageCollapsed, setStageCollapsed] = persisted('renuevo-stage-collapsed', 0);
 
 // Remoto: alto en px de la lista de canciones / fondos (0 = oculta)
 export const [remoteListHeight, setRemoteListHeight] = persisted('renuevo-remote-list', 220);

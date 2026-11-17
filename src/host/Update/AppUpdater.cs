@@ -38,10 +38,13 @@ public sealed class AppUpdater(string? updateUrlOverride)
     /// <summary>Versión que se está descargando al arrancar, para mostrarla en el splash.</summary>
     public string? StartupTarget { get; private set; }
 
-    public string StatusText => Phase switch
+    /// <summary>Lo que el splash le cuenta al operador. El chequeo de cada arranque (~4 s) no se
+    /// anuncia: solo se avisa cuando de verdad hay una versión nueva bajando, o cuando el
+    /// chequeo se demora (conexión lenta) y hay que explicar por qué la app todavía no abrió.</summary>
+    public static string StatusText(UpdatePhase phase, string? target, long elapsedMs) => phase switch
     {
-        UpdatePhase.Checking => "Buscando actualizaciones…",
-        UpdatePhase.Downloading => $"Descargando la versión {StartupTarget}…",
+        UpdatePhase.Checking when elapsedMs >= 6_000 => "Buscando actualizaciones…",
+        UpdatePhase.Downloading => $"Descargando la versión {target}…",
         _ => "",
     };
 

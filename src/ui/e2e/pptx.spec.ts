@@ -34,12 +34,28 @@ test('subir un pptx lo agrega al servicio y se proyecta por diapositivas', async
   expect(count).toBe(3);
 
   await page.goto('/operator');
+  await page.locator('[data-service-toggle]').click(); // el servicio es una ventana aparte
   const item = page.locator('[data-service-item]', { hasText: 'Anuncios E2E.pptx' });
   await expect(item).toBeVisible();
   await item.click();
 
   const cards = page.locator('[data-pptx-card]');
   await expect(cards).toHaveCount(3);
+
+  // también queda guardado en "Diapositivas", aunque se vacíe el servicio: se abre desde ahí
+  await api('service/clear');
+  await expect(item).toHaveCount(0);
+  await page.locator('[data-tab="songs"]').click();
+  await page.locator('[data-left-list="slides"]').click();
+  await expect(page.locator('[data-presentation-group="pptx"]')).toHaveText('POWERPOINT');
+  // (corridas anteriores dejan otros con el mismo nombre: el más nuevo va primero)
+  const stored = page.locator('[data-presentation="pptx"]', { hasText: 'Anuncios E2E.pptx' }).first();
+  await expect(stored).toBeVisible();
+  await stored.click();
+  await expect(cards).toHaveCount(3);
+  // y con su "+" vuelve al servicio
+  await stored.locator('[data-add-to-service]').click();
+  await expect(item).toBeVisible();
   await cards.nth(1).click();
   await expect(page.locator('[data-live-pill]')).toContainText('Anuncios E2E.pptx · 2/3');
   await expect(cards.nth(1).locator('[data-live-chip]')).toBeVisible();

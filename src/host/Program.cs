@@ -217,7 +217,7 @@ internal static class Program
             var elapsed = Environment.TickCount64 - splashStart;
             if (elapsed < 2000 || Update.AppUpdater.SplashShouldWait(updater.Phase, elapsed))
             {
-                splash.SetStatus(updater.StatusText);
+                splash.SetStatus(Update.AppUpdater.StatusText(updater.Phase, updater.StartupTarget, elapsed));
                 return;
             }
             splashTimer.Stop();

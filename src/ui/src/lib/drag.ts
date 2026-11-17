@@ -1,5 +1,27 @@
 import { uiZoom } from './zoom';
 
+/** Mover algo arrastrándolo (la barra de título de una ventana flotante). Posiciones en px de interfaz. */
+export function dragMove(options: { get: () => { x: number; y: number }; set: (x: number, y: number) => void }) {
+  let start: { x: number; y: number; left: number; top: number } | null = null;
+  return {
+    onPointerDown: (event: PointerEvent & { currentTarget: HTMLElement }) => {
+      if ((event.target as HTMLElement).closest('button')) return; // los botones de la barra siguen siendo botones
+      event.currentTarget.setPointerCapture(event.pointerId);
+      const at = options.get();
+      start = { x: event.clientX, y: event.clientY, left: at.x, top: at.y };
+    },
+    onPointerMove: (event: PointerEvent) => {
+      if (start) options.set(start.left + (event.clientX - start.x) / uiZoom(), start.top + (event.clientY - start.y) / uiZoom());
+    },
+    onPointerUp: () => {
+      start = null;
+    },
+    onPointerCancel: () => {
+      start = null;
+    },
+  };
+}
+
 /**
  * Manija para estirar o achicar algo arrastrando (mouse o dedo). Devuelve los handlers de
  * puntero para esparcir en el elemento, que además necesita `touch-action: none`.

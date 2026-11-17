@@ -43,6 +43,7 @@ test('subir una carpeta HTML, proyectarla y verla en la vista moderador', async 
 
   await page.goto('/operator');
   await page.locator('[data-deck-input]').setInputFiles(folder);
+  await page.locator('[data-service-toggle]').click(); // el servicio es una ventana aparte
   const item = page.locator('[data-service-item]', { hasText: 'Deck E2E' });
   await expect(item).toBeVisible();
   // al terminar la carga ya se ven las diapositivas, pero nada sale en vivo sin clic del operador

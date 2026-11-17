@@ -434,6 +434,7 @@ public sealed class AppServer : IAsyncDisposable
     private sealed record BackgroundRequest(string? MediaId);
     private sealed record HevcRequest(bool Supported);
     private sealed record PptxLiveRequest(string Hash, string Title, int? Index);
+    private const string TitleFile = "title.txt";
 
     private static void MapPptx(WebApplication app, PptxOptions pptx, ProjectionService projection, ServiceStore service)
     {
@@ -475,9 +476,32 @@ public sealed class AppServer : IAsyncDisposable
             var count = Directory.Exists(stillsDir)
                 ? Directory.GetFiles(stillsDir, "*.png").Length
                 : await pptx.Controller.ExportStillsAsync(finalPath, stillsDir);
-            service.Add("pptx", hash, Path.GetFileName(file.FileName));
+            var title = Path.GetFileName(file.FileName);
+            File.WriteAllText(Path.Combine(stillsDir, TitleFile), title); // el nombre para la lista de diapositivas
+            service.Add("pptx", hash, title);
             return Results.Ok(new { hash, count });
         });
+
+        // Todos los pptx guardados en esta compu (estén o no en el servicio), el más nuevo primero.
+        app.MapGet("/api/pptx", () => new DirectoryInfo(pptx.PptxDir).GetDirectories()
+            .Where(dir => File.Exists(Path.Combine(pptx.PptxDir, $"{dir.Name}.pptx")))
+            .OrderByDescending(dir => dir.CreationTimeUtc)
+            .Select(dir =>
+            {
+                var titlePath = Path.Combine(dir.FullName, TitleFile);
+                if (!File.Exists(titlePath)
+                    && service.List().FirstOrDefault(i => i.Kind == "pptx" && i.RefId == dir.Name) is { } item)
+                {
+                    // subido antes de que existiera esta lista: su nombre solo está en el servicio
+                    File.WriteAllText(titlePath, item.Title);
+                }
+                return new
+                {
+                    hash = dir.Name,
+                    title = File.Exists(titlePath) ? File.ReadAllText(titlePath) : $"Presentación {dir.Name[..Math.Min(6, dir.Name.Length)]}",
+                    count = dir.GetFiles("*.png").Length,
+                };
+            }));
 
         app.MapGet("/api/pptx/{hash}", (string hash) =>
         {
@@ -582,6 +606,17 @@ public sealed class AppServer : IAsyncDisposable
             service.Add("html", id, title);
             return Results.Ok(new { id, count = notes.Count });
         });
+
+        // Todas las presentaciones HTML guardadas en esta compu (estén o no en el servicio), la más nueva primero.
+        app.MapGet("/api/decks", () => new DirectoryInfo(decksDir).GetDirectories()
+            .Select(dir => (dir, meta: Path.Combine(dir.FullName, "deck.json")))
+            .Where(d => File.Exists(d.meta))
+            .OrderByDescending(d => d.dir.CreationTimeUtc)
+            .Select(d =>
+            {
+                var meta = JsonSerializer.Deserialize<DeckMeta>(File.ReadAllText(d.meta), JsonSerializerOptions.Web)!;
+                return new { id = d.dir.Name, title = meta.Title, count = meta.Notes.Count };
+            }));
 
         app.MapPost("/api/projection/deck", async (DeckLiveRequest request) =>
         {

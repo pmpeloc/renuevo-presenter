@@ -379,3 +379,23 @@ de verificación ejecutada en la sesión.
   no inyecta ni engancha teclas; un monitor de teclado de 15 min con la app
   abierta no registró ninguna coma (ni de hardware ni inyectada). Sin
   reproducir todavía; falta saber en qué compu/teclado ocurre.
+
+## Feature: remoto independiente de la compu, letras y subida desde el celular (2026-11-17)
+
+- Pedido del dueño. Con una presentación (HTML o pptx) del que predica y la
+  compu proyectando otra cosa (versículo, letra), las flechas ‹ › del celular
+  movían lo que puso la compu y la presentación quedaba "tildada". Ahora
+  `step()` en `RemoteView`: fuera del aire, las flechas avanzan/retroceden SU
+  presentación y la devuelven al aire (igual que tocar una miniatura).
+- Remoto → CANCIONES: botón "+ Letra" abre el mismo `SongEditor`; la lista
+  se refresca sola con `catalogSongsRev`.
+- Remoto → SUBIR: sube videos/imágenes del celular a los medios de la compu
+  con progreso (XHR).
+- Bug de raíz encontrado al probarlo: los formularios cortaban a 128 MB
+  (límite por defecto de ASP.NET) y un video grande fallaba con 500, también
+  desde la compu. `FormOptions.MultipartBodyLengthLimit` sin tope.
+- Suite: dotnet 109/109, vitest 18/18, Playwright 34/34 y
+  `git diff --check` limpio.
+- Visto y no tocado: en el remoto, "Siguiente" está pensado naranja y más
+  ancho, pero Solid aplica el spread `...bigButton` después de las
+  propiedades fijas y las pisa (ya pasaba antes de este cambio).

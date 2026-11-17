@@ -160,6 +160,19 @@ public class MediaApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Upload_BiggerThanTheDefaultFormLimit_IsAccepted()
+    {
+        // un video del celular supera fácil los 128 MB que ASP.NET admite por defecto en un formulario
+        var big = new ByteArrayContent(new byte[140_000_000]);
+        var form = new MultipartFormDataContent { { big, "files", "grande.mp4" } };
+
+        var response = await _client.PostAsync(Url("/api/media/upload"), form);
+
+        response.EnsureSuccessStatusCode();
+        Assert.Equal(1, (await GetJson("/api/media?kind=video")).GetArrayLength());
+    }
+
+    [Fact]
     public async Task Upload_IntoFolder_AssignsIt()
     {
         var folder = _store.CreateFolder("Fondos");

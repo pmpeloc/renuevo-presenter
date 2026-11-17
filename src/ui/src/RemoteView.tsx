@@ -5,7 +5,8 @@ import { preferredVersion } from './lib/bibles';
 import { formatClock } from './lib/clock';
 import { remoteGridColumns, remoteGridSize, setRemoteGridSize } from './lib/prefs';
 import { splitSlides } from './lib/slides';
-import { catalogServiceRev, projectionState, type ProjectionState } from './lib/state';
+import { SongEditor } from './SongEditor';
+import { catalogServiceRev, catalogSongsRev, projectionState, type ProjectionState } from './lib/state';
 
 interface ServiceItem {
   id: string;
@@ -55,17 +56,54 @@ export function RemoteView() {
     else if (ref.kind === 'deck') void post('projection/deck', { id: ref.refId, index });
     else void post('projection/pptx', { hash: ref.refId, title: pinned()!.itemTitle, index });
   };
+  // Las flechas siempre manejan la presentación del que predica: si la compu puso otra
+  // cosa (un versículo, una letra), avanzan SU presentación y la devuelven al aire en vez
+  // de mover lo que puso la compu.
+  const step = (delta: 1 | -1) => {
+    const mine = offAir() ? pinned() : null;
+    if (mine) pick(Math.max(0, Math.min(mine.slideCount - 1, mine.slideIndex + delta)));
+    else void post(delta > 0 ? 'projection/next' : 'projection/prev');
+  };
 
   // con un deck HTML el celular pasa a vista moderador; el servicio queda tras un botón
   const moderator = () => view()?.itemKind === 'html' && !!view()?.itemUrl;
   const [showService, setShowService] = createSignal(false);
 
   // tabs: Servicio (principal) y Canciones (buscar en todo el catálogo)
-  const [tab, setTab] = createSignal<'service' | 'songs'>('service');
+  const [tab, setTab] = createSignal<'service' | 'songs' | 'media'>('service');
   const [songQuery, setSongQuery] = createSignal('');
-  const [songResults] = createResource(songQuery, async (q) =>
+  const [songResults, { refetch: refetchSongs }] = createResource(songQuery, async (q) =>
     (await (await fetch(`/api/songs?query=${encodeURIComponent(q)}`)).json()) as { id: string; title: string }[],
   );
+  createEffect(() => {
+    void catalogSongsRev(); // una letra nueva (de acá o de la compu) aparece sola
+    void refetchSongs();
+  });
+  const [newSong, setNewSong] = createSignal(false);
+
+  // subir videos o imágenes del celular a los medios de la compu (XHR: fetch no informa el progreso)
+  const [uploadStatus, setUploadStatus] = createSignal<string | null>(null);
+  const uploadMedia = (files: FileList) => {
+    const form = new FormData();
+    for (const file of files) form.append('files', file);
+    const request = new XMLHttpRequest();
+    request.upload.onprogress = (e) => {
+      if (e.lengthComputable) setUploadStatus(`Subiendo… ${Math.round((e.loaded / e.total) * 100)}%`);
+    };
+    request.onerror = () => setUploadStatus('Se cortó la conexión. Probá de nuevo.');
+    request.onload = () => {
+      if (request.status !== 200) return setUploadStatus('No se pudo subir. Probá de nuevo.');
+      const result = JSON.parse(request.responseText) as { accepted: number; rejected: string[] };
+      setUploadStatus(
+        result.rejected.length
+          ? `Subidos: ${result.accepted}. Formato no admitido: ${result.rejected.join(', ')}`
+          : `Listo: ${result.accepted === 1 ? 'ya está' : `ya están los ${result.accepted}`} en la compu. Los videos tardan un poco en optimizarse.`,
+      );
+    };
+    request.open('POST', '/api/media/upload');
+    setUploadStatus('Subiendo… 0%');
+    request.send(form);
+  };
   const projectSong = (song: { id: string; title: string }) =>
     projectItem({ id: song.id, kind: 'song', refId: song.id, title: song.title });
 
@@ -178,7 +216,7 @@ export function RemoteView() {
 
       <Show when={offAir()}>
         <div data-remote-offair style={{ padding: '6px 16px', background: '#2B2724', color: '#C9C2B8', 'font-size': '12px', 'font-weight': '700', 'flex-shrink': '0' }}>
-          Fuera del aire · tocá una diapositiva para volver
+          Fuera del aire · tocá una diapositiva o las flechas para volver
         </div>
       </Show>
 
@@ -199,7 +237,35 @@ export function RemoteView() {
           >
             CANCIONES
           </button>
+          <button
+            data-remote-tab-media
+            onClick={() => setTab('media')}
+            style={{ background: 'none', border: 'none', padding: '0', cursor: 'pointer', 'font-family': 'inherit', 'font-size': '12px', 'font-weight': '700', 'letter-spacing': '1.5px', color: tab() === 'media' ? '#FF6A1A' : '#A39B90' }}
+          >
+            SUBIR
+          </button>
         </div>
+        <Show when={tab() === 'media'}>
+          <label
+            style={{ display: 'flex', 'align-items': 'center', 'justify-content': 'center', height: '48px', 'border-radius': '10px', background: '#1E1B18', border: '1px dashed #4A443D', color: '#F4F1EC', 'font-size': '15px', 'font-weight': '700', cursor: 'pointer' }}
+          >
+            Subir video o imagen
+            <input
+              data-remote-upload-input
+              type="file"
+              multiple
+              accept="video/*,image/*"
+              style={{ display: 'none' }}
+              onChange={(e) => {
+                if (e.currentTarget.files?.length) uploadMedia(e.currentTarget.files);
+                e.currentTarget.value = '';
+              }}
+            />
+          </label>
+          <span data-remote-upload-status style={{ 'font-size': '13px', color: '#A39B90', 'min-height': '18px' }}>
+            {uploadStatus() ?? 'Queda en Videos o Imágenes de la compu, listo para usar de fondo.'}
+          </span>
+        </Show>
         <Show when={tab() === 'service'}>
         <div style={{ display: 'flex', gap: '8px', 'overflow-x': 'auto', 'padding-bottom': '4px' }}>
           <For each={service() ?? []}>
@@ -236,13 +302,22 @@ export function RemoteView() {
         </div>
         </Show>
         <Show when={tab() === 'songs'}>
-          <input
-            data-remote-song-search
-            placeholder="Buscar canción…"
-            value={songQuery()}
-            onInput={(e) => setSongQuery(e.currentTarget.value)}
-            style={{ width: '100%', 'box-sizing': 'border-box', height: '44px', background: '#1E1B18', border: '1px solid #38332E', 'border-radius': '10px', color: '#F4F1EC', 'font-size': '14px', padding: '0 14px', 'font-family': 'inherit' }}
-          />
+          <div style={{ display: 'flex', gap: '8px' }}>
+            <input
+              data-remote-song-search
+              placeholder="Buscar canción…"
+              value={songQuery()}
+              onInput={(e) => setSongQuery(e.currentTarget.value)}
+              style={{ flex: '1', 'min-width': '0', 'box-sizing': 'border-box', height: '44px', background: '#1E1B18', border: '1px solid #38332E', 'border-radius': '10px', color: '#F4F1EC', 'font-size': '14px', padding: '0 14px', 'font-family': 'inherit' }}
+            />
+            <button
+              data-remote-new-song
+              onClick={() => setNewSong(true)}
+              style={{ height: '44px', padding: '0 14px', 'flex-shrink': '0', background: '#FF6A1A', border: 'none', 'border-radius': '10px', color: '#131110', 'font-size': '14px', 'font-weight': '700', cursor: 'pointer', 'font-family': 'inherit' }}
+            >
+              + Letra
+            </button>
+          </div>
           <div style={{ display: 'flex', 'flex-direction': 'column', gap: '4px', 'max-height': '30vh', 'overflow-y': 'auto' }}>
             <For each={songResults() ?? []}>
               {(song) => {
@@ -332,13 +407,17 @@ export function RemoteView() {
           {/* Escoba: mango diagonal + cerdas. */}
           <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="20" y1="3" x2="11.5" y2="11.5" /><path d="M9 10.5l4.5 4.5-2.5 6.5c-2.5-.5-5.5-2-7.5-4.5s-2-4-1.5-4.5z" /><line x1="6" y1="17.5" x2="8.5" y2="15" /><line x1="8.7" y1="19.6" x2="10.6" y2="17.3" /></svg>
         </button>
-        <button data-remote-prev title="Anterior" aria-label="Anterior" onClick={() => void post('projection/prev')} style={{ ...bigButton, height: '52px', 'font-size': '30px' }}>
+        <button data-remote-prev title="Anterior" aria-label="Anterior" onClick={() => step(-1)} style={{ ...bigButton, height: '52px', 'font-size': '30px' }}>
           ‹
         </button>
-        <button data-remote-next title="Siguiente" aria-label="Siguiente" onClick={() => void post('projection/next')} style={{ ...bigButton, flex: '1.4', height: '52px', 'font-size': '30px', background: '#FF6A1A', border: '1px solid #FF6A1A', color: '#131110', 'font-weight': '800' }}>
+        <button data-remote-next title="Siguiente" aria-label="Siguiente" onClick={() => step(1)} style={{ ...bigButton, flex: '1.4', height: '52px', 'font-size': '30px', background: '#FF6A1A', border: '1px solid #FF6A1A', color: '#131110', 'font-weight': '800' }}>
           ›
         </button>
       </div>
+
+      <Show when={newSong()}>
+        <SongEditor onClose={() => setNewSong(false)} />
+      </Show>
     </div>
   );
 }

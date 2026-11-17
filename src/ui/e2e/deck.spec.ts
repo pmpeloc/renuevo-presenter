@@ -101,3 +101,31 @@ test('el remoto sigue en el deck si la compu proyecta otra cosa, y lo retoma con
   await expect(phone.locator('[data-moderator-notes]')).toContainText('Tercer apunte');
   await phone.screenshot({ path: 'test-results/deck-remote-retake.png' });
 });
+
+test('fuera del aire, las flechas del celular mueven la presentación y no lo que puso la compu', async ({ browser }) => {
+  const items = (await (await fetch(`${base}/api/service`)).json()) as { kind: string; refId: string; title: string }[];
+  const deck = items.find((i) => i.kind === 'html' && i.title.includes('Deck E2E'))!;
+  await api('projection/deck', { id: deck.refId, index: 0 });
+
+  const phone = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await phone.goto('/remote');
+  await expect(phone.locator('[data-moderator-notes]')).toContainText('Primer apunte');
+
+  // la compu muestra un pasaje de varios versículos mientras el que predica sigue con su celular
+  await api('projection/live', { id: 'e2e-pasaje', title: 'Pasaje', kind: 'bible', slides: [{ text: 'v1' }, { text: 'v2' }, { text: 'v3' }, { text: 'v4' }], index: 0 });
+  await expect(phone.locator('[data-remote-offair]')).toBeVisible();
+  await expect(phone.locator('[data-remote-pill]')).toHaveText('1/4');
+
+  // "siguiente" avanza SU presentación y la devuelve al aire; no pasa de versículo
+  await phone.locator('[data-remote-next]').click();
+  await expect(phone.locator('[data-remote-offair]')).toHaveCount(0);
+  await expect(phone.locator('[data-moderator-notes]')).toContainText('• Punto A');
+  await expect(phone.locator('[data-remote-pill]')).toHaveText('2/3'); // en vivo: el deck (3), no el pasaje (4)
+
+  // y "anterior" igual
+  await api('projection/live', { id: 'e2e-pasaje', title: 'Pasaje', kind: 'bible', slides: [{ text: 'v1' }, { text: 'v2' }], index: 1 });
+  await expect(phone.locator('[data-remote-offair]')).toBeVisible();
+  await phone.locator('[data-remote-prev]').click();
+  await expect(phone.locator('[data-moderator-notes]')).toContainText('Primer apunte');
+  await expect(phone.locator('[data-remote-pill]')).toHaveText('1/3');
+});

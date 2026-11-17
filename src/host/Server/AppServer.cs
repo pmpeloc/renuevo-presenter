@@ -54,6 +54,9 @@ public sealed class AppServer : IAsyncDisposable
         // con auth configurado se escucha en la LAN (remoto y editor); sin auth, solo local
         builder.WebHost.UseUrls(auth is null ? $"http://127.0.0.1:{port}" : $"http://0.0.0.0:{port}");
         builder.WebHost.ConfigureKestrel(kestrel => kestrel.Limits.MaxRequestBodySize = null);
+        // sin esto los formularios cortan a los 128 MB y un video grande falla con 500
+        builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(
+            form => form.MultipartBodyLengthLimit = long.MaxValue);
 
         var app = builder.Build();
         if (auth is not null)

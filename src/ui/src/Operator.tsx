@@ -14,6 +14,7 @@ import { SongEditor } from './SongEditor';
 import { StageText } from './StageOutput';
 import { post } from './lib/api';
 import { formatClock } from './lib/clock';
+import { mediaFit } from './lib/fit';
 import { gridColumns, gridSize, setGridSize } from './lib/prefs';
 import { actionFor, comboOf, shortcuts, type ShortcutAction } from './lib/shortcuts';
 import { stripRich } from './lib/richText';
@@ -71,6 +72,8 @@ export function Operator() {
   const state = projectionState;
   const [now, setNow] = createSignal(formatClock(new Date()));
   const timer = setInterval(() => setNow(formatClock(new Date())), 1000);
+  // igual que la salida: un fondo vertical se ve entero, no recortado
+  const [previewFit, setPreviewFit] = createSignal<'contain' | 'cover'>('cover');
   // el escenario y su miniatura muestran la letra sin marcas de formato
   const stageText = (text: string | null | undefined) => (state()?.itemKind === 'song' ? stripRich(text ?? '') : (text ?? ''));
   const stageUppercase = () => (state()?.display.uppercase ?? false) && state()?.itemKind === 'song';
@@ -602,9 +605,11 @@ export function Operator() {
             <div style={{ position: 'relative', 'aspect-ratio': '16/9', background: '#0a1220', 'border-radius': '10px', overflow: 'hidden', border: '1px solid #38332E' }}>
               <Show when={state()!.backgroundUrl}>
                 <img
+                  data-preview-background
                   src={state()!.backgroundKind === 'video' ? state()!.backgroundUrl!.replace(/\.mp4$/, '.jpg') : state()!.backgroundUrl!}
                   alt=""
-                  style={{ position: 'absolute', inset: '0', width: '100%', height: '100%', 'object-fit': 'cover' }}
+                  onLoad={(e) => setPreviewFit(mediaFit(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight))}
+                  style={{ position: 'absolute', inset: '0', width: '100%', height: '100%', 'object-fit': previewFit() }}
                 />
               </Show>
               <Show when={state()!.slides[state()!.slideIndex]?.image}>

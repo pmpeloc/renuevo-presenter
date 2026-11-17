@@ -35,15 +35,49 @@ test.describe('pantalla chica', () => {
     expect(Math.abs(panel.y - 200)).toBeLessThan(6); // el borde quedó donde se soltó el mouse
   });
 
-  test('las ventanas (Ajustes) usan el alto disponible y no media pantalla', async ({ page }) => {
+  test('las ventanas (Atajos, Ajustes) entran enteras aunque su contenido sea más alto que la pantalla', async ({ page }) => {
     await page.goto('/operator');
     await page.locator('[data-shortcuts-btn]').click();
     const panel = await box(page.locator('[data-shortcuts-panel]'));
     expect(panel.y).toBeGreaterThanOrEqual(0);
     expect(panel.y + panel.height).toBeLessThanOrEqual(465);
     await page.screenshot({ path: 'test-results/zoom-netbook-atajos.png' });
+    await page.locator('[data-shortcuts-close]').click();
+
+    // Ajustes es larga: tiene que quedar dentro de la pantalla y desplazarse por dentro
+    await page.locator('[data-settings-btn]').click();
+    const settings = await box(page.locator('[data-settings-panel]'));
+    expect(settings.y).toBeGreaterThanOrEqual(0);
+    expect(settings.y + settings.height).toBeLessThanOrEqual(465);
+    await page.screenshot({ path: 'test-results/zoom-netbook-ajustes.png' });
   });
 });
+
+// Reporte del dueño: en la netbook la ventana del editor de letras quedaba corrida hacia
+// abajo, sin verse Guardar/Cancelar. La ventana tiene que entrar entera en cualquier tamaño.
+for (const [width, height] of [[911, 465], [962, 495], [1366, 716], [800, 420], [640, 260], [1920, 1080]]) {
+  test(`el editor de letras entra entero en una ventana de ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto('/operator');
+    await page.locator('[data-new-song]').click();
+    // una canción normal, de muchas diapositivas: la vista previa es más alta que la pantalla
+    await page.locator('[data-lyrics-input]').fill(Array.from({ length: 24 }, (_, i) => `estrofa ${i + 1}\nsegunda línea`).join('\n\n'));
+
+    const editor = await box(page.locator('[data-song-editor]'));
+    expect(editor.y).toBeGreaterThanOrEqual(0);
+    expect(editor.y + editor.height).toBeLessThanOrEqual(height);
+    expect(editor.x).toBeGreaterThanOrEqual(0);
+    expect(editor.x + editor.width).toBeLessThanOrEqual(width);
+    // y sus botones quedan a la vista y se pueden tocar
+    for (const button of ['[data-save-btn]', '[data-cancel-btn]', '[data-format="b"]']) {
+      const b = await box(page.locator(button));
+      expect(b.y).toBeGreaterThanOrEqual(0);
+      expect(b.y + b.height).toBeLessThanOrEqual(height);
+    }
+    await page.locator('[data-cancel-btn]').click();
+    await expect(page.locator('[data-song-editor]')).toHaveCount(0);
+  });
+}
 
 test('en una pantalla grande no cambia nada', async ({ page }) => {
   await page.goto('/operator');

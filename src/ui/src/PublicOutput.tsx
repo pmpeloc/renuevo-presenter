@@ -2,6 +2,7 @@ import { Show, createEffect, createSignal } from 'solid-js';
 import { DeckFrame } from './DeckFrame';
 import { SlideView } from './SlideView';
 import { post } from './lib/api';
+import { mediaFit } from './lib/fit';
 import { projectionState, videoSeekRequest } from './lib/state';
 
 export function PublicOutput() {
@@ -9,6 +10,8 @@ export function PublicOutput() {
   let videoElement: HTMLVideoElement | undefined;
   let lastReport = 0;
   const [loopFade, setLoopFade] = createSignal(false);
+  // fondo vertical (video tipo TikTok): entero con negro a los costados, en vez de recortado
+  const [fit, setFit] = createSignal<'contain' | 'cover'>('cover');
 
   // scrubbing desde el operador
   createEffect(() => {
@@ -43,12 +46,13 @@ export function PublicOutput() {
                 autoplay
                 loop
                 onTimeUpdate={onTimeUpdate}
+                onLoadedMetadata={(e) => setFit(mediaFit(e.currentTarget.videoWidth, e.currentTarget.videoHeight))}
                 style={{
                   position: 'absolute',
                   inset: '0',
                   width: '100%',
                   height: '100%',
-                  'object-fit': 'cover',
+                  'object-fit': fit(),
                   opacity: loopFade() ? '0' : '1',
                   transition: 'opacity 0.35s ease',
                 }}
@@ -59,7 +63,8 @@ export function PublicOutput() {
                 data-background
                 src={s().backgroundUrl!}
                 alt=""
-                style={{ position: 'absolute', inset: '0', width: '100%', height: '100%', 'object-fit': 'cover' }}
+                onLoad={(e) => setFit(mediaFit(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight))}
+                style={{ position: 'absolute', inset: '0', width: '100%', height: '100%', 'object-fit': fit() }}
               />
             </Show>
             <Show when={s().slides[s().slideIndex]?.image}>

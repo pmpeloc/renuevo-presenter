@@ -502,3 +502,27 @@ de verificación ejecutada en la sesión.
   cerrarla, o correr el Setup.exe del último release.
 - Suite: dotnet 116/116, vitest 41/41, Playwright 49/49 y
   `git diff --check` limpio.
+
+## Fix: editor de letras fuera de pantalla y videos verticales recortados (2026-11-17)
+
+- Reporte del dueño (netbook): la ventana del editor de letras aparecía
+  corrida hacia abajo, sin Guardar/Cancelar a la vista.
+- Causa raíz (regresión de 0.1.23, al pasar las ventanas de vh/vw a %): el
+  fondo del editor era un grid con `place-items: center`; el alto en % de la
+  ventana se resolvía contra una fila automática que crece con el contenido.
+  Con una canción de muchas diapositivas la vista previa hace la fila más
+  alta que la pantalla y la ventana queda centrada en esa fila, o sea, abajo
+  y cortada (en cualquier pantalla, también Full HD). Mis pruebas usaban
+  canciones de 2 diapositivas y por eso no lo vi.
+- Fix: el fondo del editor centra con flex (el % se mide contra la pantalla)
+  y la ventana usa `box-sizing: border-box`. Test: canción de 24 diapositivas
+  en 6 tamaños de ventana, ventana y botones dentro de la pantalla. Ajustes y
+  Atajos no tenían el problema (son contenedores con scroll) y quedaron con
+  su test.
+- Videos verticales (tipo TikTok): como fondo se recortaban (`cover`) y se
+  perdía casi todo. Ahora un fondo más alto que ancho se muestra entero
+  (`contain`, negro a los costados), en la salida y en la vista previa del
+  operador; lo horizontal sigue llenando la pantalla. Vale también para
+  imágenes verticales.
+- Suite: dotnet 116/116, vitest 42/42, Playwright 56/56 y
+  `git diff --check` limpio.

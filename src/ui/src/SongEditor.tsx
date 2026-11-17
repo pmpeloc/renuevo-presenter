@@ -75,15 +75,19 @@ export function SongEditor(props: { songId?: string; onClose: (saved: boolean) =
   };
 
   return (
-    <div style={{ position: 'fixed', inset: '0', background: 'rgba(0,0,0,0.6)', 'z-index': '50', display: 'grid', 'place-items': 'center' }}>
+    // flex y no grid: con grid, el alto en % de la ventana se medía contra una fila que crece con
+    // el contenido, y una canción larga empujaba la ventana fuera de la pantalla (sin Guardar a la vista)
+    <div style={{ position: 'fixed', inset: '0', background: 'rgba(0,0,0,0.6)', 'z-index': '50', display: 'flex', 'align-items': 'center', 'justify-content': 'center' }}>
       <style>{`
         .editor-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; flex: 1; min-height: 0; }
         @media (max-width: 800px) { .editor-grid { grid-template-columns: 1fr; overflow-y: auto; } }
       `}</style>
       <div
+        data-song-editor
         style={{
-          width: 'min(1100px, 96%)',
-          height: 'min(760px, 94%)',
+          'box-sizing': 'border-box',
+          width: 'min(1140px, 96%)',
+          height: 'min(800px, 96%)',
           background: '#1B1917',
           border: '1px solid #38332E',
           'border-radius': '14px',

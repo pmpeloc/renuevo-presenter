@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
@@ -89,6 +90,56 @@ test('subir un video lo normaliza con progreso y queda en loop como fondo', asyn
   await expect(video).toHaveAttribute('src', /\/media\/.+\.mp4/);
   await expect(video).toHaveAttribute('loop', '');
   await page.screenshot({ path: 'test-results/public-video-bg.png' });
+  await api('projection/background', { mediaId: null });
+});
+
+// sube el archivo (si ya estaba, el host lo reconoce por contenido) y espera a que quede listo
+async function readyMediaId(file: string, kind: 'video' | 'image'): Promise<string> {
+  const data = readFileSync(file);
+  const hash = createHash('sha256').update(data).digest('hex');
+  await uploadFile(file.split(/[\\/]/).pop()!, kind === 'video' ? 'video/mp4' : 'image/png', data);
+  let id = '';
+  await expect
+    .poll(async () => {
+      const list = (await (await fetch(`${base}/api/media?kind=${kind}`)).json()) as { id: string; hash: string; status: string }[];
+      const media = list.find((m) => m.hash === hash);
+      id = media?.id ?? '';
+      return media?.status;
+    }, { timeout: 60_000 })
+    .toBe('ready');
+  return id;
+}
+
+test('un video vertical (tipo TikTok) se ve entero, sin recortar; uno horizontal sigue llenando la pantalla', async ({ page }) => {
+  const vertical = resolve('test-results/e2e-vertical.mp4');
+  if (!existsSync(vertical)) {
+    execFileSync(ffmpeg, ['-y', '-f', 'lavfi', '-i', 'testsrc=duration=1:size=270x480:rate=30', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', vertical]);
+  }
+  await api('projection/black', { on: false });
+
+  await api('projection/background', { mediaId: await readyMediaId(vertical, 'video') });
+  await page.goto('/output/public');
+  const video = page.locator('video[data-background]');
+  await expect(video).toHaveCSS('object-fit', 'contain');
+  // entero: el video ocupa todo el alto y queda centrado, con negro a los costados
+  const shown = await video.evaluate((el: HTMLVideoElement) => ({ ratio: el.videoWidth / el.videoHeight, box: el.getBoundingClientRect().height }));
+  expect(shown.ratio).toBeLessThan(1);
+  expect(shown.box).toBe(1080);
+  await page.screenshot({ path: 'test-results/public-video-vertical.png' });
+
+  // el operador ve lo mismo en su vista previa
+  const operator = await page.context().newPage();
+  await operator.goto('/operator');
+  await expect(operator.locator('[data-preview-background]')).toHaveCSS('object-fit', 'contain');
+  await operator.close();
+
+  // al cambiar a un video horizontal vuelve a llenar la pantalla
+  const horizontal = resolve('test-results/e2e-horizontal.mp4');
+  if (!existsSync(horizontal)) {
+    execFileSync(ffmpeg, ['-y', '-f', 'lavfi', '-i', 'testsrc=duration=1:size=480x270:rate=30', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', horizontal]);
+  }
+  await api('projection/background', { mediaId: await readyMediaId(horizontal, 'video') });
+  await expect(video).toHaveCSS('object-fit', 'cover');
   await api('projection/background', { mediaId: null });
 });
 

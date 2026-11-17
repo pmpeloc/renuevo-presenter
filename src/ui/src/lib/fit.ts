@@ -14,3 +14,9 @@ export function fitFontSize(maxPx: number, fits: (px: number) => boolean, minPx 
   }
   return lo;
 }
+
+// Fondos: uno horizontal llena la pantalla recortando lo que sobra; uno vertical (video
+// tipo TikTok) recortado así pierde casi todo el contenido, entonces se muestra entero.
+export function mediaFit(width: number, height: number): 'contain' | 'cover' {
+  return height > width ? 'contain' : 'cover';
+}

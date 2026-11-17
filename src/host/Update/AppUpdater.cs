@@ -3,11 +3,20 @@ using Velopack.Sources;
 
 namespace RenuevoPresenter.Host.Update;
 
+public enum UpdatePhase
+{
+    Checking,
+    Downloading,
+    Done,
+}
+
 /// <summary>
 /// Auto-actualización Velopack. Al abrir: chequea, descarga y se reinicia solo
 /// con la versión nueva mientras se muestra el splash (así el operador nunca
-/// corre una versión vieja sin saberlo). Además chequea cada hora en segundo
-/// plano; eso se aplica al cerrar la app, nunca corta una sesión.
+/// corre una versión vieja sin saberlo). Si la conexión es lenta y el splash
+/// deja pasar al operador, la descarga sigue y se aplica al cerrar. Además
+/// chequea cada hora en segundo plano; eso también se aplica al cerrar la app,
+/// nunca corta una sesión.
 /// </summary>
 public sealed class AppUpdater(string? updateUrlOverride)
 {
@@ -23,8 +32,38 @@ public sealed class AppUpdater(string? updateUrlOverride)
         ? new UpdateManager(updateUrlOverride)
         : new UpdateManager(new GithubSource(GithubRepo, null, prerelease: false));
 
-    /// <summary>Chequeo de arranque: si hay versión nueva, la aplica y REINICIA el
-    /// proceso. La tarea completa (o falla) rápido; el splash la espera acotado.</summary>
+    /// <summary>En qué anda el chequeo de arranque (lo mira el splash).</summary>
+    public UpdatePhase Phase { get; private set; } = UpdatePhase.Checking;
+
+    /// <summary>Versión que se está descargando al arrancar, para mostrarla en el splash.</summary>
+    public string? StartupTarget { get; private set; }
+
+    public string StatusText => Phase switch
+    {
+        UpdatePhase.Checking => "Buscando actualizaciones…",
+        UpdatePhase.Downloading => $"Descargando la versión {StartupTarget}…",
+        _ => "",
+    };
+
+    // mientras está el splash se puede reiniciar sin cortarle nada a nadie
+    private volatile bool _splashUp = true;
+
+    /// <summary>El operador ya está adentro: una actualización que termine de bajar se aplica al cerrar.</summary>
+    public void SplashClosed() => _splashUp = false;
+
+    /// <summary>Cuánto espera el splash: lo justo para una conexión lenta, sin trabarse si no hay internet.</summary>
+    public static bool SplashShouldWait(UpdatePhase phase, long elapsedMs) => phase switch
+    {
+        UpdatePhase.Checking => elapsedMs < 15_000,
+        UpdatePhase.Downloading => elapsedMs < 180_000,
+        _ => false,
+    };
+
+    /// <summary>Chequeo de arranque: si hay versión nueva y el splash sigue arriba, la
+    /// aplica y REINICIA el proceso. Sin límites de tiempo propios: el chequeo contra
+    /// GitHub tarda ~4 s con buena conexión y con el límite viejo de 6 s una conexión
+    /// lenta lo abandonaba en cada arranque, sin avisar. Si el splash ya se cansó de
+    /// esperar, la descarga sigue en segundo plano y se aplica al cerrar la app.</summary>
     public async Task RunStartupUpdateAsync()
     {
         try
@@ -34,18 +73,31 @@ public sealed class AppUpdater(string? updateUrlOverride)
             {
                 return; // corriendo desde el repo (dev)
             }
-            var update = await manager.CheckForUpdatesAsync().WaitAsync(TimeSpan.FromSeconds(6));
+            var update = await manager.CheckForUpdatesAsync();
             if (update is null)
             {
                 return;
             }
-            await manager.DownloadUpdatesAsync(update).WaitAsync(TimeSpan.FromSeconds(60));
-            manager.ApplyUpdatesAndRestart(update); // termina este proceso
+            StartupTarget = update.TargetFullRelease.Version.ToString();
+            Phase = UpdatePhase.Downloading;
+            await manager.DownloadUpdatesAsync(update);
+            if (_splashUp)
+            {
+                manager.ApplyUpdatesAndRestart(update); // termina este proceso
+            }
+            else
+            {
+                manager.WaitExitThenApplyUpdates(update); // nunca corta una sesión en curso
+                ReadyVersion = StartupTarget;
+            }
         }
         catch
         {
-            // sin red, sin releases o descarga lenta: la app abre igual y el
-            // ciclo horario lo resuelve después
+            // sin red o sin releases: la app abre igual y el ciclo horario reintenta
+        }
+        finally
+        {
+            Phase = UpdatePhase.Done;
         }
     }
 
@@ -80,7 +132,8 @@ public sealed class AppUpdater(string? updateUrlOverride)
                 try
                 {
                     var manager = CreateManager();
-                    if (!manager.IsInstalled || ReadyVersion is not null)
+                    // con el chequeo de arranque todavía bajando no se empieza otra descarga
+                    if (!manager.IsInstalled || ReadyVersion is not null || Phase != UpdatePhase.Done)
                     {
                         continue;
                     }

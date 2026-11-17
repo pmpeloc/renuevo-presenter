@@ -477,3 +477,28 @@ de verificación ejecutada en la sesión.
   `RENUEVO_CONFIG` redirige el archivo y Playwright usa `e2e-config.json`.
 - Suite: dotnet 112/112, vitest 41/41, Playwright 49/49 y
   `git diff --check` limpio.
+
+## Fix: la app no se actualizaba al abrir en conexiones lentas (2026-11-17)
+
+- Reporte del dueño: "cerré y abrí varias veces y no se actualizó".
+- Causa raíz: el chequeo de arranque cortaba a los 6 s
+  (`CheckForUpdatesAsync().WaitAsync(6 s)`) y la descarga a los 60 s. Contra
+  GitHub el chequeo son 1 llamada a la API + 10 índices `releases.win.json`:
+  medido con Velopack real, 3,4–3,9 s con buena conexión. En una compu o
+  conexión más lenta pasa de 6 s, el `catch` lo traga y la app abre en la
+  versión vieja, en cada arranque. Solo actualizaba el ciclo horario (app
+  abierta más de 1 h y después cerrarla).
+- Fix (`AppUpdater`): el chequeo de arranque ya no tiene límites propios y
+  expone su fase. El splash espera hasta 15 s el chequeo y hasta 3 min la
+  descarga, mostrando "Buscando actualizaciones…" / "Descargando la versión
+  X…". Si se cansa, el operador entra y la actualización se aplica al cerrar
+  (`WaitExitThenApplyUpdates`), nunca en medio de una sesión.
+- Verificado de punta a punta con una instalación portable aislada
+  (packId de prueba, 9.9.1 → 9.9.2 en 3 s, sin tocar la app real). El camino
+  "splash cerrado → aplicar al cerrar" usa la misma llamada que el ciclo
+  horario, que el log de Velopack muestra funcionando hoy (0.1.22 → 0.1.24).
+- Ojo: las compus con versión anterior a 0.1.26 todavía tienen el
+  actualizador viejo; para saltar la primera vez, dejar la app abierta 1 h y
+  cerrarla, o correr el Setup.exe del último release.
+- Suite: dotnet 116/116, vitest 41/41, Playwright 49/49 y
+  `git diff --check` limpio.

@@ -34,7 +34,7 @@ internal static class Program
 
         var config = LocalConfig.Load();
         var updater = new Update.AppUpdater(config.UpdateUrl);
-        var startupUpdate = updater.RunStartupUpdateAsync();
+        _ = updater.RunStartupUpdateAsync(); // el splash sigue su avance por updater.Phase
         updater.Start();
         var projection = new ProjectionService(config.Display);
         projection.Changed += state =>
@@ -197,6 +197,7 @@ internal static class Program
 
         // Splash: mínimo 2 s, y además espera (acotado) el chequeo de actualización
         // de arranque — si hay versión nueva, el proceso se reinicia ya actualizado.
+        // Si tarda demasiado, el operador entra igual y la actualización se aplica al cerrar.
         var splash = new SplashForm(updater.CurrentVersion);
         splash.Show();
         splash.Refresh();
@@ -205,11 +206,13 @@ internal static class Program
         splashTimer.Tick += (_, _) =>
         {
             var elapsed = Environment.TickCount64 - splashStart;
-            if (elapsed < 2000 || (!startupUpdate.IsCompleted && elapsed < 70_000))
+            if (elapsed < 2000 || Update.AppUpdater.SplashShouldWait(updater.Phase, elapsed))
             {
+                splash.SetStatus(updater.StatusText);
                 return;
             }
             splashTimer.Stop();
+            updater.SplashClosed();
             operatorWindow.Show();
             splash.Close();
         };

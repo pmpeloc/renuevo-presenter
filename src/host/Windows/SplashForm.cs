@@ -49,6 +49,21 @@ public sealed class SplashForm : Form
         var version = $"v{_version}";
         var versionSize = g.MeasureString(version, small);
         g.DrawString(version, small, muted, (Width - versionSize.Width) / 2, y + size + 66);
+
+        // qué está esperando el arranque (buscar o bajar una actualización)
+        var statusSize = g.MeasureString(_status, small);
+        g.DrawString(_status, small, orange, (Width - statusSize.Width) / 2, y + size + 90);
+    }
+
+    private string _status = "";
+
+    public void SetStatus(string status)
+    {
+        if (_status != status)
+        {
+            _status = status;
+            Invalidate();
+        }
     }
 
     private static GraphicsPath RoundedRect(Rectangle bounds, int radius)

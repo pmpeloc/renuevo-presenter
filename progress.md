@@ -377,8 +377,8 @@ de verificación ejecutada en la sesión.
   `git diff --check` limpio.
 - Pendiente aparte: reporte de "tecla coma trabada" al abrir la app. El host
   no inyecta ni engancha teclas; un monitor de teclado de 15 min con la app
-  abierta no registró ninguna coma (ni de hardware ni inyectada). Sin
-  reproducir todavía; falta saber en qué compu/teclado ocurre.
+  abierta no registró ninguna coma (ni de hardware ni inyectada).
+  Cerrado: el dueño confirmó que es de la compu que usan, no de la app.
 
 ## Feature: remoto independiente de la compu, letras y subida desde el celular (2026-11-17)
 

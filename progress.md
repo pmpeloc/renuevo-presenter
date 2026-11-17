@@ -427,3 +427,22 @@ de verificación ejecutada en la sesión.
   JSX.
 - Suite: dotnet 109/109, vitest 29/29, Playwright 42/42 y
   `git diff --check` limpio.
+
+## Fix: los versículos largos se cortaban en la salida (2026-11-17)
+
+- Pedido del dueño: que el texto bíblico entre siempre completo, en
+  cualquier resolución.
+- Causa raíz: `SlideView` ya achicaba la letra, pero medía contra el
+  contenedor entero y no contra su espacio útil (sin el margen del 3 %).
+  El texto podía meterse en el margen: centrado quedaba pegado al borde,
+  y con posición Arriba/Abajo se cortaba (hasta 52 px a 1080p con
+  Ester 8:9). Además no se re-ajustaba al cambiar el tamaño de la
+  pantalla ni al terminar de cargar la tipografía.
+- Fix: se mide contra el espacio útil; `ResizeObserver` + `loadingdone`
+  de fuentes re-ajustan; la cita nunca queda más grande que el versículo;
+  piso de 4 px (antes 12) para que nunca falte texto. Vale igual para
+  canciones, previas del operador y miniaturas (mismo renderizador).
+- Tests: Ester 8:9 en 3 posiciones × 4 resoluciones dentro del margen,
+  re-ajuste al cambiar la resolución sin recargar, y que un versículo
+  corto conserve el tamaño de Ajustes. Suite: dotnet 109/109, vitest
+  29/29, Playwright 45/45 y `git diff --check` limpio.

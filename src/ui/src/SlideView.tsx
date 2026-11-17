@@ -1,6 +1,9 @@
-import { createEffect, Show } from 'solid-js';
+import { createEffect, onCleanup, Show } from 'solid-js';
 import { fitFontSize } from './lib/fit';
 import type { DisplaySettings } from './lib/state';
+
+// Piso del ajuste automático. Bajo a propósito: lo que no puede pasar es que falte texto.
+const MIN_PX = 4;
 
 // Renderizador único de slides: lo usan la salida pública, las previews del
 // operador y las miniaturas, para que lo que se ve sea exactamente lo que sale.
@@ -20,26 +23,50 @@ export function SlideView(props: {
   // versículos (hay referencia) con su propio tamaño, independiente del de canciones
   const maxVh = () => (props.reference ? (props.display.verseSizeVh ?? 10) : props.display.sizeVh);
 
+  // La letra arranca en el tamaño elegido en Ajustes y se achica lo necesario para que
+  // TODO el texto (y su cita) entre dentro del margen, sea cual sea la resolución.
+  const fit = () => {
+    if (!container || !content?.isConnected) return;
+    // el espacio útil es el contenedor SIN su margen: medir contra el contenedor entero
+    // dejaba que el texto se metiera en el margen y se cortara con posición arriba/abajo
+    const style = getComputedStyle(container);
+    const height = container.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+    const width = container.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    if (height <= 0 || width <= 0) return;
+    // tamaño de la cita relativo al contenedor (no al viewport): las miniaturas escalan igual
+    const referencePx = props.display.referenceSizeVh
+      ? Math.max(8, Math.round((container.clientHeight * props.display.referenceSizeVh) / 100))
+      : null;
+    const fits = (px: number) => {
+      content.style.fontSize = `${px}px`;
+      // la cita nunca queda más grande que el versículo: si no, un texto muy largo no entraría nunca
+      if (refEl) refEl.style.fontSize = referencePx ? `${Math.min(referencePx, px)}px` : '0.45em';
+      return content.scrollHeight <= height && content.scrollWidth <= width;
+    };
+    const maxPx = Math.max(MIN_PX, Math.round((container.clientHeight * maxVh()) / 100));
+    fits(fitFontSize(maxPx, fits, MIN_PX));
+  };
+
   createEffect(() => {
-    // dependencias reactivas: re-ajustar cuando cambian texto, referencia o ajustes
+    // dependencias reactivas: re-ajustar cuando cambia el texto o cualquier ajuste que mueva su tamaño
     void props.text;
     void props.reference;
+    void props.hidden;
     void maxVh();
     void props.display.referenceSizeVh;
     void props.display.fontFamily;
-    if (!container || !content) return;
-    if (refEl) {
-      // tamaño de la cita relativo al contenedor (no al viewport): las miniaturas escalan igual
-      refEl.style.fontSize = props.display.referenceSizeVh
-        ? `${Math.max(8, Math.round((container.clientHeight * props.display.referenceSizeVh) / 100))}px`
-        : '0.45em';
-    }
-    const maxPx = Math.max(12, Math.round((container.clientHeight * maxVh()) / 100));
-    const fits = (px: number) => {
-      content.style.fontSize = `${px}px`;
-      return content.scrollHeight <= container.clientHeight && content.scrollWidth <= container.clientWidth;
-    };
-    content.style.fontSize = `${fitFontSize(maxPx, fits)}px`;
+    void props.display.blackBox;
+    void props.display.uppercase;
+    fit();
+  });
+  // también cuando cambia el tamaño de la pantalla o termina de cargar la tipografía
+  // (medido con la letra de reemplazo, el texto ocupa distinto)
+  const observer = new ResizeObserver(fit);
+  queueMicrotask(() => container && observer.observe(container));
+  document.fonts?.addEventListener('loadingdone', fit);
+  onCleanup(() => {
+    observer.disconnect();
+    document.fonts?.removeEventListener('loadingdone', fit);
   });
 
   return (
@@ -59,6 +86,7 @@ export function SlideView(props: {
       <Show when={!props.hidden && props.text}>
         <div
           ref={content}
+          data-slide-content
           style={{
             background: props.display.blackBox ? '#000000' : 'transparent',
             padding: props.display.blackBox ? '0.3em 0.6em' : '0',

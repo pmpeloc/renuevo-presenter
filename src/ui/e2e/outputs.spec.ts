@@ -138,3 +138,55 @@ test('la miniatura de escenario del operador ajusta textos largos sin cortarlos'
   }
   await page.locator('[data-stage-mini-current]').screenshot({ path: 'test-results/stage-mini-largo.png' });
 });
+
+// Ester 8:9, el versículo más largo de la Biblia: el peor caso para el ajuste de letra.
+const longVerse =
+  'Entonces fueron llamados los escribanos del rey en el mes tercero, que es Siván, a los veintitrés días de ese mes; y se escribió conforme a todo lo que mandó Mardoqueo, a los judíos, y a los sátrapas, los capitanes y los príncipes de las provincias que había desde la India hasta Etiopía, ciento veintisiete provincias; a cada provincia según su escritura, y a cada pueblo conforme a su lengua, a los judíos también conforme a su escritura y lengua.';
+
+// el texto completo (con su cita) tiene que quedar dentro del margen de la pantalla
+async function expectInsideMargins(page: import('@playwright/test').Page, label: string) {
+  await expect
+    .poll(async () => {
+      const { width, height } = page.viewportSize()!;
+      const margin = width * 0.03;
+      const box = (await page.locator('[data-slide-content]').boundingBox())!;
+      return (
+        box.y >= margin - 1 && box.y + box.height <= height - margin + 1 && box.x >= margin - 1 && box.x + box.width <= width - margin + 1
+      );
+    }, { message: `${label}: el versículo se sale de la pantalla` })
+    .toBe(true);
+  await expect(page.locator('[data-slide-content]')).toContainText('conforme a su escritura y lengua.');
+  await expect(page.locator('[data-slide-content]')).toContainText('Ester 8:9');
+}
+
+test('un versículo larguísimo entra completo en cualquier resolución y posición', async ({ page }) => {
+  for (const position of ['top', 'middle', 'bottom']) {
+    await api('display', { ...defaultDisplay, position, verseSizeVh: 16, referenceSizeVh: 8 });
+    await api('live', { title: 'Ester 8', kind: 'bible', slides: [{ text: longVerse, reference: 'Ester 8:9 · RVR1960' }] });
+    for (const [width, height] of [[1920, 1080], [1366, 768], [1024, 768], [800, 600]]) {
+      await page.setViewportSize({ width, height });
+      await page.goto('/output/public');
+      await expectInsideMargins(page, `${position} ${width}x${height}`);
+    }
+  }
+  await page.screenshot({ path: 'test-results/public-long-verse.png' });
+});
+
+test('si cambia la resolución con el versículo en pantalla, la letra se vuelve a ajustar sola', async ({ page }) => {
+  await api('display', { ...defaultDisplay, position: 'bottom' });
+  await api('live', { title: 'Ester 8', kind: 'bible', slides: [{ text: longVerse, reference: 'Ester 8:9 · RVR1960' }] });
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.goto('/output/public');
+  await expectInsideMargins(page, '1920x1080');
+
+  await page.setViewportSize({ width: 1024, height: 600 }); // sin recargar
+  await expectInsideMargins(page, '1024x600');
+});
+
+test('un versículo corto conserva el tamaño elegido en Ajustes', async ({ page }) => {
+  await api('display', { ...defaultDisplay, verseSizeVh: 10 });
+  await api('live', { title: 'Juan 11', kind: 'bible', slides: [{ text: 'Jesús lloró.', reference: 'Juan 11:35 · RVR1960' }] });
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.goto('/output/public');
+  await expect(page.locator('[data-slide-content]')).toHaveCSS('font-size', '108px'); // 10 % de 1080: no se achica de más
+});

@@ -1,0 +1,78 @@
+import { expect, test } from '@playwright/test';
+
+const base = 'http://127.0.0.1:7788';
+const orange = 'rgb(255, 106, 26)';
+
+async function api(path: string, body: unknown = {}) {
+  const response = await fetch(`${base}/api/${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) throw new Error(`${path}: ${response.status}`);
+}
+
+test.beforeEach(async () => {
+  await api('projection/clear', { on: false });
+});
+test.afterEach(async () => {
+  await api('projection/clear', { on: false });
+});
+
+test('por defecto 1, 2 y 3 cambian entre letras, diapositivas y Biblia', async ({ page }) => {
+  await page.goto('/operator');
+  await page.keyboard.press('3');
+  await expect(page.locator('[data-tab="bible"]')).toHaveCSS('color', orange);
+  await page.keyboard.press('2');
+  await expect(page.locator('[data-tab="pptx"]')).toHaveCSS('color', orange);
+  await page.keyboard.press('1');
+  await expect(page.locator('[data-tab="songs"]')).toHaveCSS('color', orange);
+
+  // escribiendo en un cuadro de texto el atajo no actúa
+  await page.locator('[data-search]').fill('');
+  await page.locator('[data-search]').press('3');
+  await expect(page.locator('[data-search]')).toHaveValue('3');
+  await expect(page.locator('[data-tab="songs"]')).toHaveCSS('color', orange);
+});
+
+test('se asigna F2 a "quitar la letra", funciona, se recuerda y se puede sacar', async ({ page }) => {
+  await page.goto('/operator');
+  await page.locator('[data-shortcuts-btn]').click();
+  const clear = page.locator('[data-shortcut="clear"]');
+  await expect(clear).toHaveText('Sin atajo');
+
+  await clear.click();
+  await expect(clear).toHaveText('Apretá una tecla…');
+  await page.keyboard.press('ArrowRight'); // reservada: sigue esperando
+  await expect(clear).toHaveText('Apretá una tecla…');
+  await page.keyboard.press('F2');
+  await expect(clear).toHaveText('F2');
+  // mientras se elige la tecla no se dispara nada en la proyección
+  await expect(page.locator('[data-clear-btn]')).not.toHaveCSS('background-color', orange);
+
+  // una tecla ya usada pasa a la acción nueva
+  await page.locator('[data-shortcut="black"]').click();
+  await page.keyboard.press('1');
+  await expect(page.locator('[data-shortcut="black"]')).toHaveText('1');
+  await expect(page.locator('[data-shortcut="tabSongs"]')).toHaveText('Sin atajo');
+  await page.locator('[data-shortcut="black"]').click();
+  await page.keyboard.press('Delete');
+  await expect(page.locator('[data-shortcut="black"]')).toHaveText('Sin atajo');
+  await page.locator('[data-shortcuts-close]').click();
+
+  await page.keyboard.press('F2');
+  await expect(page.locator('[data-clear-btn]')).toHaveCSS('background-color', orange);
+  await page.keyboard.press('F2');
+  await expect(page.locator('[data-clear-btn]')).not.toHaveCSS('background-color', orange);
+
+  // queda guardado en esta compu
+  await page.reload();
+  await page.keyboard.press('F2');
+  await expect(page.locator('[data-clear-btn]')).toHaveCSS('background-color', orange);
+
+  // restablecer vuelve a los de fábrica
+  await page.locator('[data-shortcuts-btn]').click();
+  await page.locator('[data-shortcuts-reset]').click();
+  await expect(clear).toHaveText('Sin atajo');
+  await expect(page.locator('[data-shortcut="tabSongs"]')).toHaveText('1');
+});

@@ -44,7 +44,7 @@ export function ConflictsPanel(props: { onClose: () => void }) {
 
   return (
     <div style={{ position: 'fixed', inset: '0', background: 'rgba(0,0,0,0.6)', 'z-index': '50', display: 'grid', 'place-items': 'center' }}>
-      <div style={{ width: 'min(860px, 96vw)', 'max-height': '90vh', 'overflow-y': 'auto', background: '#1B1917', border: '1px solid #38332E', 'border-radius': '14px', padding: '22px', display: 'flex', 'flex-direction': 'column', gap: '18px', color: '#F4F1EC' }}>
+      <div style={{ width: 'min(860px, 96%)', 'max-height': '90%', 'overflow-y': 'auto', background: '#1B1917', border: '1px solid #38332E', 'border-radius': '14px', padding: '22px', display: 'flex', 'flex-direction': 'column', gap: '18px', color: '#F4F1EC' }}>
         <span style={{ 'font-size': '18px', 'font-weight': '700' }}>Conflictos de sincronización</span>
         <span style={{ 'font-size': '14px', color: '#A39B90' }}>
           Estas canciones se editaron en dos lugares a la vez. Elegí qué versión conservar en cada una.

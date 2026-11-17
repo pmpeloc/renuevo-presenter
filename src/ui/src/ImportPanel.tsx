@@ -54,7 +54,7 @@ export function ImportPanel(props: { onClose: () => void }) {
 
   return (
     <div style={{ position: 'fixed', inset: '0', background: 'rgba(0,0,0,0.6)', 'z-index': '50', display: 'grid', 'place-items': 'center' }}>
-      <div style={{ width: 'min(640px, 94vw)', background: '#1B1917', border: '1px solid #38332E', 'border-radius': '14px', padding: '22px', display: 'flex', 'flex-direction': 'column', gap: '18px', color: '#F4F1EC' }}>
+      <div style={{ width: 'min(640px, 94%)', background: '#1B1917', border: '1px solid #38332E', 'border-radius': '14px', padding: '22px', display: 'flex', 'flex-direction': 'column', gap: '18px', color: '#F4F1EC' }}>
         <span style={{ 'font-size': '18px', 'font-weight': '700' }}>Importar</span>
 
         <div style={{ display: 'flex', 'flex-direction': 'column', gap: '8px' }}>

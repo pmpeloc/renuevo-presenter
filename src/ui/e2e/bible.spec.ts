@@ -79,6 +79,33 @@ test('cambiar de versión conserva el pasaje en vivo', async ({ page }) => {
   await expect(page.locator('[data-verse-card]').nth(1).locator('[data-live-chip]')).toBeVisible();
 });
 
+test('en modo tabla se elige libro por testamento y después capítulo; el modo se recuerda', async ({ page }) => {
+  await page.goto('/operator');
+  await page.locator('[data-tab="bible"]').click();
+  // por defecto sigue la cascada de siempre
+  await expect(page.locator('[data-book]')).toBeVisible();
+
+  await page.locator('[data-bible-layout="table"]').click();
+  await expect(page.locator('[data-book]')).toHaveCount(0);
+  await page.locator('[data-book-picker]').click();
+  // la versión de prueba solo trae Juan: aparece bajo Nuevo Testamento y no hay sección vacía de Antiguo
+  await expect(page.locator('[data-testament="nt"]')).toHaveText('NUEVO TESTAMENTO');
+  await expect(page.locator('[data-testament="ot"]')).toHaveCount(0);
+  await expect(page.locator('[data-testament="nt"]')).toHaveCSS('font-size', '11px'); // rótulo chico
+
+  await page.locator('[data-book-cell="43"]').click();
+  await page.locator('[data-chapter-cell="3"]').click();
+  await expect(page.locator('[data-book-table]')).toHaveCount(0); // se cierra sola al elegir
+  await expect(page.locator('[data-book-picker]')).toContainText('Juan 3');
+  await expect(page.locator('[data-verse-card]')).toHaveCount(3);
+
+  await page.reload();
+  await page.locator('[data-tab="bible"]').click();
+  await expect(page.locator('[data-book-picker]')).toBeVisible();
+  await page.locator('[data-bible-layout="list"]').click();
+  await expect(page.locator('[data-book]')).toBeVisible();
+});
+
 test('la Biblia recuerda versión y pasaje al cambiar de pestaña y al recargar', async ({ page }) => {
   await page.goto('/operator');
   await page.locator('[data-tab="bible"]').click();

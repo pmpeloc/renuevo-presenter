@@ -399,3 +399,31 @@ de verificación ejecutada en la sesión.
 - Visto y no tocado: en el remoto, "Siguiente" está pensado naranja y más
   ancho, pero Solid aplica el spread `...bigButton` después de las
   propiedades fijas y las pisa (ya pasaba antes de este cambio).
+
+## Feature: zoom automático, atajos modificables y Biblia en tabla (2026-11-17)
+
+- Pedido del dueño (netbook Conectar Igualdad 1366x768, Windows al 150 %:
+  quedan 911x465 px de página y las columnas se pisaban; había que hacer
+  Ctrl+- en cada arranque).
+- **Zoom automático** (`lib/zoom.ts`): el operador necesita 1536x800 px; si
+  la ventana tiene menos, `fitZoom` achica toda la interfaz con CSS `zoom`
+  en `<html>` y se reajusta al cambiar el tamaño. Pantallas grandes, remoto
+  y salidas quedan en 1. Las unidades vh/vw no siguen al zoom: el panel de
+  medios y las ventanas del operador pasaron a %, y el borde arrastrable
+  del panel divide las coordenadas del mouse por el zoom.
+- **Atajos** (`lib/shortcuts.ts`, `ShortcutsPanel.tsx`, botón "Atajos"):
+  cada acción acepta la tecla que se quiera (F2, letras, números,
+  Ctrl/Alt+algo). Por defecto 1 = Canciones, 2 = Presentaciones,
+  3 = Biblias; el resto sin atajo para no blanquear la pantalla por
+  accidente. Locales a cada compu; flechas y espacio quedan fijos; no
+  actúan al escribir en un cuadro de texto ni se repiten al mantener la
+  tecla.
+- **Biblia**: selector Cascada (listas de siempre, por defecto) / Tabla
+  (libros en grilla de izquierda a derecha, separados en Antiguo y Nuevo
+  Testamento con rótulos chicos; elegido el libro, grilla de capítulos).
+  El modo se recuerda por compu.
+- Aprendido: en Solid, `style={{ ...base, prop: x }}` aplica el spread
+  después de las propiedades fijas y las pisa; armar el objeto fuera del
+  JSX.
+- Suite: dotnet 109/109, vitest 29/29, Playwright 42/42 y
+  `git diff --check` limpio.

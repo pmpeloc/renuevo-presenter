@@ -2,6 +2,7 @@ import { For, Show, createEffect, createResource, createSignal } from 'solid-js'
 import { post } from './lib/api';
 import { mediaPanelHeight, mediaThumbWidth, setMediaPanelHeight, setMediaThumbWidth } from './lib/prefs';
 import { catalogMediaRev, currentSyncStatus, mediaProgressMap, projectionState } from './lib/state';
+import { uiZoom } from './lib/zoom';
 
 interface MediaRecord {
   id: string;
@@ -37,6 +38,8 @@ const iconButton = {
   padding: '2px 4px',
   'flex-shrink': '0',
 };
+
+const iconButtonConfirm = { ...iconButton, color: '#FF6A1A', 'font-weight': '700' };
 
 // Footer de medios: pestañas Videos/Imágenes, carpetas a la izquierda (se
 // sincronizan entre compus), lista vertical, agregar + arrastrar y soltar,
@@ -192,7 +195,7 @@ export function MediaPanel() {
         'flex-shrink': '0',
         height: `${mediaPanelHeight()}px`,
         'min-height': '150px',
-        'max-height': 'calc(100vh - 220px)',
+        'max-height': 'calc(100% - 220px)',
         'border-top': dragging() ? '2px dashed #FF6A1A' : '1px solid #2B2724',
         display: 'flex',
         'flex-direction': 'column',
@@ -206,7 +209,9 @@ export function MediaPanel() {
         onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
         onPointerMove={(e) => {
           if (e.buttons !== 1) return;
-          setMediaPanelHeight(Math.round(Math.max(150, Math.min(window.innerHeight - 220, window.innerHeight - e.clientY))));
+          // el mouse viene en px de ventana y el alto se guarda en px de la interfaz: se divide por el zoom
+          const available = window.innerHeight / uiZoom();
+          setMediaPanelHeight(Math.round(Math.max(150, Math.min(available - 220, available - e.clientY / uiZoom()))));
         }}
         style={{ position: 'absolute', top: '-4px', left: '0', right: '0', height: '9px', cursor: 'ns-resize', 'z-index': '2', display: 'flex', 'justify-content': 'center', 'align-items': 'center', 'touch-action': 'none' }}
       >
@@ -334,7 +339,7 @@ export function MediaPanel() {
                     <button
                       data-folder-delete
                       title="Borrar la carpeta (los videos e imágenes no se borran)"
-                      style={{ ...iconButton, color: confirming() === `folder:${folder.id}` ? '#FF6A1A' : '#A39B90', 'font-weight': '700' }}
+                      style={confirming() === `folder:${folder.id}` ? iconButtonConfirm : iconButton}
                       onClick={(e) => {
                         e.stopPropagation();
                         confirmThen(`folder:${folder.id}`, () => void send('DELETE', `folders/${folder.id}`));

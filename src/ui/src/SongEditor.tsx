@@ -64,8 +64,8 @@ export function SongEditor(props: { songId?: string; onClose: (saved: boolean) =
       `}</style>
       <div
         style={{
-          width: 'min(1100px, 96vw)',
-          height: 'min(760px, 94vh)',
+          width: 'min(1100px, 96%)',
+          height: 'min(760px, 94%)',
           background: '#1B1917',
           border: '1px solid #38332E',
           'border-radius': '14px',

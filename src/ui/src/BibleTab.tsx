@@ -2,7 +2,7 @@ import { For, Show, createEffect, createResource, createSignal, untrack } from '
 import { SlideView } from './SlideView';
 import { post } from './lib/api';
 import { preferredVersion } from './lib/bibles';
-import { gridColumns } from './lib/prefs';
+import { bibleTable, gridColumns, setBibleTable } from './lib/prefs';
 import { projectionState } from './lib/state';
 
 interface Version {
@@ -128,6 +128,43 @@ export function BibleTab() {
     }
   };
 
+  // Selector en tabla: primero el libro (Antiguo / Nuevo Testamento), después el capítulo.
+  const [pickerOpen, setPickerOpen] = createSignal(false);
+  const [pickBook, setPickBook] = createSignal<number | null>(null);
+  const testaments = () =>
+    ([
+      ['ot', 'ANTIGUO TESTAMENTO', (books() ?? []).filter((b) => b.number <= 39)],
+      ['nt', 'NUEVO TESTAMENTO', (books() ?? []).filter((b) => b.number > 39)],
+    ] as const).filter(([, , list]) => list.length > 0);
+  const chapterNumbers = (bookNumber: number) =>
+    Array.from({ length: books()?.find((b) => b.number === bookNumber)?.chapters ?? 0 }, (_, i) => i + 1);
+  const cell = (active: boolean) => ({
+    height: '34px',
+    padding: '0 8px',
+    'border-radius': '8px',
+    border: active ? '1px solid #FF6A1A' : '1px solid #2B2724',
+    background: active ? 'rgba(255,106,26,0.15)' : '#1E1B18',
+    color: active ? '#FFB98C' : '#F4F1EC',
+    'font-size': '13px',
+    'font-weight': active ? '700' : '500',
+    cursor: 'pointer',
+    'font-family': 'inherit',
+    overflow: 'hidden',
+    'text-overflow': 'ellipsis',
+    'white-space': 'nowrap',
+  });
+  const layoutButton = (active: boolean) => ({
+    height: '38px',
+    padding: '0 12px',
+    border: 'none',
+    background: active ? 'rgba(255,106,26,0.2)' : 'transparent',
+    color: active ? '#FF6A1A' : '#A39B90',
+    'font-size': '13px',
+    'font-weight': '700',
+    cursor: 'pointer',
+    'font-family': 'inherit',
+  });
+
   const isChapterLive = () => state()?.itemId === liveId(version() ?? '', book(), chapter());
   const select = {
     height: '40px',
@@ -140,6 +177,8 @@ export function BibleTab() {
     padding: '0 10px',
     'font-family': 'inherit',
   };
+  // armado en una función y no en el JSX: Solid aplica los spread de `style` después de las propiedades fijas
+  const pickerButton = () => ({ ...select, cursor: 'pointer', border: pickerOpen() ? '1px solid #FF6A1A' : '1px solid #38332E' });
 
   return (
     <div style={{ display: 'flex', 'flex-direction': 'column', flex: '1', 'min-height': '0' }}>
@@ -169,7 +208,24 @@ export function BibleTab() {
             )}
           </For>
         </div>
-        <Show when={(books()?.length ?? 0) > 0}>
+        <div title="Cómo elegir el libro y el capítulo" style={{ display: 'flex', border: '1px solid #38332E', 'border-radius': '10px', overflow: 'hidden' }}>
+          <button data-bible-layout="list" style={layoutButton(bibleTable() === 0)} onClick={() => { setBibleTable(0); setPickerOpen(false); }}>
+            Cascada
+          </button>
+          <button data-bible-layout="table" style={layoutButton(bibleTable() === 1)} onClick={() => setBibleTable(1)}>
+            Tabla
+          </button>
+        </div>
+        <Show when={bibleTable() === 1 && (books()?.length ?? 0) > 0}>
+          <button
+            data-book-picker
+            style={pickerButton()}
+            onClick={() => { setPickBook(null); setPickerOpen(!pickerOpen()); }}
+          >
+            {bookName(book())} {chapter()} ▾
+          </button>
+        </Show>
+        <Show when={bibleTable() === 0 && (books()?.length ?? 0) > 0}>
           <select data-book style={select} value={book()} onChange={(e) => { setBook(Number(e.currentTarget.value)); setChapter(1); setHighlight(null); }}>
             <For each={books()!}>{(b) => <option value={b.number} selected={b.number === book()}>{b.name}</option>}</For>
           </select>
@@ -190,6 +246,59 @@ export function BibleTab() {
           style={{ flex: '1', 'min-width': '220px', height: '40px', background: '#1E1B18', border: '1px solid #38332E', 'border-radius': '10px', color: '#F4F1EC', 'font-size': '14px', padding: '0 12px', 'font-family': 'inherit' }}
         />
       </div>
+
+      {/* Tabla de libros (de izquierda a derecha, de arriba hacia abajo) y, elegido el libro, sus capítulos */}
+      <Show when={bibleTable() === 1 && pickerOpen()}>
+        <div data-book-table style={{ display: 'flex', 'flex-direction': 'column', gap: '8px', margin: '10px 16px 0 16px', 'max-height': '60%', 'overflow-y': 'auto', background: '#1B1917', border: '1px solid #2B2724', 'border-radius': '10px', padding: '10px 12px', 'flex-shrink': '0' }}>
+          <Show
+            when={pickBook() !== null}
+            fallback={
+              <For each={testaments()}>
+                {([key, label, list]) => (
+                  <>
+                    <span data-testament={key} style={{ 'font-size': '11px', 'font-weight': '700', 'letter-spacing': '1.5px', color: '#A39B90' }}>{label}</span>
+                    <div style={{ display: 'grid', 'grid-template-columns': 'repeat(auto-fill, minmax(116px, 1fr))', gap: '6px' }}>
+                      <For each={list}>
+                        {(b) => (
+                          <button data-book-cell={b.number} title={b.name} style={cell(b.number === book())} onClick={() => setPickBook(b.number)}>
+                            {b.name}
+                          </button>
+                        )}
+                      </For>
+                    </div>
+                  </>
+                )}
+              </For>
+            }
+          >
+            <div style={{ display: 'flex', 'align-items': 'center', gap: '10px' }}>
+              <button data-book-back style={cell(false)} onClick={() => setPickBook(null)}>
+                ‹ Libros
+              </button>
+              <span style={{ 'font-size': '14px', 'font-weight': '700' }}>{bookName(pickBook()!)}</span>
+              <span style={{ 'font-size': '11px', 'font-weight': '700', 'letter-spacing': '1.5px', color: '#A39B90' }}>CAPÍTULO</span>
+            </div>
+            <div style={{ display: 'grid', 'grid-template-columns': 'repeat(auto-fill, minmax(46px, 1fr))', gap: '6px' }}>
+              <For each={chapterNumbers(pickBook()!)}>
+                {(c) => (
+                  <button
+                    data-chapter-cell={c}
+                    style={cell(pickBook() === book() && c === chapter())}
+                    onClick={() => {
+                      setBook(pickBook()!);
+                      setChapter(c);
+                      setHighlight(null);
+                      setPickerOpen(false);
+                    }}
+                  >
+                    {c}
+                  </button>
+                )}
+              </For>
+            </div>
+          </Show>
+        </div>
+      </Show>
 
       {/* como un select: se cierra al vaciar la búsqueda, con Escape o al clickear afuera */}
       <Show when={searchOpen() && query().trim().length >= 3 && (searchResult()?.matches?.length ?? 0) > 0}>

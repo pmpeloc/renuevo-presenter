@@ -8,13 +8,16 @@ import { PptxTab } from './PptxTab';
 import { uploadDeck } from './lib/deck';
 import { ConflictsPanel } from './ConflictsPanel';
 import { SettingsPanel } from './SettingsPanel';
+import { ShortcutsPanel } from './ShortcutsPanel';
 import { SlideView } from './SlideView';
 import { SongEditor } from './SongEditor';
 import { StageText } from './StageOutput';
 import { post } from './lib/api';
 import { formatClock } from './lib/clock';
 import { gridColumns, gridSize, setGridSize } from './lib/prefs';
+import { actionFor, comboOf, shortcuts, type ShortcutAction } from './lib/shortcuts';
 import { matchIndex, splitSlides } from './lib/slides';
+import { autoFitZoom } from './lib/zoom';
 import {
   catalogServiceRev,
   catalogSongsRev,
@@ -148,7 +151,21 @@ export function Operator() {
   };
 
   // --- teclado ---
+  const [shortcutsOpen, setShortcutsOpen] = createSignal(false);
+  // atajos modificables (ventana "Atajos"); las flechas y el espacio quedan fijos
+  const runShortcut: Record<ShortcutAction, () => void> = {
+    tabSongs: () => setTab('songs'),
+    tabPptx: () => setTab('pptx'),
+    tabBible: () => setTab('bible'),
+    clear: () => void post('projection/clear', { on: !state()?.clear }),
+    background: () => void post('projection/background', { mediaId: null }),
+    black: () => void post('projection/black', { on: !state()?.black }),
+    outputs: () => void post('projection/outputs', { on: !(state()?.outputsOn ?? true) }),
+    next: () => void post('projection/next'),
+    prev: () => void post('projection/prev'),
+  };
   const onKey = (event: KeyboardEvent) => {
+    if (shortcutsOpen()) return; // la ventana de atajos está eligiendo teclas
     const target = event.target as HTMLElement;
     if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') return;
     if (event.key === 'ArrowRight' || event.key === 'ArrowDown' || event.key === ' ') {
@@ -159,11 +176,21 @@ export function Operator() {
       event.preventDefault();
       void post('projection/prev');
     }
+    // mantener apretada una tecla no repite el atajo (prendería y apagaría sin parar)
+    if (event.repeat || target.tagName === 'SELECT') return;
+    const action = actionFor(shortcuts(), comboOf(event));
+    if (action) {
+      event.preventDefault(); // F5 no recarga, F3 no abre "buscar", etc.
+      runShortcut[action]();
+    }
   };
   window.addEventListener('keydown', onKey);
+  // la pantalla se achica sola en compus chicas (netbook 1366x768) para que entre todo
+  const stopZoom = autoFitZoom();
   onCleanup(() => {
     clearInterval(timer);
     window.removeEventListener('keydown', onKey);
+    stopZoom();
   });
 
   // --- servicio ---
@@ -242,6 +269,9 @@ export function Operator() {
         </Show>
         <div style={{ flex: '1' }}></div>
         <span style={{ 'font-size': '30px', 'font-weight': '700', 'font-variant-numeric': 'tabular-nums' }}>{now()}</span>
+        <button data-shortcuts-btn title="Atajos de teclado" style={{ ...button, color: '#A39B90' }} onClick={() => setShortcutsOpen(true)}>
+          Atajos
+        </button>
         <button data-settings-btn style={{ ...button, color: '#A39B90' }} onClick={() => setSettingsOpen(true)}>
           Ajustes
         </button>
@@ -662,6 +692,9 @@ export function Operator() {
       </Show>
       <Show when={settingsOpen()}>
         <SettingsPanel onClose={() => setSettingsOpen(false)} />
+      </Show>
+      <Show when={shortcutsOpen()}>
+        <ShortcutsPanel onClose={() => setShortcutsOpen(false)} />
       </Show>
       <Show when={conflictsOpen()}>
         <ConflictsPanel onClose={() => setConflictsOpen(false)} />

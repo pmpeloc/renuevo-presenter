@@ -4,7 +4,19 @@ namespace RenuevoPresenter.Host.Data;
 
 public sealed record MediaRecord(
     string Id, string Hash, string Kind, string OriginalName, string? File,
-    string Status, string? Error, string UpdatedAt, bool LocalOnly = false);
+    string Status, string? Error, string UpdatedAt, bool LocalOnly = false,
+    bool Removed = false, string? FolderId = null);
+
+public sealed record MediaFolder(string Id, string Name);
+
+// Documento de carpetas que viaja a la nube (app_settings 'media_folders'). Cada
+// entrada lleva su fecha: al sincronizar gana la más nueva entrada por entrada,
+// así dos compus pueden cambiar cosas distintas sin pisarse.
+public sealed record FolderEntry(string Name, int Position, string UpdatedAt, bool Deleted);
+
+public sealed record FolderItem(string? FolderId, string UpdatedAt);
+
+public sealed record FolderDoc(SortedDictionary<string, FolderEntry> Folders, SortedDictionary<string, FolderItem> Items);
 
 public sealed class MediaStore(Database db)
 {
@@ -57,14 +69,15 @@ public sealed class MediaStore(Database db)
         Changed?.Invoke(id);
     }
 
-    public MediaRecord? Get(string id) => QueryOne("id = $value", id);
+    public MediaRecord? Get(string id) => QueryOne("id = $value AND removed = 0", id);
 
+    /// <summary>Incluye los eliminados en esta compu (Removed): así la sync no los vuelve a bajar.</summary>
     public MediaRecord? GetByHash(string hash) => QueryOne("hash = $value", hash);
 
     public MediaRecord? NextPending()
     {
         using var command = db.Command(
-            $"SELECT {Columns} FROM media WHERE status = 'pending' ORDER BY updated_at, id LIMIT 1");
+            $"SELECT {Columns} FROM media WHERE status = 'pending' AND removed = 0 ORDER BY updated_at, id LIMIT 1");
         using var reader = command.ExecuteReader();
         return reader.Read() ? Map(reader) : null;
     }
@@ -72,7 +85,7 @@ public sealed class MediaStore(Database db)
     public IReadOnlyList<MediaRecord> List(string kind)
     {
         using var command = db.Command(
-            $"SELECT {Columns} FROM media WHERE kind = $kind ORDER BY updated_at DESC, id DESC");
+            $"SELECT {Columns} FROM media WHERE kind = $kind AND removed = 0 ORDER BY updated_at DESC, id DESC");
         command.Parameters.AddWithValue("$kind", kind);
         using var reader = command.ExecuteReader();
         var results = new List<MediaRecord>();
@@ -83,7 +96,13 @@ public sealed class MediaStore(Database db)
         return results;
     }
 
-    private const string Columns = "id, hash, kind, original_name, file, status, error, updated_at, local_only";
+    // la carpeta se resuelve por hash (igual en todas las compus) y solo si la carpeta sigue viva
+    private const string Columns =
+        """
+        id, hash, kind, original_name, file, status, error, updated_at, local_only, removed,
+        (SELECT i.folder_id FROM media_folder_items i JOIN media_folders f ON f.id = i.folder_id AND f.deleted = 0
+         WHERE i.hash = media.hash)
+        """;
 
     private MediaRecord? QueryOne(string where, string value)
     {
@@ -91,6 +110,202 @@ public sealed class MediaStore(Database db)
         command.Parameters.AddWithValue("$value", value);
         using var reader = command.ExecuteReader();
         return reader.Read() ? Map(reader) : null;
+    }
+
+    // --- eliminar solo en esta computadora ---
+
+    /// <summary>Oculta el medio acá sin tocar la nube ni la otra compu (los archivos los borra quien llama).</summary>
+    public void Remove(string id)
+    {
+        lock (db.WriteLock)
+        {
+            using var command = db.Command("UPDATE media SET removed = 1 WHERE id = $id");
+            command.Parameters.AddWithValue("$id", id);
+            command.ExecuteNonQuery();
+        }
+        Changed?.Invoke(id);
+    }
+
+    /// <summary>El operador volvió a subir un archivo eliminado: vuelve a la cola de optimización.</summary>
+    public void Revive(string id)
+    {
+        lock (db.WriteLock)
+        {
+            using var command = db.Command(
+                "UPDATE media SET removed = 0, status = 'pending', error = NULL, updated_at = $updatedAt WHERE id = $id");
+            command.Parameters.AddWithValue("$id", id);
+            command.Parameters.AddWithValue("$updatedAt", Now());
+            command.ExecuteNonQuery();
+        }
+        Changed?.Invoke(id);
+    }
+
+    // --- carpetas ---
+
+    public IReadOnlyList<MediaFolder> ListFolders()
+    {
+        using var command = db.Command("SELECT id, name FROM media_folders WHERE deleted = 0 ORDER BY position, name, id");
+        using var reader = command.ExecuteReader();
+        var results = new List<MediaFolder>();
+        while (reader.Read())
+        {
+            results.Add(new MediaFolder(reader.GetString(0), reader.GetString(1)));
+        }
+        return results;
+    }
+
+    public MediaFolder CreateFolder(string name)
+    {
+        var folder = new MediaFolder(Guid.NewGuid().ToString("N"), name);
+        lock (db.WriteLock)
+        {
+            using var command = db.Command(
+                """
+                INSERT INTO media_folders (id, name, position, updated_at)
+                VALUES ($id, $name, (SELECT COALESCE(MAX(position) + 1, 0) FROM media_folders), $updatedAt)
+                """);
+            command.Parameters.AddWithValue("$id", folder.Id);
+            command.Parameters.AddWithValue("$name", name);
+            command.Parameters.AddWithValue("$updatedAt", Now());
+            command.ExecuteNonQuery();
+        }
+        Changed?.Invoke(folder.Id);
+        return folder;
+    }
+
+    public void RenameFolder(string id, string name) => UpdateFolder("name = $value", id, name);
+
+    /// <summary>Borra la carpeta, no sus medios: quedan sin carpeta.</summary>
+    public void DeleteFolder(string id) => UpdateFolder("deleted = $value", id, 1);
+
+    public void ReorderFolders(IReadOnlyList<string> ids)
+    {
+        lock (db.WriteLock)
+        {
+            for (var index = 0; index < ids.Count; index++)
+            {
+                // solo las que cambian de lugar: el resto conserva su fecha para la sync
+                using var command = db.Command(
+                    "UPDATE media_folders SET position = $position, updated_at = $updatedAt WHERE id = $id AND position <> $position");
+                command.Parameters.AddWithValue("$id", ids[index]);
+                command.Parameters.AddWithValue("$position", index);
+                command.Parameters.AddWithValue("$updatedAt", Now());
+                command.ExecuteNonQuery();
+            }
+        }
+        Changed?.Invoke("folders");
+    }
+
+    private void UpdateFolder(string set, string id, object value)
+    {
+        lock (db.WriteLock)
+        {
+            using var command = db.Command($"UPDATE media_folders SET {set}, updated_at = $updatedAt WHERE id = $id");
+            command.Parameters.AddWithValue("$id", id);
+            command.Parameters.AddWithValue("$value", value);
+            command.Parameters.AddWithValue("$updatedAt", Now());
+            command.ExecuteNonQuery();
+        }
+        Changed?.Invoke(id);
+    }
+
+    /// <summary>Mueve el medio a una carpeta (null = sin carpeta).</summary>
+    public void SetFolder(string id, string? folderId)
+    {
+        lock (db.WriteLock)
+        {
+            using var command = db.Command(
+                """
+                INSERT INTO media_folder_items (hash, folder_id, updated_at)
+                SELECT hash, $folderId, $updatedAt FROM media WHERE id = $id
+                ON CONFLICT(hash) DO UPDATE SET folder_id = excluded.folder_id, updated_at = excluded.updated_at
+                """);
+            command.Parameters.AddWithValue("$id", id);
+            command.Parameters.AddWithValue("$folderId", (object?)folderId ?? DBNull.Value);
+            command.Parameters.AddWithValue("$updatedAt", Now());
+            command.ExecuteNonQuery();
+        }
+        Changed?.Invoke(id);
+    }
+
+    /// <summary>Todo lo de carpetas tal como viaja a la nube (incluye borradas y medios que esta compu no tiene).</summary>
+    public FolderDoc ExportFolders()
+    {
+        var doc = new FolderDoc([], []);
+        using (var command = db.Command("SELECT id, name, position, updated_at, deleted FROM media_folders"))
+        using (var reader = command.ExecuteReader())
+        {
+            while (reader.Read())
+            {
+                doc.Folders[reader.GetString(0)] = new FolderEntry(
+                    reader.GetString(1), reader.GetInt32(2), reader.GetString(3), reader.GetInt32(4) == 1);
+            }
+        }
+        using (var command = db.Command("SELECT hash, folder_id, updated_at FROM media_folder_items"))
+        using (var reader = command.ExecuteReader())
+        {
+            while (reader.Read())
+            {
+                doc.Items[reader.GetString(0)] = new FolderItem(
+                    reader.IsDBNull(1) ? null : reader.GetString(1), reader.GetString(2));
+            }
+        }
+        return doc;
+    }
+
+    /// <summary>Aplica del remoto solo las entradas más nuevas que las locales y devuelve el resultado combinado.</summary>
+    public FolderDoc MergeFolders(FolderDoc remote)
+    {
+        FolderDoc local;
+        var applied = false;
+        lock (db.WriteLock)
+        {
+            local = ExportFolders(); // dentro del lock: un cambio local simultáneo no queda pisado
+            foreach (var (id, entry) in remote.Folders)
+            {
+                if (local.Folders.TryGetValue(id, out var mine) && string.CompareOrdinal(entry.UpdatedAt, mine.UpdatedAt) <= 0)
+                {
+                    continue;
+                }
+                using var command = db.Command(
+                    """
+                    INSERT INTO media_folders (id, name, position, updated_at, deleted)
+                    VALUES ($id, $name, $position, $updatedAt, $deleted)
+                    ON CONFLICT(id) DO UPDATE SET name = excluded.name, position = excluded.position,
+                        updated_at = excluded.updated_at, deleted = excluded.deleted
+                    """);
+                command.Parameters.AddWithValue("$id", id);
+                command.Parameters.AddWithValue("$name", entry.Name);
+                command.Parameters.AddWithValue("$position", entry.Position);
+                command.Parameters.AddWithValue("$updatedAt", entry.UpdatedAt);
+                command.Parameters.AddWithValue("$deleted", entry.Deleted ? 1 : 0);
+                command.ExecuteNonQuery();
+                applied = true;
+            }
+            foreach (var (hash, item) in remote.Items)
+            {
+                if (local.Items.TryGetValue(hash, out var mine) && string.CompareOrdinal(item.UpdatedAt, mine.UpdatedAt) <= 0)
+                {
+                    continue;
+                }
+                using var command = db.Command(
+                    """
+                    INSERT INTO media_folder_items (hash, folder_id, updated_at) VALUES ($hash, $folderId, $updatedAt)
+                    ON CONFLICT(hash) DO UPDATE SET folder_id = excluded.folder_id, updated_at = excluded.updated_at
+                    """);
+                command.Parameters.AddWithValue("$hash", hash);
+                command.Parameters.AddWithValue("$folderId", (object?)item.FolderId ?? DBNull.Value);
+                command.Parameters.AddWithValue("$updatedAt", item.UpdatedAt);
+                command.ExecuteNonQuery();
+                applied = true;
+            }
+        }
+        if (!applied)
+        {
+            return local;
+        }
+        Changed?.Invoke("folders");
+        return ExportFolders();
     }
 
     // --- soporte de sincronización ---
@@ -111,7 +326,7 @@ public sealed class MediaStore(Database db)
     public IReadOnlyList<MediaRecord> ListDirtyReady()
     {
         using var command = db.Command(
-            $"SELECT {Columns} FROM media WHERE dirty = 1 AND status = 'ready' AND local_only = 0 ORDER BY updated_at");
+            $"SELECT {Columns} FROM media WHERE dirty = 1 AND status = 'ready' AND local_only = 0 AND removed = 0 ORDER BY updated_at");
         using var reader = command.ExecuteReader();
         var results = new List<MediaRecord>();
         while (reader.Read())
@@ -124,7 +339,7 @@ public sealed class MediaStore(Database db)
     public int CountDirtyReady()
     {
         using var command = db.Command(
-            "SELECT COUNT(*) FROM media WHERE dirty = 1 AND status = 'ready' AND local_only = 0");
+            "SELECT COUNT(*) FROM media WHERE dirty = 1 AND status = 'ready' AND local_only = 0 AND removed = 0");
         return Convert.ToInt32(command.ExecuteScalar());
     }
 
@@ -171,7 +386,7 @@ public sealed class MediaStore(Database db)
         lock (db.WriteLock)
         {
             using var command = db.Command(
-                "UPDATE media SET status = 'pending' WHERE kind = 'video' AND status = 'ready' AND file IS NOT NULL");
+                "UPDATE media SET status = 'pending' WHERE kind = 'video' AND status = 'ready' AND file IS NOT NULL AND removed = 0");
             return command.ExecuteNonQuery();
         }
     }
@@ -180,7 +395,8 @@ public sealed class MediaStore(Database db)
         reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3),
         reader.IsDBNull(4) ? null : reader.GetString(4), reader.GetString(5),
         reader.IsDBNull(6) ? null : reader.GetString(6), reader.GetString(7),
-        reader.GetInt32(8) == 1);
+        reader.GetInt32(8) == 1, reader.GetInt32(9) == 1,
+        reader.IsDBNull(10) ? null : reader.GetString(10));
 
     private static string Now() => DateTime.UtcNow.ToString("O");
 }

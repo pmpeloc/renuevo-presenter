@@ -1,6 +1,6 @@
 import { For, Show, createEffect, createResource, createSignal } from 'solid-js';
 import { post } from './lib/api';
-import { mediaThumbWidth, setMediaThumbWidth } from './lib/prefs';
+import { mediaPanelHeight, mediaThumbWidth, setMediaPanelHeight, setMediaThumbWidth } from './lib/prefs';
 import { catalogMediaRev, currentSyncStatus, mediaProgressMap, projectionState } from './lib/state';
 
 interface MediaRecord {
@@ -12,10 +12,36 @@ interface MediaRecord {
   status: string;
   error: string | null;
   localOnly: boolean;
+  folderId: string | null;
 }
 
-// Footer de medios: pestañas Videos/Imágenes, agregar + arrastrar y soltar,
-// progreso de la cola visible, clic = fondo al vuelo.
+interface MediaFolder {
+  id: string;
+  name: string;
+}
+
+const send = (method: string, path: string, body?: unknown) =>
+  fetch(`/api/media/${path}`, {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+
+const iconButton = {
+  background: 'none',
+  border: 'none',
+  color: '#A39B90',
+  cursor: 'pointer',
+  'font-size': '13px',
+  'font-family': 'inherit',
+  padding: '2px 4px',
+  'flex-shrink': '0',
+};
+
+// Footer de medios: pestañas Videos/Imágenes, carpetas a la izquierda (se
+// sincronizan entre compus), lista vertical, agregar + arrastrar y soltar,
+// progreso de la cola visible, clic = fondo al vuelo. El borde superior se
+// arrastra para estirar o achicar el panel.
 export function MediaPanel() {
   const state = projectionState;
   const [kind, setKind] = createSignal<'video' | 'image'>('video');
@@ -26,14 +52,76 @@ export function MediaPanel() {
     () => kind(),
     async (k) => (await (await fetch(`/api/media?kind=${k}`)).json()) as MediaRecord[],
   );
+  const [folders, { refetch: refetchFolders }] = createResource(
+    async () => (await (await fetch('/api/media/folders')).json()) as MediaFolder[],
+  );
   createEffect(() => {
     void catalogMediaRev();
     void refetch();
+    void refetchFolders();
   });
+
+  // --- carpetas ---
+  const [folderId, setFolderId] = createSignal<string | null>(null); // null = Todos
+  const [renaming, setRenaming] = createSignal<string | null>(null);
+  const [dragMedia, setDragMedia] = createSignal<string | null>(null);
+  const [dropTarget, setDropTarget] = createSignal<string | null>(null); // id de carpeta o 'all'
+  // la carpeta abierta pudo borrarse acá o en la otra compu: volver a Todos
+  createEffect(() => {
+    const list = folders();
+    if (list && folderId() !== null && !list.some((f) => f.id === folderId())) setFolderId(null);
+  });
+  const visible = () => (items() ?? []).filter((m) => folderId() === null || m.folderId === folderId());
+
+  const addFolder = async () => {
+    const response = await send('POST', 'folders', { name: 'Nueva carpeta' });
+    if (!response.ok) return;
+    const folder = (await response.json()) as MediaFolder;
+    await refetchFolders();
+    setFolderId(folder.id);
+    setRenaming(folder.id); // queda lista para escribirle el nombre
+  };
+  const commitRename = (folder: MediaFolder, value: string) => {
+    if (renaming() !== folder.id) return; // Enter + blur: una sola vez
+    setRenaming(null);
+    const name = value.trim();
+    if (name && name !== folder.name) void send('PUT', `folders/${folder.id}`, { name });
+  };
+  const moveFolder = (folder: MediaFolder, delta: number) => {
+    const ids = (folders() ?? []).map((f) => f.id);
+    const from = ids.indexOf(folder.id);
+    const to = from + delta;
+    if (to < 0 || to >= ids.length) return;
+    [ids[from], ids[to]] = [ids[to], ids[from]];
+    void send('POST', 'folders/reorder', { ids });
+  };
+  const dropMediaOn = (target: string | null) => {
+    const id = dragMedia();
+    setDropTarget(null);
+    setDragMedia(null);
+    if (id) void send('PUT', `${id}/folder`, { folderId: target });
+  };
+
+  // --- confirmación en dos clics (mismo gesto que "Vaciar" del servicio) ---
+  const [confirming, setConfirming] = createSignal<string | null>(null);
+  const confirmThen = (key: string, action: () => void) => {
+    if (confirming() !== key) {
+      setConfirming(key);
+      setTimeout(() => confirming() === key && setConfirming(null), 3000);
+      return;
+    }
+    setConfirming(null);
+    action();
+  };
+  const removeMedia = async (media: MediaRecord) => {
+    const response = await send('DELETE', media.id);
+    if (response.status === 409) window.alert('No se puede eliminar: está en uso o se está optimizando.');
+  };
 
   const upload = async (files: FileList | File[]) => {
     const form = new FormData();
     for (const file of files) form.append('files', file);
+    if (folderId()) form.append('folderId', folderId()!); // lo subido va a la carpeta abierta
     await fetch('/api/media/upload', { method: 'POST', body: form });
   };
 
@@ -58,27 +146,72 @@ export function MediaPanel() {
   const thumbnail = (media: MediaRecord) =>
     media.kind === 'image' ? `/media/${media.file}` : `/media/${media.hash}.jpg`;
 
+  const folderRow = (selected: boolean, target: boolean) => ({
+    display: 'flex',
+    'align-items': 'center',
+    gap: '6px',
+    'min-height': '34px',
+    padding: '0 8px',
+    'border-radius': '8px',
+    cursor: 'pointer',
+    'font-size': '14px',
+    'font-weight': selected ? '700' : '500',
+    color: selected ? '#FFB98C' : '#F4F1EC',
+    background: target ? 'rgba(255,106,26,0.25)' : selected ? 'rgba(255,106,26,0.12)' : 'transparent',
+    border: target ? '1px dashed #FF6A1A' : '1px solid transparent',
+  });
+  const folderDrop = (target: string | null) => ({
+    onDragOver: (e: DragEvent) => {
+      if (!dragMedia()) return;
+      e.preventDefault();
+      setDropTarget(target ?? 'all');
+    },
+    onDragLeave: () => setDropTarget(null),
+    onDrop: (e: DragEvent) => {
+      e.preventDefault();
+      dropMediaOn(target);
+    },
+  });
+
   return (
     <div
       data-media-panel
       onDragOver={(e) => {
         e.preventDefault();
-        setDragging(true);
+        // solo archivos de afuera: arrastrar una miniatura a una carpeta no es una subida
+        if (!dragMedia() && e.dataTransfer?.types.includes('Files')) setDragging(true);
       }}
       onDragLeave={() => setDragging(false)}
       onDrop={(e) => {
         e.preventDefault();
         setDragging(false);
-        if (e.dataTransfer?.files.length) void upload(e.dataTransfer.files);
+        if (!dragMedia() && e.dataTransfer?.files.length) void upload(e.dataTransfer.files);
       }}
       style={{
+        position: 'relative',
         'flex-shrink': '0',
+        height: `${mediaPanelHeight()}px`,
+        'min-height': '150px',
+        'max-height': 'calc(100vh - 220px)',
         'border-top': dragging() ? '2px dashed #FF6A1A' : '1px solid #2B2724',
         display: 'flex',
         'flex-direction': 'column',
         background: dragging() ? 'rgba(255,106,26,0.05)' : 'transparent',
       }}
     >
+      {/* borde superior: arrastrar para estirar o achicar el panel */}
+      <div
+        data-media-resize
+        title="Arrastrá para agrandar o achicar"
+        onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
+        onPointerMove={(e) => {
+          if (e.buttons !== 1) return;
+          setMediaPanelHeight(Math.round(Math.max(150, Math.min(window.innerHeight - 220, window.innerHeight - e.clientY))));
+        }}
+        style={{ position: 'absolute', top: '-4px', left: '0', right: '0', height: '9px', cursor: 'ns-resize', 'z-index': '2', display: 'flex', 'justify-content': 'center', 'align-items': 'center', 'touch-action': 'none' }}
+      >
+        <div style={{ width: '44px', height: '4px', 'border-radius': '2px', background: '#4A443D' }}></div>
+      </div>
       <Show when={storageUse()}>
         <div
           data-storage-warning
@@ -94,7 +227,7 @@ export function MediaPanel() {
           {storageUse()!.text}
         </div>
       </Show>
-      <div style={{ display: 'flex', 'align-items': 'center', gap: '4px', height: '44px', padding: '0 16px' }}>
+      <div style={{ display: 'flex', 'align-items': 'center', gap: '4px', height: '44px', padding: '0 16px', 'flex-shrink': '0' }}>
         <For each={[['video', 'Videos'], ['image', 'Imágenes']] as const}>
           {([key, label]) => (
             <button
@@ -151,72 +284,183 @@ export function MediaPanel() {
           }}
         />
       </div>
-      <div style={{ display: 'flex', gap: '12px', padding: '4px 16px 14px 16px', 'overflow-x': 'auto' }}>
-        <For each={items() ?? []}>
-          {(media) => (
-            <div
-              data-media-thumb
-              data-status={media.status}
-              title={media.error ?? media.originalName}
-              onClick={() => {
-                if (media.status === 'ready') {
-                  void post('projection/background', { mediaId: inUse(media) ? null : media.id });
-                }
-              }}
-              style={{
-                position: 'relative',
-                width: `${mediaThumbWidth()}px`,
-                height: `${Math.round((mediaThumbWidth() * 9) / 16)}px`,
-                'flex-shrink': '0',
-                'border-radius': '9px',
-                overflow: 'hidden',
-                border: inUse(media) ? '2px solid #FF6A1A' : media.status === 'error' ? '1px solid #B3261E' : '1px solid #2B2724',
-                background: '#1B1917',
-                cursor: media.status === 'ready' ? 'pointer' : 'default',
-                display: 'flex',
-                'align-items': 'center',
-                'justify-content': 'center',
-              }}
-            >
-              <Show when={media.status === 'ready'}>
-                <img src={thumbnail(media)} alt={media.originalName} style={{ position: 'absolute', inset: '0', width: '100%', height: '100%', 'object-fit': 'cover' }} />
-              </Show>
-              <Show when={media.status === 'pending'}>
-                <span style={{ 'font-size': '13px', color: '#A39B90' }}>En cola…</span>
-              </Show>
-              <Show when={media.status === 'processing'}>
-                <div style={{ display: 'flex', 'flex-direction': 'column', 'align-items': 'center', gap: '8px' }}>
-                  <span style={{ 'font-size': '13px', color: '#A39B90' }}>
-                    Optimizando… {Math.round((mediaProgressMap()[media.id] ?? 0) * 100)}%
-                  </span>
-                  <div style={{ width: '120px', height: '6px', 'border-radius': '3px', background: '#2B2724', overflow: 'hidden' }}>
-                    <div style={{ width: `${Math.round((mediaProgressMap()[media.id] ?? 0) * 100)}%`, height: '100%', background: '#FF6A1A' }}></div>
-                  </div>
+
+      <div style={{ flex: '1', 'min-height': '0', display: 'flex' }}>
+        {/* Carpetas */}
+        <div data-folders style={{ width: '250px', 'flex-shrink': '0', display: 'flex', 'flex-direction': 'column', gap: '2px', padding: '4px 8px 10px 12px', 'border-right': '1px solid #2B2724', 'overflow-y': 'auto' }}>
+          <div data-folder-all onClick={() => setFolderId(null)} {...folderDrop(null)} style={folderRow(folderId() === null, dropTarget() === 'all')}>
+            <span>{folderId() === null ? '📂' : '📁'}</span>
+            <span style={{ flex: '1' }}>Todos</span>
+          </div>
+          <For each={folders() ?? []}>
+            {(folder) => {
+              const selected = () => folderId() === folder.id;
+              return (
+                <div data-folder={folder.id} onClick={() => setFolderId(folder.id)} {...folderDrop(folder.id)} style={folderRow(selected(), dropTarget() === folder.id)}>
+                  <span>{selected() ? '📂' : '📁'}</span>
+                  <Show
+                    when={renaming() === folder.id}
+                    fallback={
+                      <span
+                        data-folder-name
+                        title={folder.name}
+                        onDblClick={() => setRenaming(folder.id)}
+                        style={{ flex: '1', 'min-width': '0', overflow: 'hidden', 'text-overflow': 'ellipsis', 'white-space': 'nowrap' }}
+                      >
+                        {folder.name}
+                      </span>
+                    }
+                  >
+                    <input
+                      data-folder-name-input
+                      ref={(el) => setTimeout(() => { el.focus(); el.select(); })}
+                      value={folder.name}
+                      maxLength={60}
+                      onClick={(e) => e.stopPropagation()}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') commitRename(folder, e.currentTarget.value);
+                        if (e.key === 'Escape') setRenaming(null);
+                      }}
+                      onBlur={(e) => commitRename(folder, e.currentTarget.value)}
+                      style={{ flex: '1', 'min-width': '0', height: '26px', background: '#1E1B18', border: '1px solid #FF6A1A', 'border-radius': '6px', color: '#F4F1EC', 'font-size': '14px', padding: '0 6px', 'font-family': 'inherit' }}
+                    />
+                  </Show>
+                  <Show when={selected() && renaming() !== folder.id}>
+                    <Show when={confirming() !== `folder:${folder.id}`}>
+                      <button data-folder-rename title="Cambiar nombre" style={iconButton} onClick={(e) => { e.stopPropagation(); setRenaming(folder.id); }}>✎</button>
+                      <button data-folder-up title="Subir" style={iconButton} onClick={(e) => { e.stopPropagation(); moveFolder(folder, -1); }}>▲</button>
+                      <button data-folder-down title="Bajar" style={iconButton} onClick={(e) => { e.stopPropagation(); moveFolder(folder, 1); }}>▼</button>
+                    </Show>
+                    <button
+                      data-folder-delete
+                      title="Borrar la carpeta (los videos e imágenes no se borran)"
+                      style={{ ...iconButton, color: confirming() === `folder:${folder.id}` ? '#FF6A1A' : '#A39B90', 'font-weight': '700' }}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        confirmThen(`folder:${folder.id}`, () => void send('DELETE', `folders/${folder.id}`));
+                      }}
+                    >
+                      {confirming() === `folder:${folder.id}` ? '¿Borrar carpeta?' : '✕'}
+                    </button>
+                  </Show>
                 </div>
-              </Show>
-              <Show when={media.status === 'error'}>
-                <span style={{ 'font-size': '12px', color: '#E28B86', padding: '0 8px', 'text-align': 'center' }}>Error al optimizar</span>
-              </Show>
-              <Show when={inUse(media)}>
-                <span data-in-use style={{ position: 'absolute', top: '6px', right: '7px', padding: '2px 8px', 'border-radius': '999px', background: '#FF6A1A', color: '#131110', 'font-size': '10px', 'font-weight': '800' }}>
-                  EN USO
+              );
+            }}
+          </For>
+          <button
+            data-folder-add
+            onClick={() => void addFolder()}
+            style={{ 'margin-top': '6px', height: '32px', 'flex-shrink': '0', 'border-radius': '8px', background: 'transparent', border: '1px dashed #4A443D', color: '#A39B90', 'font-size': '13px', 'font-weight': '600', cursor: 'pointer', 'font-family': 'inherit' }}
+          >
+            + Carpeta
+          </button>
+        </div>
+
+        {/* Medios: de arriba hacia abajo */}
+        <div data-media-grid style={{ flex: '1', 'min-width': '0', display: 'flex', 'flex-wrap': 'wrap', 'align-content': 'flex-start', gap: '12px', padding: '4px 16px 14px 16px', 'overflow-y': 'auto', 'overflow-x': 'hidden' }}>
+          <Show when={items() && visible().length === 0}>
+            <span style={{ 'font-size': '13px', color: '#6E675E', padding: '10px 0' }}>
+              {folderId() === null ? 'Todavía no hay nada acá.' : 'Carpeta vacía: arrastrá acá un archivo, o una miniatura desde "Todos".'}
+            </span>
+          </Show>
+          <For each={visible()}>
+            {(media) => (
+              <div
+                data-media-thumb
+                data-status={media.status}
+                title={media.error ?? media.originalName}
+                draggable={true}
+                onDragStart={() => setDragMedia(media.id)}
+                onDragEnd={() => { setDragMedia(null); setDropTarget(null); }}
+                onClick={() => {
+                  if (media.status === 'ready') {
+                    void post('projection/background', { mediaId: inUse(media) ? null : media.id });
+                  }
+                }}
+                style={{
+                  position: 'relative',
+                  width: `${mediaThumbWidth()}px`,
+                  height: `${Math.round((mediaThumbWidth() * 9) / 16)}px`,
+                  'flex-shrink': '0',
+                  'border-radius': '9px',
+                  overflow: 'hidden',
+                  border: inUse(media) ? '2px solid #FF6A1A' : media.status === 'error' ? '1px solid #B3261E' : '1px solid #2B2724',
+                  background: '#1B1917',
+                  cursor: media.status === 'ready' ? 'pointer' : 'default',
+                  display: 'flex',
+                  'align-items': 'center',
+                  'justify-content': 'center',
+                }}
+              >
+                <Show when={media.status === 'ready'}>
+                  <img src={thumbnail(media)} alt={media.originalName} draggable={false} style={{ position: 'absolute', inset: '0', width: '100%', height: '100%', 'object-fit': 'cover' }} />
+                </Show>
+                <Show when={media.status === 'pending'}>
+                  <span style={{ 'font-size': '13px', color: '#A39B90' }}>En cola…</span>
+                </Show>
+                <Show when={media.status === 'processing'}>
+                  <div style={{ display: 'flex', 'flex-direction': 'column', 'align-items': 'center', gap: '8px' }}>
+                    <span style={{ 'font-size': '13px', color: '#A39B90' }}>
+                      Optimizando… {Math.round((mediaProgressMap()[media.id] ?? 0) * 100)}%
+                    </span>
+                    <div style={{ width: '120px', height: '6px', 'border-radius': '3px', background: '#2B2724', overflow: 'hidden' }}>
+                      <div style={{ width: `${Math.round((mediaProgressMap()[media.id] ?? 0) * 100)}%`, height: '100%', background: '#FF6A1A' }}></div>
+                    </div>
+                  </div>
+                </Show>
+                <Show when={media.status === 'error'}>
+                  <span style={{ 'font-size': '12px', color: '#E28B86', padding: '0 8px', 'text-align': 'center' }}>Error al optimizar</span>
+                </Show>
+                <Show when={inUse(media)}>
+                  <span data-in-use style={{ position: 'absolute', top: '6px', right: '7px', padding: '2px 8px', 'border-radius': '999px', background: '#FF6A1A', color: '#131110', 'font-size': '10px', 'font-weight': '800' }}>
+                    EN USO
+                  </span>
+                </Show>
+                {/* lo que está al aire o procesándose no se elimina */}
+                <Show when={!inUse(media) && media.status !== 'processing'}>
+                  <button
+                    data-media-delete
+                    title="Eliminar de esta computadora (no se borra de la nube ni de la otra compu)"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      confirmThen(`media:${media.id}`, () => void removeMedia(media));
+                    }}
+                    style={{
+                      position: 'absolute',
+                      top: '5px',
+                      right: '5px',
+                      'min-width': '22px',
+                      height: '22px',
+                      padding: confirming() === `media:${media.id}` ? '0 8px' : '0',
+                      'border-radius': '999px',
+                      border: 'none',
+                      background: confirming() === `media:${media.id}` ? '#B3261E' : 'rgba(0,0,0,0.7)',
+                      color: '#FFFFFF',
+                      'font-size': '11px',
+                      'font-weight': '700',
+                      cursor: 'pointer',
+                      'font-family': 'inherit',
+                    }}
+                  >
+                    {confirming() === `media:${media.id}` ? '¿Eliminar?' : '✕'}
+                  </button>
+                </Show>
+                <Show when={media.localOnly}>
+                  <span
+                    data-local-only
+                    title="Supera el límite de subida del plan gratuito de Supabase (50 MB por archivo): está disponible solo en esta computadora. Con un plan mayor se podrá subir."
+                    style={{ position: 'absolute', top: '6px', left: '7px', padding: '2px 8px', 'border-radius': '999px', background: 'rgba(0,0,0,0.75)', border: '1px solid #5C554D', color: '#C9C2B8', 'font-size': '10px', 'font-weight': '700' }}
+                  >
+                    SOLO LOCAL
+                  </span>
+                </Show>
+                <span style={{ position: 'absolute', bottom: '6px', left: '8px', right: '8px', 'font-size': '12px', 'font-weight': '600', color: '#FFFFFF', 'text-shadow': '0 1px 4px rgba(0,0,0,0.9)', overflow: 'hidden', 'text-overflow': 'ellipsis', 'white-space': 'nowrap' }}>
+                  {media.originalName}
                 </span>
-              </Show>
-              <Show when={media.localOnly}>
-                <span
-                  data-local-only
-                  title="Supera el límite de subida del plan gratuito de Supabase (50 MB por archivo): está disponible solo en esta computadora. Con un plan mayor se podrá subir."
-                  style={{ position: 'absolute', top: '6px', left: '7px', padding: '2px 8px', 'border-radius': '999px', background: 'rgba(0,0,0,0.75)', border: '1px solid #5C554D', color: '#C9C2B8', 'font-size': '10px', 'font-weight': '700' }}
-                >
-                  SOLO LOCAL
-                </span>
-              </Show>
-              <span style={{ position: 'absolute', bottom: '6px', left: '8px', right: '8px', 'font-size': '12px', 'font-weight': '600', color: '#FFFFFF', 'text-shadow': '0 1px 4px rgba(0,0,0,0.9)', overflow: 'hidden', 'text-overflow': 'ellipsis', 'white-space': 'nowrap' }}>
-                {media.originalName}
-              </span>
-            </div>
-          )}
-        </For>
+              </div>
+            )}
+          </For>
+        </div>
       </div>
     </div>
   );

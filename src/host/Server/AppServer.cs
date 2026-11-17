@@ -597,6 +597,12 @@ public sealed class AppServer : IAsyncDisposable
     private static readonly string[] VideoExtensions = [".mp4", ".mov", ".avi", ".mkv", ".webm", ".m4v", ".wmv"];
     private static readonly string[] ImageExtensions = [".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif"];
 
+    private sealed record FolderRequest(string? Name);
+    private sealed record MediaFolderRequest(string? FolderId);
+
+    private static string? FolderName(string? name) =>
+        name?.Trim() is { Length: > 0 and <= 60 } trimmed ? trimmed : null;
+
     private static void MapMedia(WebApplication app, MediaOptions media, ProjectionService projection, Hub hub)
     {
         media.Store.Changed += id => hub.Broadcast(new { type = "media", id });
@@ -628,6 +634,8 @@ public sealed class AppServer : IAsyncDisposable
             var form = await request.ReadFormAsync();
             var accepted = 0;
             var rejected = new List<string>();
+            var folderId = form["folderId"].FirstOrDefault() is { Length: > 0 } requested
+                && media.Store.ListFolders().Any(f => f.Id == requested) ? requested : null;
             foreach (var file in form.Files)
             {
                 var extension = Path.GetExtension(file.FileName).ToLowerInvariant();
@@ -649,18 +657,91 @@ public sealed class AppServer : IAsyncDisposable
                     hash = Convert.ToHexStringLower(
                         await System.Security.Cryptography.SHA256.HashDataAsync(source));
                 }
-                if (media.Store.GetByHash(hash) is not null)
+                var existing = media.Store.GetByHash(hash);
+                if (existing is { Removed: false })
                 {
-                    File.Delete(temp);
-                    accepted++; // ya estaba: no se reprocesa
-                    continue;
+                    File.Delete(temp); // ya estaba: no se reprocesa
                 }
-                File.Move(temp, Path.Combine(media.MediaDir, $"{hash}.orig{extension}"));
-                media.Store.Create(hash, kind, file.FileName);
+                else
+                {
+                    File.Move(temp, Path.Combine(media.MediaDir, $"{hash}.orig{extension}"), overwrite: true);
+                    if (existing is null)
+                    {
+                        existing = media.Store.Create(hash, kind, file.FileName);
+                    }
+                    else
+                    {
+                        media.Store.Revive(existing.Id); // lo habían eliminado de esta compu: vuelve
+                    }
+                }
+                // subido con una carpeta abierta: queda ahí (también si ya existía)
+                if (folderId is not null)
+                {
+                    media.Store.SetFolder(existing.Id, folderId);
+                }
                 accepted++;
             }
             media.Queue.Poke();
             return Results.Ok(new { accepted, rejected });
+        });
+
+        // Eliminar: solo en esta computadora. La nube y la otra compu no se tocan;
+        // la fila queda como lápida para que la sync no lo vuelva a descargar.
+        app.MapDelete("/api/media/{id}", (string id) =>
+        {
+            var record = media.Store.Get(id);
+            if (record is null)
+            {
+                return Results.NotFound();
+            }
+            // nada de lo que está al aire se borra; tampoco lo que FFmpeg está escribiendo
+            if (record.Status == "processing"
+                || (record.File is not null && projection.State.BackgroundUrl == $"/media/{record.File}"))
+            {
+                return Results.Conflict("media in use");
+            }
+            // el hash puede venir de la nube: solo hex, así el patrón no sale de la carpeta de medios
+            if (record.Hash.All(char.IsAsciiHexDigit))
+            {
+                try
+                {
+                    foreach (var path in Directory.GetFiles(media.MediaDir, $"{record.Hash}.*"))
+                    {
+                        File.Delete(path);
+                    }
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    return Results.Conflict("media file in use");
+                }
+            }
+            media.Store.Remove(id);
+            return Results.Ok();
+        });
+
+        // Carpetas: organizan videos e imágenes y se sincronizan entre las compus.
+        app.MapGet("/api/media/folders", () => media.Store.ListFolders());
+        app.MapPost("/api/media/folders", (FolderRequest request) =>
+            FolderName(request.Name) is { } name ? Results.Ok(media.Store.CreateFolder(name)) : Results.BadRequest("invalid name"));
+        app.MapPut("/api/media/folders/{id}", (string id, FolderRequest request) =>
+        {
+            if (FolderName(request.Name) is not { } name)
+            {
+                return Results.BadRequest("invalid name");
+            }
+            media.Store.RenameFolder(id, name);
+            return Results.Ok();
+        });
+        app.MapDelete("/api/media/folders/{id}", (string id) => { media.Store.DeleteFolder(id); return Results.Ok(); });
+        app.MapPost("/api/media/folders/reorder", (ReorderRequest request) => { media.Store.ReorderFolders(request.Ids); return Results.Ok(); });
+        app.MapPut("/api/media/{id}/folder", (string id, MediaFolderRequest request) =>
+        {
+            if (request.FolderId is not null && media.Store.ListFolders().All(f => f.Id != request.FolderId))
+            {
+                return Results.BadRequest("unknown folder");
+            }
+            media.Store.SetFolder(id, request.FolderId);
+            return Results.Ok();
         });
 
         app.MapPost("/api/projection/background", (BackgroundRequest request) =>

@@ -68,6 +68,7 @@ public sealed class SyncEngine(
                 await PullSongsAsync();
                 var mediaPushed = await PushMediaAsync();
                 await PullMediaAsync();
+                await SyncFoldersAsync();
                 await SyncBiblesAsync();
                 await SyncSettingsAsync();
                 if (mediaPushed > 0 || (DateTime.UtcNow - _lastStorageCheck) > TimeSpan.FromMinutes(10))
@@ -287,6 +288,54 @@ public sealed class SyncEngine(
             media.ApplyRemote(remote.Id, remote.Hash, remote.Kind, remote.OriginalName, remote.File);
         }
         SetState("media_since", since);
+    }
+
+    // --- carpetas de medios ---
+
+    // Un solo documento en app_settings (sin tabla nueva en Supabase). No se pisa
+    // entero: se combina entrada por entrada con lo local y solo se publica si
+    // el resultado difiere de lo que hay en la nube.
+    private async Task SyncFoldersAsync()
+    {
+        var remote = ParseFolders(await transport.GetSettingAsync("media_folders"));
+        var merged = JsonSerializer.Serialize(media.MergeFolders(remote), JsonSerializerOptions.Web);
+        if (merged != JsonSerializer.Serialize(remote, JsonSerializerOptions.Web))
+        {
+            await transport.SetSettingAsync("media_folders", merged);
+        }
+    }
+
+    // Borde de confianza: el documento viene de la nube. Ilegible o con entradas
+    // incompletas no rompe la sync; lo inválido se descarta y lo local lo reemplaza.
+    private static FolderDoc ParseFolders(string? json)
+    {
+        var doc = new FolderDoc([], []);
+        if (json is null)
+        {
+            return doc;
+        }
+        try
+        {
+            var parsed = JsonSerializer.Deserialize<FolderDoc>(json, JsonSerializerOptions.Web);
+            foreach (var (id, entry) in parsed?.Folders ?? [])
+            {
+                if (entry is { Name: not null, UpdatedAt: not null })
+                {
+                    doc.Folders[id] = entry;
+                }
+            }
+            foreach (var (hash, item) in parsed?.Items ?? [])
+            {
+                if (item is { UpdatedAt: not null })
+                {
+                    doc.Items[hash] = item;
+                }
+            }
+        }
+        catch (JsonException)
+        {
+        }
+        return doc;
     }
 
     // --- biblias ---

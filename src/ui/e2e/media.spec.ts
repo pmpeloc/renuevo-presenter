@@ -92,6 +92,87 @@ test('subir un video lo normaliza con progreso y queda en loop como fondo', asyn
   await api('projection/background', { mediaId: null });
 });
 
+test('eliminar un medio pide confirmación y lo saca del panel', async ({ page }) => {
+  const name = `borrar-${Date.now()}.png`;
+  await uploadFile(name, 'image/png', makePng());
+
+  await page.goto('/operator');
+  await page.locator('[data-media-tab="image"]').click();
+  const thumb = page.locator('[data-media-thumb][data-status="ready"]', { hasText: name });
+  await expect(thumb).toBeVisible({ timeout: 20_000 });
+
+  await thumb.locator('[data-media-delete]').click();
+  await expect(thumb).toBeVisible(); // primer clic solo pregunta
+  await expect(thumb.locator('[data-media-delete]')).toHaveText('¿Eliminar?');
+  await thumb.locator('[data-media-delete]').click();
+
+  await expect(thumb).toHaveCount(0);
+});
+
+test('carpetas: crear, renombrar, mover un medio adentro, reordenar y borrar', async ({ page }) => {
+  const name = `encarpetar-${Date.now()}.png`;
+  await uploadFile(name, 'image/png', makePng());
+  const stamp = Date.now();
+
+  await page.goto('/operator');
+  await page.locator('[data-media-tab="image"]').click();
+  const thumb = page.locator('[data-media-thumb]', { hasText: name });
+  await expect(thumb).toBeVisible({ timeout: 20_000 });
+
+  // crear: queda abierta y lista para escribirle el nombre
+  await page.locator('[data-folder-add]').click();
+  await page.locator('[data-folder-name-input]').fill(`Fondos ${stamp}`);
+  await page.locator('[data-folder-name-input]').press('Enter');
+  const folder = page.locator('[data-folder]', { hasText: `Fondos ${stamp}` });
+  await expect(folder).toBeVisible();
+  await expect(thumb).toHaveCount(0); // carpeta nueva: vacía
+
+  // mover el medio arrastrándolo desde "Todos"
+  await page.locator('[data-folder-all]').click();
+  await thumb.dragTo(folder);
+  await folder.click();
+  await expect(thumb).toBeVisible();
+
+  // renombrar
+  await folder.locator('[data-folder-rename]').click();
+  await page.locator('[data-folder-name-input]').fill(`Navidad ${stamp}`);
+  await page.locator('[data-folder-name-input]').press('Enter');
+  const renamed = page.locator('[data-folder]', { hasText: `Navidad ${stamp}` });
+  await expect(renamed).toBeVisible();
+
+  // subir: pasa a ser la primera de la lista
+  const before = await page.locator('[data-folder]').allInnerTexts();
+  if (before.length > 1) {
+    for (let i = 0; i < before.length; i++) await renamed.locator('[data-folder-up]').click();
+    await expect(page.locator('[data-folder]').first()).toContainText(`Navidad ${stamp}`);
+  }
+
+  // borrar la carpeta (con confirmación) no borra el medio
+  await renamed.locator('[data-folder-delete]').click();
+  await renamed.locator('[data-folder-delete]').click();
+  await expect(renamed).toHaveCount(0);
+  await expect(thumb).toBeVisible(); // volvió a "Todos"
+});
+
+test('el panel de medios se estira con el mouse y la lista baja en vertical', async ({ page }) => {
+  await page.goto('/operator');
+  const panel = page.locator('[data-media-panel]');
+  const before = (await panel.boundingBox())!;
+
+  const handle = (await page.locator('[data-media-resize]').boundingBox())!;
+  await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(handle.x + handle.width / 2, handle.y - 150, { steps: 5 });
+  await page.mouse.up();
+
+  const after = (await panel.boundingBox())!;
+  expect(Math.round(after.height - before.height)).toBeGreaterThan(130);
+  const grid = page.locator('[data-media-grid]');
+  await expect(grid).toHaveCSS('flex-wrap', 'wrap');
+  await expect(grid).toHaveCSS('overflow-y', 'auto');
+  await expect(grid).toHaveCSS('overflow-x', 'hidden');
+});
+
 test('la cola procesa aunque haya proyección activa', async ({ page }) => {
   // decisión del dueño (2026-08-22): la optimización nunca bloquea; corre con prioridad baja
   await api('projection/black', { on: false });

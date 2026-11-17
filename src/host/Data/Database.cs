@@ -66,6 +66,18 @@ public sealed class Database : IDisposable
                 remote_deleted_at TEXT NULL,
                 created_at TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS media_folders (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                position INTEGER NOT NULL,
+                updated_at TEXT NOT NULL,
+                deleted INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE TABLE IF NOT EXISTS media_folder_items (
+                hash TEXT PRIMARY KEY,
+                folder_id TEXT NULL,
+                updated_at TEXT NOT NULL
+            );
             """);
         // dirty=1 por defecto: lo ya existente (catálogo importado antes de la
         // sync) se considera pendiente de subir en la primera sincronización.
@@ -73,6 +85,8 @@ public sealed class Database : IDisposable
         EnsureColumn("songs", "remote_updated_at", "remote_updated_at TEXT NULL");
         EnsureColumn("media", "dirty", "dirty INTEGER NOT NULL DEFAULT 1");
         EnsureColumn("media", "local_only", "local_only INTEGER NOT NULL DEFAULT 0");
+        // eliminado solo en esta compu: la fila queda como lápida para que la sync no lo vuelva a bajar
+        EnsureColumn("media", "removed", "removed INTEGER NOT NULL DEFAULT 0");
     }
 
     private void EnsureColumn(string table, string column, string ddl)

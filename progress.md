@@ -351,3 +351,31 @@ de verificación ejecutada en la sesión.
 - Probado con el deck real de Las 5 Solas (43 diapositivas). Suite:
   dotnet 91/91, vitest 17/17, Playwright 25/25 y `git diff --check`
   limpio.
+
+## Feature: carpetas, eliminar y panel de medios redimensionable (2026-11-17)
+
+- Pedido del dueño. Panel de medios: carpetas a la izquierda (crear,
+  renombrar, subir/bajar, borrar), lista vertical (antes scroll horizontal),
+  botón eliminar por miniatura y borde superior arrastrable para estirar o
+  achicar el panel (alto guardado por equipo en `prefs`).
+- **Eliminar = solo en esta compu** (decisión del dueño): `media.removed`
+  queda como lápida; `GetByHash` la sigue viendo, así la sync no vuelve a
+  bajar el archivo y la nube/otra compu no se tocan. Volver a subir el mismo
+  archivo lo revive. Lo que está al aire o en `processing` no se elimina
+  (409).
+- **Carpetas sincronizadas** (decisión del dueño) sin tabla nueva en
+  Supabase: un documento `media_folders` en `app_settings`. No es
+  "último gana" del documento entero: cada carpeta y cada asignación
+  (por hash del medio) lleva su fecha y se combina entrada por entrada
+  (`MediaStore.MergeFolders`), así dos compus pueden cambiar cosas
+  distintas, incluso sin conexión, sin pisarse. Solo se publica si el
+  resultado difiere de la nube.
+- Mover un medio: arrastrar la miniatura a la carpeta; lo que se sube con
+  una carpeta abierta queda en esa carpeta. Borrar una carpeta no borra sus
+  medios.
+- Suite: dotnet 108/108, vitest 18/18, Playwright 31/31 y
+  `git diff --check` limpio.
+- Pendiente aparte: reporte de "tecla coma trabada" al abrir la app. El host
+  no inyecta ni engancha teclas; un monitor de teclado de 15 min con la app
+  abierta no registró ninguna coma (ni de hardware ni inyectada). Sin
+  reproducir todavía; falta saber en qué compu/teclado ocurre.

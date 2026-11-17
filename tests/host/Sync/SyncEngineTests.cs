@@ -125,9 +125,12 @@ public sealed class FakeTransport : ISyncTransport
         return Task.FromResult(Settings.GetValueOrDefault(key));
     }
 
+    public int SettingWrites;
+
     public Task SetSettingAsync(string key, string json)
     {
         ThrowIfOffline();
+        SettingWrites++;
         Settings[key] = json;
         return Task.CompletedTask;
     }
@@ -384,6 +387,81 @@ public class SyncEngineTests : IDisposable
         Assert.NotNull(local);
         Assert.Equal("ready", local.Status);
         Assert.True(File.Exists(Path.Combine(_root, "media", "hx.webp")));
+    }
+
+    [Fact]
+    public async Task RemovedMedia_IsNotDownloadedAgain_EvenIfTheRemoteRowChanges()
+    {
+        _remote.Uploads["media/hx.webp"] = "origen";
+        _remote.Media["m1"] = new RemoteMedia("m1", "hx", "image", "cielo.png", "hx.webp", _remote.Tick(), null);
+        await _engine.SyncOnceAsync();
+
+        // el operador lo elimina solo en esta compu
+        _media.Remove(_media.GetByHash("hx")!.Id);
+        File.Delete(Path.Combine(_root, "media", "hx.webp"));
+        _remote.Media["m1"] = _remote.Media["m1"] with { UpdatedAt = _remote.Tick() };
+        await _engine.SyncOnceAsync();
+
+        Assert.Empty(_media.List("image"));
+        Assert.False(File.Exists(Path.Combine(_root, "media", "hx.webp")));
+        // y en la nube sigue intacto para la otra compu
+        Assert.Null(_remote.Media["m1"].DeletedAt);
+    }
+
+    [Fact]
+    public async Task Folders_SyncBetweenTwoComputers_AndMergeConcurrentChanges()
+    {
+        using var otherDb = new Database(Path.Combine(_root, "other.db"));
+        var otherMedia = new MediaStore(otherDb);
+        using var other = new SyncEngine(otherDb, new SongStore(otherDb), otherMedia, _remote, Path.Combine(_root, "media-other"));
+
+        var folder = _media.CreateFolder("Navidad");
+        var media = _media.Create("h1", "video", "a.mp4");
+        _media.SetFolder(media.Id, folder.Id);
+        await _engine.SyncOnceAsync();
+        await other.SyncOnceAsync();
+        Assert.Equal("Navidad", Assert.Single(otherMedia.ListFolders()).Name);
+
+        // cambios en las dos compus antes de sincronizar: ninguno se pierde
+        _media.CreateFolder("Jóvenes");
+        otherMedia.RenameFolder(folder.Id, "Navidad 2026");
+        await _engine.SyncOnceAsync();
+        await other.SyncOnceAsync();
+        await _engine.SyncOnceAsync();
+
+        Assert.Equal(["Navidad 2026", "Jóvenes"], _media.ListFolders().Select(f => f.Name));
+        Assert.Equal(["Navidad 2026", "Jóvenes"], otherMedia.ListFolders().Select(f => f.Name));
+        // la asignación del video viaja por hash aunque la otra compu aún no lo tenga
+        otherMedia.ApplyRemote(media.Id, "h1", "video", "a.mp4", "h1.mp4");
+        Assert.Equal(folder.Id, otherMedia.List("video")[0].FolderId);
+    }
+
+    [Fact]
+    public async Task Folders_WithoutChanges_AreNotRewrittenEveryCycle()
+    {
+        await _engine.SyncOnceAsync();
+        Assert.False(_remote.Settings.ContainsKey("media_folders")); // nada que publicar
+
+        _media.CreateFolder("Fondos");
+        await _engine.SyncOnceAsync();
+        var writes = _remote.SettingWrites;
+        // jsonb reformatea el documento: no debe contar como cambio
+        _remote.Settings["media_folders"] = _remote.Settings["media_folders"].Replace("{", "{ ").Replace("}", " }");
+        await _engine.SyncOnceAsync();
+
+        Assert.Equal(writes, _remote.SettingWrites);
+    }
+
+    [Fact]
+    public async Task Folders_UnreadableRemoteDocument_IsReplacedInsteadOfBreakingSync()
+    {
+        _remote.Settings["media_folders"] = "{\"folders\": {\"x\": null}, \"items\": 7}";
+        _media.CreateFolder("Fondos");
+
+        await _engine.SyncOnceAsync();
+
+        Assert.False(_engine.Status.Offline);
+        Assert.Contains("Fondos", _remote.Settings["media_folders"]);
     }
 
     private async Task<string> MakeConflict()

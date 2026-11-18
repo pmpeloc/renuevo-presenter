@@ -52,8 +52,11 @@ test.beforeEach(async () => {
   await api('projection/black', { on: true });
 });
 
+const defaultDisplay = { position: 'middle', blackBox: true, fontFamily: 'Outfit', sizeVh: 10 };
+
 test.afterEach(async () => {
   await api('projection/black', { on: false });
+  await api('projection/display', defaultDisplay); // los ajustes quedan guardados: no dejarlos para otros tests
 });
 
 test('subir una imagen la optimiza y sirve como fondo', async ({ page }) => {
@@ -324,4 +327,82 @@ test('la cola procesa aunque haya proyección activa', async ({ page }) => {
   await page.goto('/operator');
   await page.locator('[data-media-tab="image"]').click();
   await expect(page.locator('[data-media-thumb]', { hasText: 'En cola' })).toHaveCount(0, { timeout: 20_000 });
+});
+
+// Pedido del dueño: "Video en loop" era un cartel; ahora son dos botones, Loop y Silenciar.
+test('el video de fondo tiene un botón para repetirlo y otro para silenciarlo', async ({ page, browser }) => {
+  const horizontal = resolve('test-results/e2e-horizontal.mp4');
+  if (!existsSync(horizontal)) {
+    execFileSync(ffmpeg, ['-y', '-f', 'lavfi', '-i', 'testsrc=duration=1:size=480x270:rate=30', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', horizontal]);
+  }
+  const mediaId = await readyMediaId(horizontal, 'video');
+  await api('projection/display', defaultDisplay);
+  await api('projection/black', { on: false });
+  await api('projection/outputs', { on: true });
+  await api('projection/background', { mediaId });
+
+  const output = await browser.newPage();
+  await output.goto('/output/public');
+  const video = output.locator('video[data-background]');
+  const flags = () => video.evaluate((el: HTMLVideoElement) => ({ loop: el.loop, muted: el.muted }));
+  await expect.poll(flags).toEqual({ loop: true, muted: false }); // como siempre: en loop y con sonido
+
+  await page.goto('/operator');
+  await expect(page.locator('[data-current-bg]')).toHaveText('Video');
+  const orange = 'rgb(255, 106, 26)'; // el botón prendido
+  await expect(page.locator('[data-video-loop]')).toHaveCSS('background-color', orange);
+  await expect(page.locator('[data-video-mute]')).not.toHaveCSS('background-color', orange);
+  await page.locator('[data-video-mute]').click();
+  await expect(page.locator('[data-video-mute]')).toHaveCSS('background-color', orange);
+  await expect.poll(flags).toEqual({ loop: true, muted: true });
+  await page.locator('[data-video-loop]').click();
+  await expect(page.locator('[data-video-loop]')).not.toHaveCSS('background-color', orange);
+  await expect.poll(flags).toEqual({ loop: false, muted: true });
+  await expect(page.locator('video[data-preview-video]')).not.toHaveAttribute('loop', ''); // la vista previa tampoco se repite
+
+  // sin loop, el video llega al final y se queda ahí
+  await video.evaluate((el: HTMLVideoElement) => el.play()); // el navegador de pruebas no arranca solo un video con sonido
+  await expect.poll(() => video.evaluate((el: HTMLVideoElement) => el.ended), { timeout: 10_000 }).toBe(true);
+  // al volver a prender el loop arranca de nuevo, y al sacar el silencio vuelve a sonar
+  await page.locator('[data-video-loop]').click();
+  await expect(page.locator('[data-video-loop]')).toHaveCSS('background-color', orange);
+  await expect.poll(() => video.evaluate((el: HTMLVideoElement) => el.loop && !el.ended)).toBe(true);
+  await page.locator('[data-video-mute]').click();
+  await expect.poll(flags).toEqual({ loop: true, muted: false });
+
+  await output.close();
+  await api('projection/background', { mediaId: null });
+});
+
+test('Transición medios: el fondo nuevo entra con el efecto elegido y el anterior se va', async ({ page, browser }) => {
+  const ids: string[] = [];
+  for (const color of ['red', 'blue']) {
+    const file = resolve(`test-results/e2e-fondo-${color}.png`);
+    if (!existsSync(file)) execFileSync(ffmpeg, ['-y', '-f', 'lavfi', '-i', `color=c=${color}:size=64x36`, '-frames:v', '1', file]);
+    ids.push(await readyMediaId(file, 'image'));
+  }
+  await api('projection/display', defaultDisplay);
+  await api('projection/black', { on: false });
+  await api('projection/outputs', { on: true });
+  await api('projection/background', { mediaId: ids[0] });
+
+  const output = await browser.newPage();
+  await output.goto('/output/public');
+  const layers = output.locator('[data-layer="media"]');
+  const background = output.locator('[data-background]');
+  await expect(background).toBeVisible();
+  await expect(layers).toHaveCSS('animation-name', 'none'); // sin transición elegida, como siempre
+  const first = await background.getAttribute('src');
+
+  await page.goto('/operator');
+  await page.locator('[data-look="media"]').click();
+  await page.locator('[data-media-transition="fade"]').click();
+  await expect(page.locator('[data-media-transition="fade"]')).toHaveCSS('background-color', 'rgb(255, 106, 26)'); // ya quedó elegida
+  await api('projection/background', { mediaId: ids[1] });
+  await expect(layers.last()).toHaveCSS('animation-name', 'tr-in-fade');
+  await expect(layers).toHaveCount(1); // el anterior salió y se quitó
+  expect(await background.getAttribute('src')).not.toBe(first);
+
+  await output.close();
+  await api('projection/background', { mediaId: null });
 });

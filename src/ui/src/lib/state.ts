@@ -18,6 +18,14 @@ export interface DisplaySettings {
   verseBold?: boolean | null;
   verseItalic?: boolean | null;
   verseUnderline?: boolean | null;
+  // bordeado: blackBox lo prende y boxColor es su color (null/ausente = negro)
+  boxColor?: string | null;
+  // transiciones opcionales (null/ausente = ninguna): ver lib/look.ts
+  textTransition?: string | null;
+  mediaTransition?: string | null;
+  // video de fondo: en loop salvo que se apague, con sonido salvo que se silencie
+  videoLoop?: boolean | null;
+  videoMuted?: boolean | null;
 }
 
 export interface SlideData {

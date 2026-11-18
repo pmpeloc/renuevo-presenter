@@ -1,8 +1,10 @@
 import { Show, createEffect, createSignal } from 'solid-js';
 import { DeckFrame } from './DeckFrame';
 import { SlideView } from './SlideView';
+import { Swap, TRANSITION_CSS } from './Swap';
 import { post } from './lib/api';
 import { mediaFit } from './lib/fit';
+import { MEDIA_TRANSITION_MS, TEXT_TRANSITION_MS } from './lib/look';
 import { presentationShown, projectionState, videoSeekRequest } from './lib/state';
 
 export function PublicOutput() {
@@ -48,10 +50,17 @@ export function PublicOutput() {
     }
   });
 
+  // El video de fondo se repite salvo que el operador apague "Loop": entonces llega al final y
+  // se queda en el último cuadro. Al volver a prenderlo, uno que ya había terminado arranca de nuevo.
+  const loop = () => state()?.display.videoLoop ?? true;
+  createEffect(() => {
+    if (loop() && videoElement?.ended) void videoElement.play();
+  });
+
   const onTimeUpdate = (event: Event) => {
     const video = event.currentTarget as HTMLVideoElement;
     // fade corto antes del empalme del loop para disimular el corte del clip
-    setLoopFade(video.duration > 2 && video.duration - video.currentTime < 0.4);
+    setLoopFade(loop() && video.duration > 2 && video.duration - video.currentTime < 0.4);
     const now = Date.now();
     if (now - lastReport > 500 && video.duration > 0) {
       lastReport = now;
@@ -61,6 +70,7 @@ export function PublicOutput() {
 
   return (
     <div style={{ position: 'fixed', inset: '0', background: '#000000', overflow: 'hidden' }} data-page="public">
+      <style>{TRANSITION_CSS}</style>
       <Show when={state()}>
         {(s) => (
           <Show when={s().outputsOn}>
@@ -81,57 +91,93 @@ export function PublicOutput() {
                 }}
               ></canvas>
             </Show>
-            <Show when={s().backgroundUrl && s().backgroundKind === 'video' && !presentationShown(s())}>
-              <video
-                ref={followVideo}
-                data-background
-                src={s().backgroundUrl!}
-                autoplay
-                loop
-                onTimeUpdate={onTimeUpdate}
-                onLoadedMetadata={(e) => setFit(mediaFit(e.currentTarget.videoWidth, e.currentTarget.videoHeight))}
-                style={{
-                  position: 'absolute',
-                  inset: '0',
-                  width: '100%',
-                  height: '100%',
-                  'object-fit': fit(),
-                  opacity: loopFade() ? '0' : '1',
-                  transition: 'opacity 0.35s ease',
-                }}
-              ></video>
-            </Show>
-            <Show when={s().backgroundUrl && s().backgroundKind === 'image' && !presentationShown(s())}>
-              <img
-                data-background
-                src={s().backgroundUrl!}
-                alt=""
-                onLoad={(e) => {
-                  const image = e.currentTarget;
-                  setFit(mediaFit(image.naturalWidth, image.naturalHeight));
-                  paintFill(image, image.naturalWidth, image.naturalHeight);
-                }}
-                style={{ position: 'absolute', inset: '0', width: '100%', height: '100%', 'object-fit': fit() }}
-              />
-            </Show>
-            <Show when={s().slides[s().slideIndex]?.image && !s().clear}>
-              <img
-                data-pptx-still
-                src={s().slides[s().slideIndex]!.image!}
-                alt=""
-                style={{ position: 'absolute', inset: '0', width: '100%', height: '100%', 'object-fit': 'contain', background: '#000000' }}
-              />
-            </Show>
+            {/* Fondo, diapositiva y letra van cada uno en un Swap: con una transición elegida, lo
+                anterior sale mientras lo nuevo entra; sin transición todo cambia en el lugar. */}
+            <Swap
+              name="media"
+              item={s().backgroundUrl && !presentationShown(s()) && { url: s().backgroundUrl!, video: s().backgroundKind === 'video' }}
+              id={(background) => background.url}
+              effect={s().display.mediaTransition}
+              ms={MEDIA_TRANSITION_MS}
+            >
+              {(background) => (
+                <Show
+                  when={background().video}
+                  fallback={
+                    <img
+                      data-background
+                      src={background().url}
+                      alt=""
+                      onLoad={(e) => {
+                        const image = e.currentTarget;
+                        setFit(mediaFit(image.naturalWidth, image.naturalHeight));
+                        paintFill(image, image.naturalWidth, image.naturalHeight);
+                      }}
+                      style={{ position: 'absolute', inset: '0', width: '100%', height: '100%', 'object-fit': fit() }}
+                    />
+                  }
+                >
+                  <video
+                    ref={followVideo}
+                    data-background
+                    src={background().url}
+                    autoplay
+                    loop={loop()}
+                    muted={s().display.videoMuted ?? false}
+                    onTimeUpdate={onTimeUpdate}
+                    onLoadedMetadata={(e) => setFit(mediaFit(e.currentTarget.videoWidth, e.currentTarget.videoHeight))}
+                    style={{
+                      position: 'absolute',
+                      inset: '0',
+                      width: '100%',
+                      height: '100%',
+                      'object-fit': fit(),
+                      opacity: loopFade() ? '0' : '1',
+                      transition: 'opacity 0.35s ease',
+                    }}
+                  ></video>
+                </Show>
+              )}
+            </Swap>
+            <Swap
+              name="still"
+              item={!s().clear && s().slides[s().slideIndex]?.image}
+              id={(image) => image}
+              effect={s().display.mediaTransition}
+              ms={MEDIA_TRANSITION_MS}
+            >
+              {(image) => (
+                <img
+                  data-pptx-still
+                  src={image()}
+                  alt=""
+                  style={{ position: 'absolute', inset: '0', width: '100%', height: '100%', 'object-fit': 'contain', background: '#000000' }}
+                />
+              )}
+            </Swap>
             <Show when={s().itemKind === 'html' && s().itemUrl && !s().clear}>
               <DeckFrame url={s().itemUrl!} index={s().slideIndex} />
             </Show>
-            <SlideView
-              text={s().itemKind === 'html' ? null : s().currentText}
-              reference={s().reference}
-              rich={s().itemKind === 'song'}
-              display={{ ...s().display, uppercase: (s().display.uppercase ?? false) && s().itemKind === 'song' }}
-              hidden={s().clear}
-            />
+            <Swap
+              name="text"
+              item={
+                s().itemKind !== 'html' && !s().clear && s().currentText
+                  ? { text: s().currentText!, reference: s().reference, song: s().itemKind === 'song', id: `${s().itemId}|${s().slideIndex}|${s().currentText}` }
+                  : null
+              }
+              id={(slide) => slide.id}
+              effect={s().display.textTransition}
+              ms={TEXT_TRANSITION_MS}
+            >
+              {(slide) => (
+                <SlideView
+                  text={slide().text}
+                  reference={slide().reference}
+                  rich={slide().song}
+                  display={{ ...s().display, uppercase: (s().display.uppercase ?? false) && slide().song }}
+                />
+              )}
+            </Swap>
             <Show when={s().black}>
               <div data-black style={{ position: 'absolute', inset: '0', background: '#000000' }}></div>
             </Show>

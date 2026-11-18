@@ -214,6 +214,12 @@ salvo pedido expreso del dueño del producto.
    instalaciones: fuente, tamaño de letra y posición. El editor de
    canciones marca visualmente los slides que superan 2-3 líneas, sin
    bloquear.
+   *Cambio del dueño (2026-11-18)*: sobre la preview de salida pública van
+   tres botones que abren sus opciones: **Bordeado** (la caja, ahora de
+   cualquier color), **Transición letras** (canciones y versículos) y
+   **Transición medios** (fondos y PowerPoint); las transiciones son
+   opcionales y arrancan en "Ninguna". La posición arriba / medio / abajo
+   pasó a Ajustes. El video de fondo tiene botones Loop y Silenciar.
 4. **Autoajuste de texto**: en biblia, versículo grande y referencia +
    versión (ej. NTV) en tamaño menor; el texto se autoajusta al espacio
    disponible para que un versículo largo nunca se desborde de pantalla.

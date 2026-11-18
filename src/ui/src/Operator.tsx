@@ -35,6 +35,7 @@ import {
   stageCollapsed,
 } from './lib/prefs';
 import { ServiceWindow, type ServiceItem } from './ServiceWindow';
+import { BOX_COLORS, MEDIA_TRANSITIONS, TEXT_TRANSITIONS } from './lib/look';
 import { actionFor, comboOf, shortcuts, type ShortcutAction } from './lib/shortcuts';
 import { stripRich } from './lib/richText';
 import { splitSlides } from './lib/slides';
@@ -134,10 +135,12 @@ export function Operator() {
     async () => (await (await fetch('/api/service')).json()) as ServiceItem[],
   );
   const [selectedId, setSelectedId] = createSignal<string | null>(null);
-  const [selectedSong, { refetch: refetchSelected }] = createResource(
+  const [loadedSong, { refetch: refetchSelected }] = createResource(
     () => selectedId(),
     async (id) => (await fetchSongOrNull(id)) ?? undefined,
   );
+  // sin canción elegida (se borró la que estaba abierta) el recurso conserva la última: no mostrarla
+  const selectedSong = () => (selectedId() ? loadedSong() : undefined);
   createEffect(() => {
     void catalogServiceRev();
     void refetchService();
@@ -318,6 +321,33 @@ export function Operator() {
 
   const [tab, setTab] = createSignal<'songs' | 'bible' | 'pptx'>('songs');
   const display = () => state()?.display;
+  const setDisplay = (patch: Partial<DisplaySettings>) => void post('projection/display', { ...display()!, ...patch });
+
+  // --- bordeado y transiciones: tres botones sobre la vista previa, cada uno abre sus opciones ---
+  const [look, setLook] = createSignal<'box' | 'text' | 'media' | null>(null);
+  const toggleLook = (panel: 'box' | 'text' | 'media') => setLook(look() === panel ? null : panel);
+  const boxColor = () => (display()?.boxColor ?? '#000000').toUpperCase();
+  const lookButton = (panel: string, inUse: boolean) => ({
+    ...button,
+    height: '34px',
+    padding: '0 10px',
+    'font-size': '13px',
+    color: inUse ? '#FF6A1A' : '#F4F1EC',
+    border: look() === panel ? '1px solid #FF6A1A' : '1px solid #38332E',
+  });
+  const lookPanel = { display: 'flex', 'flex-wrap': 'wrap', 'align-items': 'center', gap: '6px', padding: '8px', margin: '0 0 4px 0', 'border-radius': '10px', background: '#1B1917', border: '1px solid #2B2724' } as const;
+  const optionButton = (active: boolean) => ({
+    height: '30px',
+    padding: '0 10px',
+    'border-radius': '8px',
+    border: active ? '1px solid #FF6A1A' : '1px solid #38332E',
+    background: active ? '#FF6A1A' : '#131110',
+    color: active ? '#131110' : '#C9C2B8',
+    'font-size': '12px',
+    'font-weight': '700',
+    cursor: 'pointer',
+    'font-family': 'inherit',
+  });
 
   // --- columnas que se estiran arrastrando sus bordes (como el panel de medios) ---
   const clamp = (value: number, min: number, max: number) => Math.round(Math.max(min, Math.min(max, value)));
@@ -342,15 +372,25 @@ export function Operator() {
   const serviceActive = { ...serviceBase, background: '#FF6A1A', border: '1px solid #FF6A1A', color: '#131110' };
   const serviceButton = () => (serviceOpen() ? serviceActive : serviceBase);
 
-  // borrar una presentación guardada: dos clics (el primero pregunta), como en los medios
+  // borrar una canción o una presentación guardada: dos clics (el primero pregunta), como en los medios
   const [confirmDelete, setConfirmDelete] = createSignal<string | null>(null);
-  const deletePresentation = async (item: Presentation) => {
-    if (confirmDelete() !== item.id) {
-      setConfirmDelete(item.id);
-      setTimeout(() => confirmDelete() === item.id && setConfirmDelete(null), 3000);
-      return;
+  const confirmed = (id: string) => {
+    if (confirmDelete() === id) {
+      setConfirmDelete(null);
+      return true;
     }
-    setConfirmDelete(null);
+    setConfirmDelete(id);
+    setTimeout(() => confirmDelete() === id && setConfirmDelete(null), 3000);
+    return false;
+  };
+  // Igual que "Eliminar" del editor: si está en vivo, lo proyectado queda como está.
+  const deleteSong = async (id: string) => {
+    if (!confirmed(id)) return;
+    await fetch(`/api/songs/${id}`, { method: 'DELETE' });
+    if (selectedId() === id) setSelectedId(null);
+  };
+  const deletePresentation = async (item: Presentation) => {
+    if (!confirmed(item.id)) return;
     const response = await fetch(item.kind === 'pptx' ? `/api/pptx/${item.id}` : `/api/decks/${item.id}`, { method: 'DELETE' });
     if (response.status === 409) return void window.alert('No se puede borrar: se está proyectando o PowerPoint todavía la tiene abierta.');
     if (selectedPptx()?.hash === item.id) setSelectedPptx(null);
@@ -518,9 +558,20 @@ export function Operator() {
                         e.stopPropagation();
                         void post('service', { kind: 'song', refId: song.id, title: song.title });
                       }}
-                      style={{ background: 'none', border: 'none', color: '#A39B90', cursor: 'pointer', 'font-size': '18px', 'font-family': 'inherit' }}
+                      style={rowButton}
                     >
                       +
+                    </button>
+                    <button
+                      data-delete-song
+                      title="Eliminar la canción"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void deleteSong(song.id);
+                      }}
+                      style={deleteButton(confirmDelete() === song.id)}
+                    >
+                      {confirmDelete() === song.id ? '¿Borrar?' : '✕'}
                     </button>
                   </div>
                 )}
@@ -710,38 +761,68 @@ export function Operator() {
         <div data-right-column style={{ width: `${rightWidth()}px`, 'flex-shrink': '0', display: 'flex', 'flex-direction': 'column', gap: '6px', padding: '14px 16px', 'overflow-y': 'auto' }}>
           <span style={sectionLabel}>SALIDA PÚBLICA</span>
           <Show when={display()}>
-            <div style={{ display: 'flex', gap: '10px', margin: '2px 0 4px 0' }}>
-              <div style={{ display: 'flex', border: '1px solid #38332E', 'border-radius': '9px', overflow: 'hidden' }}>
-                <For each={[['top', 'Arriba'], ['middle', 'Medio'], ['bottom', 'Abajo']] as const}>
-                  {([position, label]) => (
+            {/* Tres botones que abren sus opciones debajo. Quedan resaltados cuando lo suyo está en uso. */}
+            <div style={{ display: 'flex', 'flex-wrap': 'wrap', gap: '6px', margin: '2px 0 4px 0' }}>
+              <button data-look="box" title="Caja de color detrás de la letra" style={lookButton('box', display()!.blackBox)} onClick={() => toggleLook('box')}>
+                Bordeado
+              </button>
+              <button data-look="text" title="Cómo entra la letra de canciones y versículos" style={lookButton('text', !!display()!.textTransition)} onClick={() => toggleLook('text')}>
+                Transición letras
+              </button>
+              <button data-look="media" title="Cómo cambian los fondos (video, imagen) y las diapositivas de PowerPoint" style={lookButton('media', !!display()!.mediaTransition)} onClick={() => toggleLook('media')}>
+                Transición medios
+              </button>
+            </div>
+            <Show when={look() === 'box'}>
+              <div data-look-panel style={lookPanel}>
+                <button data-box-toggle style={optionButton(display()!.blackBox)} onClick={() => setDisplay({ blackBox: !display()!.blackBox })}>
+                  {display()!.blackBox ? 'Activado' : 'Desactivado'}
+                </button>
+                <For each={BOX_COLORS}>
+                  {(color) => (
                     <button
-                      data-pos={position}
-                      onClick={() => void post('projection/display', { ...display()!, position })}
-                      style={{
-                        width: '52px',
-                        height: '34px',
-                        border: 'none',
-                        cursor: 'pointer',
-                        background: display()!.position === position ? 'rgba(255,106,26,0.2)' : 'transparent',
-                        color: display()!.position === position ? '#FF6A1A' : '#A39B90',
-                        'font-size': '12px',
-                        'font-weight': '700',
-                        'font-family': 'inherit',
-                      }}
-                    >
+                      data-box-color={color}
+                      title={`Bordeado ${color}`}
+                      onClick={() => setDisplay({ blackBox: true, boxColor: color })}
+                      style={{ width: '26px', height: '26px', 'border-radius': '50%', border: boxColor() === color ? '2px solid #FF6A1A' : '2px solid #5C554D', background: color, cursor: 'pointer', padding: '0', 'flex-shrink': '0' }}
+                    ></button>
+                  )}
+                </For>
+                <input
+                  data-box-color-custom
+                  type="color"
+                  title="Otro color"
+                  value={boxColor()}
+                  onChange={(e) => setDisplay({ blackBox: true, boxColor: e.currentTarget.value.toUpperCase() })}
+                  style={{ width: '32px', height: '30px', padding: '0', border: '1px solid #38332E', 'border-radius': '6px', background: '#131110', cursor: 'pointer' }}
+                />
+              </div>
+            </Show>
+            <Show when={look() === 'text'}>
+              <div data-look-panel style={lookPanel}>
+                <For each={TEXT_TRANSITIONS}>
+                  {([effect, label]) => (
+                    <button data-text-transition={effect ?? 'none'} style={optionButton((display()!.textTransition ?? null) === effect)} onClick={() => setDisplay({ textTransition: effect })}>
                       {label}
                     </button>
                   )}
                 </For>
               </div>
-              <button
-                data-box-btn
-                style={display()!.blackBox ? { ...activeButton, height: '34px', 'font-size': '13px' } : { ...button, height: '34px', 'font-size': '13px' }}
-                onClick={() => void post('projection/display', { ...display()!, blackBox: !display()!.blackBox })}
-              >
-                Caja negra
-              </button>
-            </div>
+            </Show>
+            <Show when={look() === 'media'}>
+              <div data-look-panel style={lookPanel}>
+                <For each={MEDIA_TRANSITIONS}>
+                  {([effect, label]) => (
+                    <button data-media-transition={effect ?? 'none'} style={optionButton((display()!.mediaTransition ?? null) === effect)} onClick={() => setDisplay({ mediaTransition: effect })}>
+                      {label}
+                    </button>
+                  )}
+                </For>
+                <span style={{ 'flex-basis': '100%', 'font-size': '11px', color: '#6E675E' }}>
+                  En un PowerPoint, la transición elegida reemplaza las que traiga el archivo.
+                </span>
+              </div>
+            </Show>
             <div style={{ position: 'relative', 'aspect-ratio': '16/9', background: '#0a1220', 'border-radius': '10px', overflow: 'hidden', border: '1px solid #38332E' }}>
               {/* fondo vertical: detrás, el mismo fondo agrandado y borroso llena los costados (igual que la salida) */}
               <Show when={state()!.backgroundUrl && previewFit() === 'contain' && !presentationShown(state())}>
@@ -771,7 +852,7 @@ export function Operator() {
                     data-preview-video
                     src={previewVideoUrl()!}
                     muted
-                    loop
+                    loop={display()!.videoLoop ?? true}
                     autoplay
                     playsinline
                     onLoadedMetadata={(e) => setPreviewFit(mediaFit(e.currentTarget.videoWidth, e.currentTarget.videoHeight))}
@@ -824,8 +905,26 @@ export function Operator() {
             <span style={sectionLabel}>FONDO ACTUAL</span>
             <div style={{ display: 'flex', 'align-items': 'center', gap: '10px', padding: '8px 10px', 'border-radius': '10px', background: '#1B1917', border: '1px solid #2B2724' }}>
               <span data-current-bg style={{ flex: '1', 'font-size': '13px', color: '#C9C2B8', overflow: 'hidden', 'text-overflow': 'ellipsis', 'white-space': 'nowrap' }}>
-                {state()!.backgroundKind === 'video' ? 'Video en loop' : 'Imagen'}
+                {state()!.backgroundKind === 'video' ? 'Video' : 'Imagen'}
               </span>
+              <Show when={state()!.backgroundKind === 'video' && display()}>
+                <button
+                  data-video-loop
+                  title="Prendido: el video vuelve a empezar al terminar. Apagado: se queda en el final."
+                  style={optionButton(display()!.videoLoop ?? true)}
+                  onClick={() => setDisplay({ videoLoop: !(display()!.videoLoop ?? true) })}
+                >
+                  Loop
+                </button>
+                <button
+                  data-video-mute
+                  title="Prendido: el video va sin sonido. Apagado: suena su audio."
+                  style={optionButton(display()!.videoMuted ?? false)}
+                  onClick={() => setDisplay({ videoMuted: !(display()!.videoMuted ?? false) })}
+                >
+                  Silenciar
+                </button>
+              </Show>
               <button data-clear-bg onClick={() => void post('projection/background', { mediaId: null })} style={{ background: 'none', border: 'none', color: '#8A8279', cursor: 'pointer', 'font-size': '13px', 'font-weight': '600', 'font-family': 'inherit' }}>
                 Quitar
               </button>

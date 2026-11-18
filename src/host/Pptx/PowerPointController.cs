@@ -17,6 +17,7 @@ public sealed class PowerPointController : IDisposable
     private dynamic? _showPresentation;
     private dynamic? _showWindow;
     private string? _showPath;
+    private string? _showTransition;
 
     public PowerPointController()
     {
@@ -127,14 +128,39 @@ public sealed class PowerPointController : IDisposable
         }
     });
 
-    /// <summary>Abre (si hace falta) el slideshow kiosco sobre los límites dados y va a la diapositiva.</summary>
-    public Task ShowSlideAsync(string pptxPath, int slideNumber, Rectangle bounds) => RunAsync<object?>(() =>
+    /// <summary>Transición elegida por el operador ("fade", "slide", "zoom"): se le pone a cada
+    /// diapositiva de la presentación abierta, solo en memoria (el archivo no se toca). Sin
+    /// transición elegida quedan las que traiga el archivo.</summary>
+    public static void ApplyTransition(dynamic presentation, string? transition)
     {
-        if (_showPath != pptxPath || _showWindow is null)
+        int? effect = transition switch
+        {
+            "fade" => 3849, // ppEffectFadeSmoothly
+            "slide" => 3855, // ppEffectPushUp
+            "zoom" => 3888, // ppEffectWarpIn
+            _ => null,
+        };
+        if (effect is null)
+        {
+            return;
+        }
+        foreach (dynamic slide in presentation.Slides)
+        {
+            slide.SlideShowTransition.EntryEffect = effect.Value;
+        }
+    }
+
+    /// <summary>Abre (si hace falta) el slideshow kiosco sobre los límites dados y va a la diapositiva.</summary>
+    public Task ShowSlideAsync(string pptxPath, int slideNumber, Rectangle bounds, string? transition = null) => RunAsync<object?>(() =>
+    {
+        // cambiar la transición con el show abierto lo reabre: las del archivo ya se pisaron en memoria
+        if (_showPath != pptxPath || _showWindow is null || _showTransition != transition)
         {
             EndShowCore();
             _showPresentation = App().Presentations.Open(pptxPath, ReadOnly: -1, Untitled: 0, WithWindow: 0);
             _showPresentation!.Saved = -1; // nunca preguntar por guardar cambios
+            ApplyTransition(_showPresentation, transition);
+            _showTransition = transition;
             dynamic settings = _showPresentation!.SlideShowSettings;
             settings.ShowType = 3; // ppShowTypeKiosk: ni clics ni teclas sobre la ventana; manda el operador
             _showWindow = settings.Run();
@@ -189,6 +215,7 @@ public sealed class PowerPointController : IDisposable
         _showWindow = null;
         _showPresentation = null;
         _showPath = null;
+        _showTransition = null;
         HideMainPowerPointWindow();
     }
 

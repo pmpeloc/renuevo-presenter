@@ -419,8 +419,9 @@ export function BibleTab() {
                 }}
               >
                 <SlideView text={verse.text} display={{ position: 'middle', blackBox: false, fontFamily: 'Outfit', sizeVh: 11 }} />
-                <span style={{ position: 'absolute', top: '6px', left: '10px', 'font-size': '12px', 'font-weight': '700', color: isLive() ? '#FF6A1A' : '#6E675E' }}>
-                  {bookName(book())} {chapter()}:{verse.verse}
+                {/* solo el número, abajo (pedido del dueño): el libro y el capítulo ya están arriba de la grilla */}
+                <span data-verse-number style={{ position: 'absolute', bottom: '6px', left: '10px', 'font-size': '13px', 'font-weight': '700', color: isLive() ? '#FF6A1A' : '#A39B90' }}>
+                  {verse.verse}
                 </span>
                 <Show when={isLive()}>
                   <span data-live-chip style={{ position: 'absolute', top: '6px', right: '8px', padding: '3px 9px', 'border-radius': '999px', background: '#FF6A1A', color: '#131110', 'font-size': '11px', 'font-weight': '800' }}>

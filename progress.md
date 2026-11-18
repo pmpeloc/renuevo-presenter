@@ -732,3 +732,39 @@ operador y una salida, clics y teclas de verdad). Eran dos causas:
   no tapar la letra con el teclado). Test en `e2e/shortcuts.spec.ts`.
 - Suite: dotnet 142/142, vitest 39/39, Playwright 82/82 y
   `git diff --check` limpio.
+
+## Feature: bordeado de color, transiciones, Loop / Silenciar, borrar canciones y número de versículo (2026-11-18)
+
+Pedido del dueño, todo junto.
+
+- **Biblias**: cada cuadro lleva solo el número del versículo, abajo (antes
+  "Juan 3:16" arriba).
+- **Salida pública (columna derecha)**: se fueron Arriba / Medio / Abajo y
+  "Caja negra". En su lugar, tres botones que abren sus opciones debajo:
+  **Bordeado** (prender / apagar la caja y elegir su color: paleta + color
+  libre), **Transición letras** (Ninguna, Fundido, Deslizar, Zoom,
+  Desenfoque; canciones y versículos) y **Transición medios** (Ninguna,
+  Fundido, Deslizar, Zoom; fondos de video / imagen y PowerPoint). Lo nuevo
+  viaja en `DisplaySettings` (`boxColor`, `textTransition`,
+  `mediaTransition`): se guarda, se sincroniza y el host solo acepta colores
+  #RRGGBB y transiciones conocidas. La posición pasó a Ajustes.
+- **Transiciones** (`Swap.tsx`): en la salida, fondo, diapositiva y letra van
+  cada uno en una capa; con transición elegida la capa anterior sale
+  mientras la nueva entra (CSS). En "Ninguna" (por defecto) no cambia nada
+  respecto de antes: una sola capa que se actualiza en el lugar.
+- **PowerPoint**: el slideshow real lo dibuja PowerPoint, así que la
+  transición elegida se le pone a cada diapositiva por COM al abrir la
+  presentación (solo en memoria; reemplaza las del archivo). Probado que
+  PowerPoint la acepta (`PowerPointControllerTests`); NO se pudo comprobar a
+  ojo que se vea al pasar de diapositiva en el segundo monitor.
+- **Video de fondo**: el cartel "Video en loop" son ahora dos botones, **Loop**
+  y **Silenciar** (`videoLoop`, `videoMuted` en `DisplaySettings`). Sin loop
+  el video se queda en el último cuadro; al volver a prenderlo arranca.
+- **Canciones**: ✕ en cada canción de la lista (dos clics, como las
+  presentaciones). Es el mismo borrado que "Eliminar" del editor.
+- **Bug encontrado por los tests** (host, ya existía): con dos cambios de
+  proyección a la vez, los avisos salían fuera del candado y podían llegar
+  al revés; las pantallas quedaban con el estado viejo hasta el próximo
+  cambio. Ahora `ProjectionService` avisa dentro del candado.
+- Suite: dotnet 145/145, vitest 39/39, Playwright 89/89 (dos corridas
+  seguidas) y `git diff --check` limpio.

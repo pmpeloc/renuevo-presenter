@@ -49,6 +49,20 @@ test('la pestaña Biblias proyecta un versículo con su referencia', async ({ pa
   await page.screenshot({ path: 'test-results/bible-tab.png' });
 });
 
+// Pedido del dueño: cada cuadro decía "Juan 3:16" arriba; ahora lleva solo el número, abajo.
+test('cada versículo lleva solo su número, abajo', async ({ page }) => {
+  await page.goto('/operator');
+  await page.locator('[data-tab="bible"]').click();
+  await page.locator('[data-version="PRUEBA"]').click();
+  const card = page.locator('[data-verse-card]').first();
+  const number = card.locator('[data-verse-number]');
+  await expect(number).toHaveText('16');
+  await expect(card).not.toContainText('Juan');
+  const cardBox = (await card.boundingBox())!;
+  const numberBox = (await number.boundingBox())!;
+  expect(numberBox.y).toBeGreaterThan(cardBox.y + cardBox.height / 2);
+});
+
 test('buscar por referencia salta al versículo', async ({ page }) => {
   await page.goto('/operator');
   await page.locator('[data-tab="bible"]').click();

@@ -147,7 +147,8 @@ internal static class Program
                 {
                     var hash = id["pptx:".Length..];
                     _ = pptxController.ShowSlideAsync(
-                        Path.Combine(pptxDir, $"{hash}.pptx"), state.SlideIndex + 1, publicPlacement.Display.Bounds);
+                        Path.Combine(pptxDir, $"{hash}.pptx"), state.SlideIndex + 1, publicPlacement.Display.Bounds,
+                        state.Display.MediaTransition);
                 }
                 else
                 {

@@ -13,12 +13,29 @@ public sealed record DisplaySettings(
     string Position, bool BlackBox, string FontFamily, int SizeVh, bool Uppercase = false,
     int? VerseSizeVh = null, double? ReferenceSizeVh = null,
     string? Color = null, bool? Bold = null, bool? Italic = null, bool? Underline = null,
-    string? VerseColor = null, bool? VerseBold = null, bool? VerseItalic = null, bool? VerseUnderline = null)
+    string? VerseColor = null, bool? VerseBold = null, bool? VerseItalic = null, bool? VerseUnderline = null,
+    // BoxColor: color del bordeado (la caja detrás de la letra, BlackBox la prende); null = negro.
+    // TextTransition: cómo entra la letra de canciones y versículos; MediaTransition: cómo cambian
+    // fondos y diapositivas. null = sin transición (como siempre).
+    // VideoLoop (null = sí) y VideoMuted (null = con sonido): el video de fondo.
+    string? BoxColor = null, string? TextTransition = null, string? MediaTransition = null,
+    bool? VideoLoop = null, bool? VideoMuted = null)
 {
     public static DisplaySettings Default => new("middle", true, "Outfit", 10);
 
-    /// <summary>Borde de confianza (operador, remoto LAN o la nube): un color es #RRGGBB o no es nada.</summary>
-    public DisplaySettings Sanitized() => this with { Color = Hex(Color), VerseColor = Hex(VerseColor) };
+    private static readonly string[] TextTransitions = ["fade", "slide", "zoom", "blur"];
+    private static readonly string[] MediaTransitions = ["fade", "slide", "zoom"];
+
+    /// <summary>Borde de confianza (operador, remoto LAN o la nube): un color es #RRGGBB o no es
+    /// nada, y una transición es una de las conocidas o ninguna.</summary>
+    public DisplaySettings Sanitized() => this with
+    {
+        Color = Hex(Color),
+        VerseColor = Hex(VerseColor),
+        BoxColor = Hex(BoxColor),
+        TextTransition = TextTransitions.Contains(TextTransition) ? TextTransition : null,
+        MediaTransition = MediaTransitions.Contains(MediaTransition) ? MediaTransition : null,
+    };
 
     private static string? Hex(string? color) =>
         color is { Length: 7 } && color[0] == '#' && color.Skip(1).All(char.IsAsciiHexDigit) ? color : null;
@@ -181,7 +198,10 @@ public sealed class ProjectionService
                 _lastBackground = (url, State.BackgroundKind); // para poder volver a ponerlo
             }
             State = newState;
+            // Dentro del candado: con dos cambios a la vez, los avisos salen en el mismo orden en
+            // que se aplicaron. Afuera podían cruzarse y el último en llegar a las pantallas era
+            // el estado viejo. Ningún suscriptor bloquea ni vuelve a entrar acá.
+            Changed?.Invoke(newState);
         }
-        Changed?.Invoke(newState);
     }
 }

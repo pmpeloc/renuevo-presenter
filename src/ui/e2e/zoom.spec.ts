@@ -12,7 +12,7 @@ test.describe('pantalla chica', () => {
 
     // la pestaña "Presentaciones" ya no queda debajo de la columna derecha
     const tabs = await box(page.locator('[data-tab="pptx"]'));
-    const right = await box(page.locator('[data-pos="top"]'));
+    const right = await box(page.locator('[data-look="box"]'));
     expect(tabs.x + tabs.width).toBeLessThan(right.x);
     // ni los botones de arriba se salen de la ventana
     const live = await box(page.locator('[data-outputs-btn]'));

@@ -134,7 +134,7 @@ export function SlideView(props: {
           ref={content}
           data-slide-content
           style={{
-            background: props.display.blackBox ? '#000000' : 'transparent',
+            background: props.display.blackBox ? (props.display.boxColor ?? '#000000') : 'transparent',
             padding: props.display.blackBox ? '0.3em 0.6em' : '0',
             'border-radius': props.display.blackBox ? '0.08em' : '0',
             color: '#FFFFFF',

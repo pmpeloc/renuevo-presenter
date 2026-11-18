@@ -159,6 +159,18 @@ function PantallasSection(props: { onNeedsRestart: () => void }) {
     if (display) void post('projection/display', { ...display, ...patch });
   };
 
+  const positionButton = (active: boolean) => ({
+    width: '64px',
+    height: '32px',
+    border: 'none',
+    cursor: 'pointer',
+    background: active ? 'rgba(255,106,26,0.2)' : 'transparent',
+    color: active ? '#FF6A1A' : '#A39B90',
+    'font-size': '12px',
+    'font-weight': '700',
+    'font-family': 'inherit',
+  });
+
   return (
     <div style={{ display: 'flex', 'flex-direction': 'column', gap: '10px' }}>
       <span style={{ 'font-size': '13px', 'font-weight': '700', 'letter-spacing': '1.5px', color: '#A39B90' }}>PANTALLAS</span>
@@ -230,6 +242,19 @@ function PantallasSection(props: { onNeedsRestart: () => void }) {
         underline={state()?.display.verseUnderline ?? false}
         onChange={setDisplay}
       />
+      {/* antes eran tres botones sobre la vista previa del operador */}
+      <div style={{ display: 'flex', 'align-items': 'center', gap: '6px' }}>
+        <span style={{ 'font-size': '14px', width: '110px' }}>Posición</span>
+        <div style={{ display: 'flex', border: '1px solid #38332E', 'border-radius': '9px', overflow: 'hidden' }}>
+          <For each={[['top', 'Arriba'], ['middle', 'Medio'], ['bottom', 'Abajo']] as const}>
+            {([position, label]) => (
+              <button data-pos={position} onClick={() => setDisplay({ position })} style={positionButton((state()?.display.position ?? 'middle') === position)}>
+                {label}
+              </button>
+            )}
+          </For>
+        </div>
+      </div>
       <span style={{ 'font-size': '12px', color: '#6E675E' }}>
         Para dar formato solo a una palabra o frase de una canción, abrí la canción con Editar y usá los botones de arriba de la letra.
       </span>

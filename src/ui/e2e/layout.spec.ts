@@ -110,7 +110,7 @@ test('la vista previa del escenario se minimiza y se vuelve a mostrar', async ({
   await expect(preview).toBeVisible();
   await toggle.click();
   await expect(preview).toHaveCount(0);
-  await expect(page.locator('[data-pos="top"]')).toBeVisible(); // la salida pública sigue ahí
+  await expect(page.locator('[data-look="box"]')).toBeVisible(); // la salida pública sigue ahí
   await page.reload();
   await expect(preview).toHaveCount(0); // se recuerda
   await page.screenshot({ path: 'test-results/stage-collapsed.png' });

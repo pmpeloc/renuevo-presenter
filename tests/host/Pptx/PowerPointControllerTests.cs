@@ -46,6 +46,39 @@ public class PowerPointControllerTests : IDisposable
         }
     }
 
+    // La transición que elige el operador se le pone a cada diapositiva por COM (solo en memoria).
+    [Fact]
+    public void ApplyTransition_SetsTheChosenEffectOnEverySlide_AndLeavesTheFileAloneWithoutOne()
+    {
+        if (!PowerPointController.IsAvailable())
+        {
+            return;
+        }
+
+        var pptxPath = Path.Combine(_root, "transicion.pptx");
+        CreateSamplePptx(pptxPath, slideCount: 2);
+        dynamic app = Activator.CreateInstance(Type.GetTypeFromProgID("PowerPoint.Application")!)!;
+        try
+        {
+            dynamic presentation = app.Presentations.Open(pptxPath, ReadOnly: -1, Untitled: 0, WithWindow: 0);
+            int original = presentation.Slides[1].SlideShowTransition.EntryEffect;
+
+            PowerPointController.ApplyTransition(presentation, null);
+            Assert.Equal(original, (int)presentation.Slides[1].SlideShowTransition.EntryEffect);
+
+            PowerPointController.ApplyTransition(presentation, "fade");
+            Assert.Equal(3849, (int)presentation.Slides[1].SlideShowTransition.EntryEffect); // ppEffectFadeSmoothly
+            Assert.Equal(3849, (int)presentation.Slides[2].SlideShowTransition.EntryEffect);
+
+            presentation.Saved = -1;
+            presentation.Close();
+        }
+        finally
+        {
+            app.Quit();
+        }
+    }
+
     private static void CreateSamplePptx(string path, int slideCount)
     {
         var type = Type.GetTypeFromProgID("PowerPoint.Application")!;

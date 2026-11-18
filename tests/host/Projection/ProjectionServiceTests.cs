@@ -23,6 +23,50 @@ public class ProjectionServiceTests
         Assert.True(service.State.Display.Italic);
     }
 
+    // Dos cambios a la vez (el operador y el celular, o dos pedidos seguidos): los avisos salían
+    // fuera del candado y podían llegar al revés, dejando a todas las pantallas con el estado
+    // viejo hasta el próximo cambio. El último aviso tiene que ser siempre el estado que quedó.
+    [Fact]
+    public void ConcurrentMutations_AreAnnouncedInOrder_SoTheLastEventIsTheFinalState()
+    {
+        for (var round = 0; round < 300; round++)
+        {
+            var service = new ProjectionService();
+            ProjectionState? last = null;
+            service.Changed += state =>
+            {
+                if (!state.Clear)
+                {
+                    Thread.Sleep(1); // el aviso del primer cambio se demora: el del segundo lo pasa
+                }
+                last = state;
+            };
+
+            Parallel.Invoke(() => service.SetBlack(true), () => service.SetClear(true));
+
+            Assert.Equal(service.State, last);
+        }
+    }
+
+    [Fact]
+    public void SetDisplay_KeepsBoxColorAndKnownTransitions_AndDropsAnythingElse()
+    {
+        var service = new ProjectionService();
+
+        service.SetDisplay(service.State.Display with { BoxColor = "#0B2A5B", TextTransition = "blur", MediaTransition = "fade", VideoLoop = false, VideoMuted = true });
+        Assert.Equal("#0B2A5B", service.State.Display.BoxColor);
+        Assert.Equal("blur", service.State.Display.TextTransition);
+        Assert.Equal("fade", service.State.Display.MediaTransition);
+        Assert.False(service.State.Display.VideoLoop);
+        Assert.True(service.State.Display.VideoMuted);
+
+        // "blur" es solo para la letra; lo desconocido (de la nube o de otra versión) es "sin transición"
+        service.SetDisplay(service.State.Display with { BoxColor = "url(x)", TextTransition = "spin", MediaTransition = "blur" });
+        Assert.Null(service.State.Display.BoxColor);
+        Assert.Null(service.State.Display.TextTransition);
+        Assert.Null(service.State.Display.MediaTransition);
+    }
+
     [Fact]
     public void InitialState_HasNothingLive()
     {

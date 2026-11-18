@@ -1,4 +1,4 @@
-import { For, Show, createMemo, createResource, createSignal, onCleanup } from 'solid-js';
+import { For, Show, createMemo, createResource, createSignal, onCleanup, onMount } from 'solid-js';
 import { SlideView } from './SlideView';
 import { post } from './lib/api';
 import { TEXT_COLORS, applyTag, clearFormat, type Edit } from './lib/richText';
@@ -51,7 +51,13 @@ export function SongEditor(props: { songId?: string; onClose: (saved: boolean) =
   const slides = createMemo(() => splitSlides(previewLyrics() ?? song()?.lyrics ?? ''));
   // botones de formato: actúan sobre lo seleccionado en el cuadro de la letra y lo dejan seleccionado
   let textarea!: HTMLTextAreaElement;
-  const format = (edit: (value: string, start: number, end: number) => Edit) => {
+  let titleInput!: HTMLInputElement;
+  // Se abre listo para escribir (en la letra, o en el título si la canción es nueva), sin tener
+  // que hacer clic antes. En pantallas táctiles no: abriría el teclado encima de la letra.
+  onMount(() => {
+    if (matchMedia('(pointer: fine)').matches) (props.songId ? textarea : titleInput).focus();
+  });
+  const format =(edit: (value: string, start: number, end: number) => Edit) => {
     const result = edit(currentLyrics(), textarea.selectionStart, textarea.selectionEnd);
     clearTimeout(previewTimer);
     setLyrics(result.value);
@@ -113,6 +119,7 @@ export function SongEditor(props: { songId?: string; onClose: (saved: boolean) =
       >
         <div style={{ display: 'flex', gap: '12px', 'align-items': 'center' }}>
           <input
+            ref={titleInput}
             data-title-input
             placeholder="Título de la canción"
             value={currentTitle()}

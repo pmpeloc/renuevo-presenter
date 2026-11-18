@@ -1,4 +1,5 @@
 using System.Drawing;
+using System.Runtime.InteropServices;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
@@ -48,6 +49,20 @@ public sealed class WebWindow : Form
         };
         window.Load += async (_, _) => await window.NavigateAsync(url, environment);
         return window;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern bool SetWindowPos(IntPtr hwnd, IntPtr insertAfter, int x, int y, int width, int height, uint flags);
+
+    /// <summary>Muestra u oculta una salida y la deja (o no) por encima de todo, SIN activarla.
+    /// Se llama con cada cambio de proyección. `TopMost = …` de WinForms activa la ventana aunque
+    /// el valor no cambie: la salida se quedaba con el teclado y el operador dejaba de recibir
+    /// teclas (atajos, flechas, escribir en el editor) hasta volver a hacer clic en su ventana.</summary>
+    public static void PlaceOutput(Form window, bool visible, bool topMost)
+    {
+        window.Visible = visible; // sin cambio no hace nada; al reaparecer sí se activa (lo resuelve Program)
+        // HWND_TOPMOST / HWND_NOTOPMOST con SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE
+        SetWindowPos(window.Handle, topMost ? -1 : -2, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);
     }
 
     private async Task NavigateAsync(Uri url, CoreWebView2Environment environment)

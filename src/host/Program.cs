@@ -183,16 +183,10 @@ internal static class Program
         {
             var reappear = state.OutputsOn && !outputsShown;
             outputsShown = state.OutputsOn;
-            publicWindow?.BeginInvoke(() =>
-            {
-                publicWindow.Visible = state.OutputsOn;
-                publicWindow.TopMost = state.OutputsOn && (state.ItemKind != "pptx" || state.Clear);
-            });
-            stageWindow?.BeginInvoke(() =>
-            {
-                stageWindow.Visible = state.OutputsOn;
-                stageWindow.TopMost = state.OutputsOn;
-            });
+            // PlaceOutput y no `TopMost = …`: esto corre con cada cambio y no debe sacarle el teclado al operador
+            publicWindow?.BeginInvoke(() => WebWindow.PlaceOutput(
+                publicWindow, state.OutputsOn, topMost: state.OutputsOn && (state.ItemKind != "pptx" || state.Clear)));
+            stageWindow?.BeginInvoke(() => WebWindow.PlaceOutput(stageWindow, state.OutputsOn, topMost: state.OutputsOn));
             // Una ventana que vuelve a mostrarse se queda con el teclado: se lo devolvemos al
             // operador, si no los atajos dejan de responder después de restablecer la salida.
             if (reappear && (publicWindow ?? stageWindow) is not null && operatorWindow.IsHandleCreated)

@@ -210,6 +210,9 @@ export function Operator() {
   };
   const onKey = (event: KeyboardEvent) => {
     if (shortcutsOpen()) return; // la ventana de atajos está eligiendo teclas
+    // Con el editor abierto el teclado es para escribir: si el cursor no estaba en la letra, el
+    // espacio y las flechas pasaban de diapositiva (y los números cambiaban de pestaña) por detrás.
+    if (editor()) return;
     const target = event.target as HTMLElement;
     // Solo los cuadros donde se escribe se quedan con las teclas. Un control deslizante, una
     // casilla o un selector de color conservan el foco después de usarlos con el mouse, y eso

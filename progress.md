@@ -706,3 +706,29 @@ midió y se corrigió:
   capítulo en vivo en la versión nueva.)
 - Suite: dotnet 141/141, vitest 39/39, Playwright 81/81 y
   `git diff --check` limpio.
+
+## Fix: el teclado del operador se perdía con cada cambio de proyección y el editor no lo tomaba (2026-11-17)
+
+Reporte del dueño (segunda vez): en vivo y con Limpiar, al querer editar la
+letra "no deja usar el teclado, funciona como si cambiara de diapositiva".
+Reproducido con las ventanas reales del host (`WebWindow` + WebView2, un
+operador y una salida, clics y teclas de verdad). Eran dos causas:
+
+- **La salida se quedaba con el teclado** (host, desde agosto): con cada
+  cambio de proyección —Limpiar, pasar de diapositiva, guardar la canción en
+  vivo— `Program.cs` hacía `TopMost = …` sobre las salidas, y en WinForms eso
+  ACTIVA la ventana aunque el valor no cambie. El operador dejaba de recibir
+  teclas hasta volver a hacer clic en su ventana. Ahora `WebWindow.PlaceOutput`
+  la deja por encima con `SetWindowPos(…, SWP_NOACTIVATE)`. Medido antes /
+  después: una tecla tras el cambio se perdía / ahora llega a la letra. Test:
+  `tests/host/Windows/WebWindowTests.cs`. (Al restablecer las salidas la
+  ventana que reaparece sí se activa; sigue el arreglo anterior que le
+  devuelve el foco al operador.)
+- **El editor no tomaba el teclado** (UI): se abría sin el cursor en la letra
+  y los atajos seguían activos por detrás; escribir sin hacer clic antes
+  pasaba de diapositiva (espacio, flechas) o cambiaba de pestaña (1, 2, 3).
+  Ahora, con el editor abierto, las teclas no son atajos, y se abre con el
+  cursor en la letra (en el título si es canción nueva; en el celular no, para
+  no tapar la letra con el teclado). Test en `e2e/shortcuts.spec.ts`.
+- Suite: dotnet 142/142, vitest 39/39, Playwright 82/82 y
+  `git diff --check` limpio.

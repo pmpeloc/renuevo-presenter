@@ -10,6 +10,8 @@ async function api(path: string, body: unknown = {}) {
     body: JSON.stringify(body),
   });
   if (!response.ok) throw new Error(`${path}: ${response.status}`);
+  const text = await response.text();
+  return text ? JSON.parse(text) : null;
 }
 
 test.beforeEach(async () => {
@@ -57,6 +59,45 @@ test('el teclado sigue funcionando después de tocar un control deslizante', asy
   await page.locator('[data-search]').fill('');
   await page.locator('[data-search]').press('ArrowRight');
   await expect(page.locator('[data-live-pill]')).toContainText('1/3');
+});
+
+// Reporte del dueño: en vivo y con Limpiar, al abrir el editor y ponerse a escribir "no deja usar
+// el teclado, funciona como si estuviera cambiando de diapositiva". El editor se abría sin el
+// cursor en la letra y las teclas seguían siendo atajos: el espacio y las flechas pasaban de
+// diapositiva en lugar de escribir.
+test('con el editor abierto el teclado escribe la letra y no pasa de diapositiva', async ({ page }) => {
+  const title = `Teclado ${Date.now()}`;
+  const song = await api('songs', { title, lyrics: 'uno\n\ndos\n\ntres' });
+  await api('projection/live', { id: song.id, title, kind: 'song', slides: [{ text: 'uno' }, { text: 'dos' }, { text: 'tres' }], index: 0 });
+  await api('projection/clear', { on: true });
+  await page.goto('/operator');
+  await page.locator('[data-search]').fill(title);
+  await page.locator('[data-result]', { hasText: title }).click();
+  const pill = page.locator('[data-live-pill]');
+  await expect(pill).toContainText('1/3');
+
+  // abrir y escribir, sin hacer clic en la letra
+  await page.locator('[data-edit-song]').click();
+  const input = page.locator('[data-lyrics-input]');
+  await expect(input).toHaveValue('uno\n\ndos\n\ntres');
+  await expect(input).toBeFocused();
+  await page.keyboard.type(' y medio');
+  await expect(input).toHaveValue('uno\n\ndos\n\ntres y medio');
+
+  // un clic fuera de la letra (el borde de la ventana) no devuelve las teclas a los atajos
+  await page.locator('[data-song-editor]').click({ position: { x: 4, y: 4 } });
+  await expect(input).not.toBeFocused();
+  await page.keyboard.press('Space');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('3');
+  await page.locator('[data-cancel-btn]').click();
+  await expect(page.locator('[data-song-editor]')).toHaveCount(0);
+  await expect(pill).toContainText('1/3');
+  await expect(page.locator('[data-tab="songs"]')).toHaveCSS('color', orange);
+
+  // cerrado el editor, las teclas vuelven a ser atajos
+  await page.keyboard.press('ArrowRight');
+  await expect(pill).toContainText('2/3');
 });
 
 test('los atajos de pantalla negra y EN VIVO ponen y sacan con la misma tecla', async ({ page }) => {

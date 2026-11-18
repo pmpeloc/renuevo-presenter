@@ -35,6 +35,30 @@ test('por defecto 1, 2 y 3 cambian entre letras, diapositivas y Biblia', async (
   await expect(page.locator('[data-tab="songs"]')).toHaveCSS('color', orange);
 });
 
+// Después de mover un control deslizante (tamaño de miniaturas, barra del video) el teclado
+// quedaba "muerto": las teclas iban al control y no pasaban de diapositiva ni actuaban los atajos.
+test('el teclado sigue funcionando después de tocar un control deslizante', async ({ page }) => {
+  await api('projection/live', { id: 'e2e-teclado', title: 'Teclado', kind: 'bible', slides: [{ text: 'uno' }, { text: 'dos' }, { text: 'tres' }], index: 0 });
+  await page.goto('/operator');
+  const size = page.locator('[data-grid-size]');
+  await size.focus(); // como queda después de arrastrarlo con el mouse
+  await expect(size).toBeFocused();
+
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('[data-live-pill]')).toContainText('2/3');
+  await expect(size).toHaveValue('5'); // la flecha pasó de diapositiva, no movió el control
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.locator('[data-live-pill]')).toContainText('1/3');
+  await page.keyboard.press('3');
+  await expect(page.locator('[data-tab="bible"]')).toHaveCSS('color', orange);
+
+  // en un cuadro de texto, en cambio, las teclas son para escribir
+  await page.keyboard.press('1');
+  await page.locator('[data-search]').fill('');
+  await page.locator('[data-search]').press('ArrowRight');
+  await expect(page.locator('[data-live-pill]')).toContainText('1/3');
+});
+
 test('los atajos de pantalla negra y EN VIVO ponen y sacan con la misma tecla', async ({ page }) => {
   await page.goto('/operator');
   await page.locator('[data-shortcuts-btn]').click();

@@ -211,7 +211,13 @@ export function Operator() {
   const onKey = (event: KeyboardEvent) => {
     if (shortcutsOpen()) return; // la ventana de atajos está eligiendo teclas
     const target = event.target as HTMLElement;
-    if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') return;
+    // Solo los cuadros donde se escribe se quedan con las teclas. Un control deslizante, una
+    // casilla o un selector de color conservan el foco después de usarlos con el mouse, y eso
+    // dejaba el teclado "muerto" (ni flechas ni atajos) hasta hacer clic en otro lado.
+    const typing =
+      target.tagName === 'TEXTAREA' ||
+      (target.tagName === 'INPUT' && !['range', 'checkbox', 'color', 'file'].includes((target as HTMLInputElement).type));
+    if (typing) return;
     if (event.key === 'ArrowRight' || event.key === 'ArrowDown' || event.key === ' ') {
       event.preventDefault();
       void post('projection/next');

@@ -675,3 +675,24 @@ Reporte del dueño tras las versiones 0.1.24–0.1.29.
   de PowerPoint sobre un segundo monitor.
 - Suite: dotnet 141/141, vitest 39/39, Playwright 79/79 y
   `git diff --check` limpio.
+
+## Fix: escribir en el editor con la canción en vivo y teclado "muerto" (2026-11-17)
+
+Reporte del dueño: "cuando quiero editar la letra en vivo se tilda y no me
+deja usar el teclado, tampoco con Limpiar activo". En el navegador de pruebas
+escribir funciona igual en vivo, con Limpiar y sin proyectar; lo que sí se
+midió y se corrigió:
+
+- **Editor**: cada tecla rearmaba la vista previa y volvía a medir la letra
+  (12 mediciones por tecla; ~90 ms por tecla con CPU 6x más lenta, o sea
+  más lento que el tipeo en una compu chica que además decodifica el video
+  de fondo). Ahora la vista previa se actualiza 250 ms después de dejar de
+  escribir; lo escrito y lo guardado no esperan. Test en `e2e/perf.spec.ts`.
+- **Teclado después de un control deslizante**: tras mover "Tamaño" o la
+  barra del video, el foco quedaba en ese control y ni las flechas ni los
+  atajos respondían hasta hacer clic en otro lado. Ahora solo los cuadros de
+  texto se quedan con las teclas. Test en `e2e/shortcuts.spec.ts`.
+- No se pudo reproducir un bloqueo total del teclado; si persiste en la app
+  instalada hay que mirar el foco entre ventanas (WebView2 / salida).
+- Suite: dotnet 141/141, vitest 39/39, Playwright 81/81 y
+  `git diff --check` limpio.

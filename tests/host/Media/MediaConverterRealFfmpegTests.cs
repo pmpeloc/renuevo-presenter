@@ -58,6 +58,33 @@ public class MediaConverterRealFfmpegTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Video_GetsASmallSilentH264Preview_ForTheOperator()
+    {
+        // aunque el video grande vaya en HEVC, la copia chica es H.264: se ve en cualquier compu
+        var converter = new MediaConverter(_tools, _root, hevcSupported: () => true);
+        var media = new MediaRecord("id5", "phash", "video", "in.mp4", null, "pending", null, "");
+
+        await converter.ConvertAsync(media, Path.Combine(_root, "in.mp4"));
+
+        Assert.Equal("hevc", await Codec("phash.mp4"));
+        Assert.Equal("h264", await Codec("phash.preview.mp4"));
+        Assert.Equal("180", await Probe("phash.preview.mp4", "v:0", "stream=height"));
+        Assert.Equal("", await Probe("phash.preview.mp4", "a:0", "stream=codec_name")); // sin audio
+        Assert.Empty(Directory.GetFiles(_root, "*.tmp.*"));
+    }
+
+    [Fact]
+    public async Task EnsurePreview_MakesItOnce_ForVideosConvertedBeforeThisExisted()
+    {
+        var converter = new MediaConverter(_tools, _root, hevcSupported: () => false);
+
+        Assert.True(await converter.EnsurePreviewAsync("in")); // in.mp4 ya estaba, sin copia chica
+        Assert.True(File.Exists(Path.Combine(_root, "in.preview.mp4")));
+        Assert.False(await converter.EnsurePreviewAsync("in")); // ya está: no se rehace
+        Assert.False(await converter.EnsurePreviewAsync("no-existe"));
+    }
+
+    [Fact]
     public async Task Image_IsConvertedToWebp_CappedTo1920()
     {
         var converter = new MediaConverter(_tools, _root, hevcSupported: () => false);
@@ -102,6 +129,8 @@ public class MediaConverterRealFfmpegTests : IAsyncLifetime
         Assert.Equal(before, File.GetLastWriteTimeUtc(Path.Combine(_root, "in.mp4")));
     }
 
-    private Task<string> Codec(string file) => Ffmpeg.RunFfprobeAsync(Path.Combine(_tools, "ffprobe.exe"),
-        ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_name", "-of", "default=nw=1:nk=1", Path.Combine(_root, file)]);
+    private Task<string> Codec(string file) => Probe(file, "v:0", "stream=codec_name");
+
+    private Task<string> Probe(string file, string stream, string entry) => Ffmpeg.RunFfprobeAsync(Path.Combine(_tools, "ffprobe.exe"),
+        ["-v", "error", "-select_streams", stream, "-show_entries", entry, "-of", "default=nw=1:nk=1", Path.Combine(_root, file)]);
 }

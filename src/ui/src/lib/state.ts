@@ -45,6 +45,11 @@ export interface ProjectionState {
   display: DisplaySettings;
 }
 
+/** Una presentación (PowerPoint o HTML) ocupa toda la pantalla y tapa el fondo. Con "Limpiar"
+ *  se oculta y vuelve a verse el fondo que estaba (que nunca se quitó, solo quedó tapado). */
+export const presentationShown = (s: ProjectionState | null | undefined): boolean =>
+  !!s && (s.itemKind === 'pptx' || s.itemKind === 'html') && !s.clear;
+
 const [state, setState] = createSignal<ProjectionState | null>(null);
 const [songsRev, setSongsRev] = createSignal(0);
 const [changedSongId, setChangedSongId] = createSignal<string | null>(null);

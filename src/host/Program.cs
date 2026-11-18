@@ -136,13 +136,14 @@ internal static class Program
         var plan = MonitorAssignment.Plan(displays, config.PublicDevice, config.StageDevice);
 
         // PPTX en vivo: el slideshow real de PowerPoint se posiciona sobre el monitor público
-        // y sigue al estado (avance desde operador/remoto). Pantalla negra lo cierra.
+        // y sigue al estado (avance desde operador/remoto). Pantalla negra y Limpiar lo cierran
+        // (con Limpiar queda a la vista la salida pública con el fondo que estaba).
         var publicPlacement = plan.Open.FirstOrDefault(p => p.Role == OutputRole.Public);
         if (pptxController is not null && publicPlacement is not null)
         {
             projection.Changed += state =>
             {
-                if (state.ItemKind == "pptx" && state.ItemId is { } id && !state.Black && state.OutputsOn)
+                if (state.ItemKind == "pptx" && state.ItemId is { } id && !state.Black && !state.Clear && state.OutputsOn)
                 {
                     var hash = id["pptx:".Length..];
                     _ = pptxController.ShowSlideAsync(
@@ -185,7 +186,7 @@ internal static class Program
             publicWindow?.BeginInvoke(() =>
             {
                 publicWindow.Visible = state.OutputsOn;
-                publicWindow.TopMost = state.OutputsOn && state.ItemKind != "pptx";
+                publicWindow.TopMost = state.OutputsOn && (state.ItemKind != "pptx" || state.Clear);
             });
             stageWindow?.BeginInvoke(() =>
             {

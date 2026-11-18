@@ -158,6 +158,50 @@ test('un video vertical (tipo TikTok) se ve entero, sin recortar; uno horizontal
   await api('projection/background', { mediaId: null });
 });
 
+test('la vista previa muestra el video de fondo en movimiento, a la par de la salida, y se puede apagar', async ({ page, browser }) => {
+  // 6 segundos: alcanza para comprobar que la vista previa sigue a la salida
+  const long = resolve('test-results/e2e-largo.mp4');
+  if (!existsSync(long)) {
+    execFileSync(ffmpeg, ['-y', '-f', 'lavfi', '-i', 'testsrc=duration=6:size=480x270:rate=30', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', long]);
+  }
+  const mediaId = await readyMediaId(long, 'video');
+  await api('projection/black', { on: false });
+  await api('projection/outputs', { on: true });
+  await api('projection/clear', { on: false });
+  await api('projection/background', { mediaId });
+
+  await page.goto('/operator');
+  const preview = page.locator('video[data-preview-video]');
+  // usa la copia chica (180p), no el video grande
+  await expect(preview).toHaveAttribute('src', /\/media\/[0-9a-f]+\.preview\.mp4$/, { timeout: 30_000 });
+  await expect.poll(() => preview.evaluate((el: HTMLVideoElement) => el.videoHeight), { timeout: 30_000 }).toBe(180);
+  await expect.poll(() => preview.evaluate((el: HTMLVideoElement) => !el.paused && el.currentTime > 0)).toBe(true);
+  await page.screenshot({ path: 'test-results/preview-video.png' });
+
+  // la salida salta al segundo 4,5 (por ejemplo, la barra del operador): la vista previa la sigue
+  const output = await browser.newPage();
+  await output.goto('/output/public');
+  const projected = output.locator('video[data-background]');
+  await expect.poll(() => projected.evaluate((el: HTMLVideoElement) => el.readyState)).toBeGreaterThanOrEqual(2);
+  await projected.evaluate((el: HTMLVideoElement) => el.pause()); // quieta: la comparación no depende del reloj
+  await api('projection/video-seek', { time: 4.5 });
+  await expect.poll(() => projected.evaluate((el: HTMLVideoElement) => el.currentTime)).toBeCloseTo(4.5, 0);
+  await projected.evaluate((el: HTMLVideoElement) => el.dispatchEvent(new Event('timeupdate'))); // informa su posición
+  await expect.poll(() => preview.evaluate((el: HTMLVideoElement) => el.currentTime)).toBeGreaterThan(4.3);
+  await output.close();
+
+  // en una compu lenta se apaga desde Ajustes: vuelve la miniatura fija, y queda así
+  await page.locator('[data-settings-btn]').click();
+  await page.locator('[data-animated-preview]').uncheck();
+  await page.locator('[data-settings-close]').click();
+  await expect(preview).toHaveCount(0);
+  await expect(page.locator('img[data-preview-background]')).toHaveAttribute('src', /\.jpg$/);
+  await page.reload();
+  await expect(page.locator('img[data-preview-background]')).toBeVisible();
+  await expect(preview).toHaveCount(0);
+  await api('projection/background', { mediaId: null });
+});
+
 test('el atajo del fondo lo saca y lo vuelve a poner', async ({ page }) => {
   const horizontal = resolve('test-results/e2e-horizontal.mp4');
   if (!existsSync(horizontal)) {

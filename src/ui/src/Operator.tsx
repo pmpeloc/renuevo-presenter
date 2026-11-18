@@ -17,6 +17,7 @@ import { formatClock } from './lib/clock';
 import { mediaFit } from './lib/fit';
 import { dragHandle } from './lib/drag';
 import {
+  animatedPreview,
   bibleGridSize,
   gridColumns,
   gridSize,
@@ -39,11 +40,13 @@ import { stripRich } from './lib/richText';
 import { splitSlides } from './lib/slides';
 import { autoFitZoom } from './lib/zoom';
 import {
+  catalogMediaRev,
   catalogServiceRev,
   catalogSongsRev,
   currentSyncStatus,
   fetchSyncStatus,
   lastChangedSongId,
+  presentationShown,
   projectionState,
   videoPosition,
   type DisplaySettings,
@@ -95,6 +98,28 @@ export function Operator() {
   const timer = setInterval(() => setNow(formatClock(new Date())), 1000);
   // igual que la salida: un fondo vertical se ve entero, no recortado
   const [previewFit, setPreviewFit] = createSignal<'contain' | 'cover'>('cover');
+  // La vista previa muestra el fondo en movimiento con la copia chica del video (180p, la
+  // arma el host): es liviana aun en una compu lenta, y se puede apagar en Ajustes. Si
+  // todavía no existe (video viejo, recién elegido) se ve la miniatura fija hasta que esté.
+  let previewVideo: HTMLVideoElement | undefined;
+  const [previewMissing, setPreviewMissing] = createSignal<string | null>(null);
+  const previewVideoUrl = () => {
+    const s = state();
+    return animatedPreview() && s?.backgroundKind === 'video' && s.backgroundUrl && previewMissing() !== s.backgroundUrl
+      ? s.backgroundUrl.replace(/\.mp4$/, '.preview.mp4')
+      : null;
+  };
+  createEffect(() => {
+    void catalogMediaRev(); // el host avisa cuando termina de armar una copia: probar de nuevo
+    setPreviewMissing(null);
+  });
+  // va a la par de la salida real, que informa por dónde va el video dos veces por segundo
+  createEffect(() => {
+    const position = videoPosition();
+    if (position && previewVideo?.isConnected && Math.abs(previewVideo.currentTime - position.time) > 0.6) {
+      previewVideo.currentTime = position.time;
+    }
+  });
   // el escenario y su miniatura muestran la letra sin marcas de formato
   const stageText = (text: string | null | undefined) => (state()?.itemKind === 'song' ? stripRich(text ?? '') : (text ?? ''));
   const stageUppercase = () => (state()?.display.uppercase ?? false) && state()?.itemKind === 'song';
@@ -710,7 +735,7 @@ export function Operator() {
             </div>
             <div style={{ position: 'relative', 'aspect-ratio': '16/9', background: '#0a1220', 'border-radius': '10px', overflow: 'hidden', border: '1px solid #38332E' }}>
               {/* fondo vertical: detrás, el mismo fondo agrandado y borroso llena los costados (igual que la salida) */}
-              <Show when={state()!.backgroundUrl && previewFit() === 'contain'}>
+              <Show when={state()!.backgroundUrl && previewFit() === 'contain' && !presentationShown(state())}>
                 <img
                   data-preview-fill
                   src={state()!.backgroundKind === 'video' ? state()!.backgroundUrl!.replace(/\.mp4$/, '.jpg') : state()!.backgroundUrl!}
@@ -718,19 +743,38 @@ export function Operator() {
                   style={{ position: 'absolute', inset: '0', width: '100%', height: '100%', 'object-fit': 'cover', filter: 'blur(5px)', opacity: '0.5', transform: 'scale(1.08)' }}
                 />
               </Show>
-              <Show when={state()!.backgroundUrl}>
-                <img
-                  data-preview-background
-                  src={state()!.backgroundKind === 'video' ? state()!.backgroundUrl!.replace(/\.mp4$/, '.jpg') : state()!.backgroundUrl!}
-                  alt=""
-                  onLoad={(e) => setPreviewFit(mediaFit(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight))}
-                  style={{ position: 'absolute', inset: '0', width: '100%', height: '100%', 'object-fit': previewFit() }}
-                />
+              <Show when={state()!.backgroundUrl && !presentationShown(state())}>
+                <Show
+                  when={previewVideoUrl()}
+                  fallback={
+                    <img
+                      data-preview-background
+                      src={state()!.backgroundKind === 'video' ? state()!.backgroundUrl!.replace(/\.mp4$/, '.jpg') : state()!.backgroundUrl!}
+                      alt=""
+                      onLoad={(e) => setPreviewFit(mediaFit(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight))}
+                      style={{ position: 'absolute', inset: '0', width: '100%', height: '100%', 'object-fit': previewFit() }}
+                    />
+                  }
+                >
+                  <video
+                    ref={previewVideo}
+                    data-preview-background
+                    data-preview-video
+                    src={previewVideoUrl()!}
+                    muted
+                    loop
+                    autoplay
+                    playsinline
+                    onLoadedMetadata={(e) => setPreviewFit(mediaFit(e.currentTarget.videoWidth, e.currentTarget.videoHeight))}
+                    onError={() => setPreviewMissing(state()?.backgroundUrl ?? null)}
+                    style={{ position: 'absolute', inset: '0', width: '100%', height: '100%', 'object-fit': previewFit() }}
+                  ></video>
+                </Show>
               </Show>
-              <Show when={state()!.slides[state()!.slideIndex]?.image}>
-                <img src={state()!.slides[state()!.slideIndex]!.image!} alt="" style={{ position: 'absolute', inset: '0', width: '100%', height: '100%', 'object-fit': 'contain' }} />
+              <Show when={state()!.slides[state()!.slideIndex]?.image && !state()!.clear}>
+                <img data-preview-still src={state()!.slides[state()!.slideIndex]!.image!} alt="" style={{ position: 'absolute', inset: '0', width: '100%', height: '100%', 'object-fit': 'contain' }} />
               </Show>
-              <Show when={state()!.itemKind === 'html' && state()!.itemUrl}>
+              <Show when={state()!.itemKind === 'html' && state()!.itemUrl && !state()!.clear}>
                 <DeckFrame url={state()!.itemUrl!} index={state()!.slideIndex} />
               </Show>
               <SlideView

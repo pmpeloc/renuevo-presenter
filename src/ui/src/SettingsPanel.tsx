@@ -1,6 +1,7 @@
 import { toDataURL } from 'qrcode';
 import { For, Show, createResource, createSignal } from 'solid-js';
 import { post } from './lib/api';
+import { animatedPreview, setAnimatedPreview } from './lib/prefs';
 import { TEXT_COLORS } from './lib/richText';
 import { projectionState } from './lib/state';
 
@@ -241,6 +242,16 @@ function PantallasSection(props: { onNeedsRestart: () => void }) {
           style={{ width: '18px', height: '18px', 'accent-color': '#FF6A1A' }}
         />
         Mostrar las letras de las canciones en MAYÚSCULAS (editor, miniaturas y en vivo)
+      </label>
+      <label style={{ display: 'flex', 'align-items': 'center', gap: '10px', 'font-size': '14px', cursor: 'pointer' }}>
+        <input
+          data-animated-preview
+          type="checkbox"
+          checked={animatedPreview() === 1}
+          onChange={(e) => setAnimatedPreview(e.currentTarget.checked ? 1 : 0)}
+          style={{ width: '18px', height: '18px', 'accent-color': '#FF6A1A' }}
+        />
+        Ver el video de fondo en movimiento en la vista previa (solo en esta compu; apagalo si se pone lenta)
       </label>
     </div>
   );

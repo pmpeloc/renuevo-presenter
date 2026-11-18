@@ -3,7 +3,7 @@ import { DeckFrame } from './DeckFrame';
 import { SlideView } from './SlideView';
 import { post } from './lib/api';
 import { mediaFit } from './lib/fit';
-import { projectionState, videoSeekRequest } from './lib/state';
+import { presentationShown, projectionState, videoSeekRequest } from './lib/state';
 
 export function PublicOutput() {
   const state = projectionState;
@@ -65,7 +65,7 @@ export function PublicOutput() {
         {(s) => (
           <Show when={s().outputsOn}>
           <>
-            <Show when={s().backgroundUrl}>
+            <Show when={s().backgroundUrl && !presentationShown(s())}>
               <canvas
                 ref={fill}
                 data-background-fill
@@ -81,7 +81,7 @@ export function PublicOutput() {
                 }}
               ></canvas>
             </Show>
-            <Show when={s().backgroundUrl && s().backgroundKind === 'video'}>
+            <Show when={s().backgroundUrl && s().backgroundKind === 'video' && !presentationShown(s())}>
               <video
                 ref={followVideo}
                 data-background
@@ -101,7 +101,7 @@ export function PublicOutput() {
                 }}
               ></video>
             </Show>
-            <Show when={s().backgroundUrl && s().backgroundKind === 'image'}>
+            <Show when={s().backgroundUrl && s().backgroundKind === 'image' && !presentationShown(s())}>
               <img
                 data-background
                 src={s().backgroundUrl!}
@@ -114,7 +114,7 @@ export function PublicOutput() {
                 style={{ position: 'absolute', inset: '0', width: '100%', height: '100%', 'object-fit': fit() }}
               />
             </Show>
-            <Show when={s().slides[s().slideIndex]?.image}>
+            <Show when={s().slides[s().slideIndex]?.image && !s().clear}>
               <img
                 data-pptx-still
                 src={s().slides[s().slideIndex]!.image!}

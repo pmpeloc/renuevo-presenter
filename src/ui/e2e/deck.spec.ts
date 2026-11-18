@@ -60,6 +60,16 @@ test('subir una carpeta HTML, proyectarla y verla en la vista moderador', async 
   const frame = output.frameLocator('[data-deck-frame]');
   await expect(frame.locator('body')).toHaveAttribute('data-slide', '2');
 
+  // Limpiar saca la presentación de la salida y de la vista previa; de nuevo, vuelve donde estaba
+  const preview = page.locator('[data-right-column] [data-deck-frame]');
+  await expect(preview).toHaveCount(1);
+  await page.locator('[data-clear-btn]').click();
+  await expect(output.locator('[data-deck-frame]')).toHaveCount(0);
+  await expect(preview).toHaveCount(0);
+  await page.locator('[data-clear-btn]').click();
+  await expect(frame.locator('body')).toHaveAttribute('data-slide', '2');
+  await expect(preview).toHaveCount(1);
+
   const phone = await browser.newPage({ viewport: { width: 390, height: 844 } });
   await phone.goto('/remote');
   await expect(phone.locator('[data-moderator-notes]')).toContainText('• Punto A');

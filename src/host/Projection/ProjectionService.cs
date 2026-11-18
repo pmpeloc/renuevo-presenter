@@ -80,9 +80,9 @@ public sealed class ProjectionService
             index = MatchIndex(_item.Slides, state.SlideIndex, item.Slides);
         }
         _item = item;
-        var next = Resolve(item, Math.Clamp(index, 0, item.Slides.Count - 1), state) with { Clear = refresh && state.Clear };
-        // una presentación (pptx o deck html) ocupa toda la pantalla: el fondo se quita solo
-        return item.Kind is "pptx" or "html" ? next with { BackgroundUrl = null, BackgroundKind = null } : next;
+        // Una presentación (pptx o deck html) ocupa toda la pantalla y TAPA el fondo, pero no
+        // lo quita: al "Limpiar" la presentación vuelve a verse el fondo que estaba.
+        return Resolve(item, Math.Clamp(index, 0, item.Slides.Count - 1), state) with { Clear = refresh && state.Clear };
     });
 
     public void GoTo(int index) => Mutate(state =>

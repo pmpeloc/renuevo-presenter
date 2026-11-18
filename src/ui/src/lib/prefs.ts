@@ -58,6 +58,9 @@ export const [serviceY, setServiceY] = persisted('renuevo-service-y', -1);
 export const [serviceWidth, setServiceWidth] = persisted('renuevo-service-width', 340);
 export const [serviceHeight, setServiceHeight] = persisted('renuevo-service-height', 320);
 
+// Vista previa de la salida con el video de fondo en movimiento (1) o con su miniatura fija (0)
+export const [animatedPreview, setAnimatedPreview] = persisted('renuevo-animated-preview', 1);
+
 // Vista previa del ESCENARIO minimizada (1): queda solo la salida pública
 export const [stageCollapsed, setStageCollapsed] = persisted('renuevo-stage-collapsed', 0);
 

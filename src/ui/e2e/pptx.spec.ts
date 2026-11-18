@@ -72,6 +72,58 @@ test('subir un pptx lo agrega al servicio y se proyecta por diapositivas', async
   await page.screenshot({ path: 'test-results/pptx-stage.png' });
 });
 
+// Reporte del dueño: Limpiar no sacaba el PowerPoint, y ponerlo en vivo quitaba el video de fondo.
+test('Limpiar oculta el PowerPoint y deja ver el fondo que estaba, que nunca se quitó', async ({ page, browser }) => {
+  // un fondo cualquiera, listo para usar
+  const name = `fondo-pptx-${Date.now()}.png`;
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  const form = new FormData();
+  form.append('files', new File([Buffer.concat([png, Buffer.from(name)])], name, { type: 'image/png' }));
+  await fetch(`${base}/api/media/upload`, { method: 'POST', body: form });
+  let mediaId = '';
+  await expect
+    .poll(async () => {
+      const list = (await (await fetch(`${base}/api/media?kind=image`)).json()) as { id: string; originalName: string; status: string }[];
+      const media = list.find((m) => m.originalName === name);
+      mediaId = media?.id ?? '';
+      return media?.status;
+    }, { timeout: 20_000 })
+    .toBe('ready');
+  await api('projection/black', { on: false });
+  await api('projection/outputs', { on: true });
+  await api('projection/background', { mediaId });
+
+  const stored = (await (await fetch(`${base}/api/pptx`)).json()) as { hash: string; title: string }[];
+  await api('projection/pptx', { hash: stored[0].hash, title: stored[0].title, index: 0 });
+
+  const output = await browser.newPage();
+  await output.goto('/output/public');
+  await page.goto('/operator');
+  const still = output.locator('[data-pptx-still]');
+  const background = output.locator('[data-background]');
+  // en vivo: se ve la diapositiva; el fondo sigue elegido pero tapado (ni se dibuja)
+  await expect(still).toBeVisible();
+  await expect(background).toHaveCount(0);
+  await expect(page.locator('[data-current-bg]')).toBeVisible();
+  await expect(page.locator('[data-preview-still]')).toBeVisible();
+
+  // Limpiar: desaparece la diapositiva y se ve el fondo, en la salida y en la vista previa
+  await page.locator('[data-clear-btn]').click();
+  await expect(still).toHaveCount(0);
+  await expect(background).toBeVisible();
+  await expect(page.locator('[data-preview-still]')).toHaveCount(0);
+  await expect(page.locator('[data-preview-background]')).toBeVisible();
+  await page.screenshot({ path: 'test-results/pptx-cleared.png' });
+
+  // Limpiar de nuevo: vuelve la diapositiva y tapa el fondo
+  await page.locator('[data-clear-btn]').click();
+  await expect(still).toBeVisible();
+  await expect(background).toHaveCount(0);
+
+  await api('projection/background', { mediaId: null });
+  await output.close();
+});
+
 test('un PowerPoint guardado se borra desde Diapositivas', async ({ page }) => {
   // nada de PowerPoint al aire (lo que se proyecta no se borra)
   await api('projection/live', { id: 'e2e-versiculo', title: 'Versículo', kind: 'bible', slides: [{ text: 'Porque de tal manera' }], index: 0 });

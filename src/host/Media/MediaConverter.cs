@@ -116,7 +116,58 @@ public sealed partial class MediaConverter(string toolsDir, string mediaDir, Fun
             "-frames:v", "1", "-vf", "scale=320:-2",
             Path.Combine(mediaDir, $"{media.Hash}.jpg"),
         ]);
+        try
+        {
+            await EnsurePreviewAsync(media.Hash);
+        }
+        catch (Exception)
+        {
+            // sin copia chica el operador ve la miniatura fija, como siempre
+        }
         return file;
+    }
+
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> _makingPreview = new();
+
+    /// <summary>
+    /// Copia chica del video (180p, 15 fps, sin audio, siempre H.264) para que el operador
+    /// vea el fondo en movimiento en su vista previa sin decodificar el video grande otra
+    /// vez. Devuelve true solo si la acaba de crear.
+    /// </summary>
+    public async Task<bool> EnsurePreviewAsync(string hash)
+    {
+        var source = Path.Combine(mediaDir, $"{hash}.mp4");
+        var preview = Path.Combine(mediaDir, $"{hash}.preview.mp4");
+        if (File.Exists(preview) || !File.Exists(source) || !_makingPreview.TryAdd(hash, 0))
+        {
+            return false;
+        }
+        // a un archivo temporal: la vista previa nunca levanta una copia a medio escribir
+        var temp = Path.Combine(mediaDir, $"{hash}.preview.tmp.mp4");
+        try
+        {
+            var (code, _) = await Ffmpeg.RunAsync(FfmpegPath,
+            [
+                "-y", "-i", source,
+                "-an",
+                "-vf", "scale=-2:180",
+                "-r", "15", "-g", "15", // un cuadro clave por segundo: saltar a cualquier punto es inmediato
+                "-c:v", "libx264", "-preset", "veryfast", "-crf", "32", "-pix_fmt", "yuv420p",
+                "-movflags", "+faststart",
+                temp,
+            ]);
+            if (code != 0)
+            {
+                return false;
+            }
+            File.Move(temp, preview, overwrite: true);
+            return true;
+        }
+        finally
+        {
+            File.Delete(temp); // no falla si no existe
+            _makingPreview.TryRemove(hash, out _);
+        }
     }
 
     private static string LastLines(string stderr)

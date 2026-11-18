@@ -652,3 +652,26 @@ Reporte del dueño tras las versiones 0.1.24–0.1.29.
   arriba de Canciones / Diapositivas.
 - Suite: dotnet 139/139, vitest 39/39, Playwright 77/77 y
   `git diff --check` limpio.
+
+## Fix/feature: Limpiar con presentaciones, fondo que no se quita y vista previa animada (2026-11-17)
+
+- **Limpiar no sacaba el PowerPoint ni el HTML** (había que proyectar una
+  letra y recién limpiar): el slideshow real de PowerPoint y la imagen de la
+  diapositiva ignoraban `Clear`. Ahora Limpiar cierra el slideshow y oculta
+  la diapositiva / el deck en la salida y en la vista previa; Limpiar de
+  nuevo los vuelve a mostrar donde estaban.
+- **El fondo ya no se quita al proyectar una presentación** (decisión del
+  dueño, reemplaza la regla anterior): la presentación lo tapa y, mientras
+  lo tapa, el fondo ni se dibuja (el video no se decodifica). Al Limpiar se
+  ve el fondo que estaba.
+- **Vista previa animada**: el host arma una copia chica de cada video
+  (`{hash}.preview.mp4`: 180p, 15 fps, sin audio, siempre H.264) al
+  optimizarlo, o la primera vez que se usa de fondo si es anterior. La vista
+  previa "Salida pública" la reproduce y sigue la posición que informa la
+  salida real. Se apaga por compu en Ajustes. No se sincroniza: cada compu
+  arma la suya.
+- La parte de PowerPoint real (cerrar el slideshow con Limpiar) está
+  corregida leyendo el código; los tests cubren la salida web, no la ventana
+  de PowerPoint sobre un segundo monitor.
+- Suite: dotnet 141/141, vitest 39/39, Playwright 79/79 y
+  `git diff --check` limpio.

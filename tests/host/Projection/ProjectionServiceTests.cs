@@ -187,14 +187,16 @@ public class ProjectionServiceTests
     }
 
     [Fact]
-    public void PptxLive_ClearsBackgroundAutomatically()
+    public void PptxLive_KeepsTheBackground_ItOnlyCoversIt()
     {
+        // Pedido del dueño (2026-11-17): la presentación tapa el fondo pero no lo quita; al
+        // "Limpiar" la presentación tiene que volver a verse el video que estaba.
         var service = new ProjectionService();
         service.SetBackground("/media/x.mp4", "video");
         service.SetLive(new LiveItem("Anuncios", "pptx", [new SlideData("", null, "/pptx/h/1.png")]));
 
-        Assert.Null(service.State.BackgroundUrl);
-        Assert.Null(service.State.BackgroundKind);
+        Assert.Equal("/media/x.mp4", service.State.BackgroundUrl);
+        Assert.Equal("video", service.State.BackgroundKind);
     }
 
     [Fact]
@@ -214,20 +216,21 @@ public class ProjectionServiceTests
         Assert.Null(service.State.BackgroundUrl);
 
         service.SetBackground("/media/y.webp", "image");
-        service.SetLive(new LiveItem("Anuncios", "pptx", [new SlideData("", null, "/pptx/h/1.png")])); // lo quita sola
+        service.ToggleBackground();
+        Assert.Null(service.State.BackgroundUrl);
         service.ToggleBackground();
         Assert.Equal("/media/y.webp", service.State.BackgroundUrl);
     }
 
     [Fact]
-    public void HtmlDeckLive_ClearsBackground_AndExposesUrl()
+    public void HtmlDeckLive_KeepsTheBackground_AndExposesUrl()
     {
         var service = new ProjectionService();
         service.SetBackground("/media/x.mp4", "video");
         service.SetLive(new LiveItem("Solas", "html", [new SlideData("apunte 1"), new SlideData("apunte 2")],
             "deck:abc", "/decks/abc/index.html"), 1);
 
-        Assert.Null(service.State.BackgroundUrl);
+        Assert.Equal("/media/x.mp4", service.State.BackgroundUrl);
         Assert.Equal("/decks/abc/index.html", service.State.ItemUrl);
         Assert.Equal("apunte 2", service.State.CurrentText);
     }

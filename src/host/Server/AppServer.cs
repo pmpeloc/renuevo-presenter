@@ -851,6 +851,26 @@ public sealed class AppServer : IAsyncDisposable
                 return Results.BadRequest("media not ready");
             }
             projection.SetBackground($"/media/{file}", record.Kind);
+            // Videos de antes de que existiera la copia chica (o bajados de la otra compu): se
+            // arma la primera vez que se usan, en segundo plano; al terminar se avisa a la
+            // vista previa del operador. El hash puede venir de la nube: solo hex.
+            if (record.Kind == "video" && media.Converter is { } converter && IsHex(record.Hash))
+            {
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        if (await converter.EnsurePreviewAsync(record.Hash))
+                        {
+                            hub.Broadcast(new { type = "media", id = record.Id });
+                        }
+                    }
+                    catch (Exception)
+                    {
+                        // sin copia chica el operador ve la miniatura fija, como siempre
+                    }
+                });
+            }
             return Results.Ok();
         });
 

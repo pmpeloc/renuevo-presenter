@@ -130,3 +130,36 @@ test('fuera del aire, las flechas del celular mueven la presentación y no lo qu
   await expect(phone.locator('[data-moderator-notes]')).toContainText('Primer apunte');
   await expect(phone.locator('[data-remote-pill]')).toHaveText('1/3');
 });
+
+// va último: borra el deck que usan los tests de arriba
+test('una presentación HTML guardada se borra desde Diapositivas, pero no mientras está al aire', async ({ page }) => {
+  const service = async () => (await (await fetch(`${base}/api/service`)).json()) as { kind: string; refId: string; title: string }[];
+  const deck = (await service()).find((i) => i.kind === 'html' && i.title.includes('Deck E2E'))!;
+  await api('projection/deck', { id: deck.refId, index: 0 });
+
+  await page.goto('/operator');
+  await page.locator('[data-left-list="slides"]').click();
+  await expect(page.locator('[data-presentation-group="html"]')).toHaveText('HTML');
+  const row = page.locator('[data-presentation="html"]', { hasText: 'Deck E2E' });
+  await expect(row).toHaveCount(1);
+  const remove = row.locator('[data-delete-presentation]');
+
+  // al aire: avisa y no la borra
+  let alerted = '';
+  page.once('dialog', (dialog) => {
+    alerted = dialog.message();
+    void dialog.accept();
+  });
+  await remove.click();
+  await expect(remove).toHaveText('¿Borrar?'); // el primer clic solo pregunta
+  await remove.click();
+  await expect.poll(() => alerted).toContain('No se puede borrar');
+  await expect(row).toHaveCount(1);
+
+  // con otra cosa en pantalla sí: desaparece de la lista y del servicio
+  await api('projection/live', { id: 'e2e-versiculo', title: 'Versículo', kind: 'bible', slides: [{ text: 'Porque de tal manera' }], index: 0 });
+  await remove.click();
+  await remove.click();
+  await expect(row).toHaveCount(0);
+  expect((await service()).some((i) => i.refId === deck.refId)).toBe(false);
+});

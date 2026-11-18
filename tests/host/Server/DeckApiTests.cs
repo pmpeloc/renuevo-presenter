@@ -87,6 +87,50 @@ public class DeckApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Delete_RemovesTheDeck_AndItsServiceItems()
+    {
+        var id = (await Upload()).GetProperty("id").GetString()!;
+
+        var response = await _client.DeleteAsync(new Uri(_server.BaseUri, $"/api/decks/{id}"));
+
+        response.EnsureSuccessStatusCode();
+        Assert.False(Directory.Exists(Path.Combine(_root, "decks", id)));
+        Assert.Equal("[]", await _client.GetStringAsync(new Uri(_server.BaseUri, "/api/decks")));
+        Assert.Equal("[]", await _client.GetStringAsync(new Uri(_server.BaseUri, "/api/service"))); // sin ítems rotos
+    }
+
+    [Fact]
+    public async Task Delete_DeckOnAir_IsRejected()
+    {
+        var id = (await Upload()).GetProperty("id").GetString()!;
+        (await _client.PostAsync(new Uri(_server.BaseUri, "/api/projection/deck"),
+            new StringContent(JsonSerializer.Serialize(new { id }), Encoding.UTF8, "application/json"))).EnsureSuccessStatusCode();
+
+        var response = await _client.DeleteAsync(new Uri(_server.BaseUri, $"/api/decks/{id}"));
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.True(Directory.Exists(Path.Combine(_root, "decks", id)));
+    }
+
+    [Theory]
+    [InlineData("no-existe")]
+    [InlineData("..")]
+    [InlineData("%2E%2E")]
+    [InlineData("upload-a-medias")]
+    public async Task Delete_UnknownOrUnsafeId_IsRejected_AndTouchesNothing(string id)
+    {
+        await Upload();
+        Directory.CreateDirectory(Path.Combine(_root, "decks", "upload-a-medias"));
+
+        var response = await _client.DeleteAsync(new Uri(_server.BaseUri, $"/api/decks/{id}"));
+
+        // 404 del endpoint, o 405 si la ruta con ".." ni siquiera llega a él
+        Assert.Contains(response.StatusCode, new[] { HttpStatusCode.NotFound, HttpStatusCode.MethodNotAllowed });
+        Assert.True(Directory.Exists(Path.Combine(_root, "decks")));
+        Assert.Equal(2, Directory.GetDirectories(Path.Combine(_root, "decks")).Length);
+    }
+
+    [Fact]
     public async Task Upload_SameContentTwice_GivesSameId()
     {
         Assert.Equal((await Upload()).GetProperty("id").GetString(), (await Upload()).GetProperty("id").GetString());

@@ -58,6 +58,12 @@ test('el servicio es una ventana flotante: se mueve, no bloquea el resto y se re
   const toggle = page.locator('[data-service-toggle]');
   await expect(win).toHaveCount(0); // cerrada hasta que se pide: no ocupa lugar
   await expect(toggle).toHaveText('Servicio · 1');
+  // el botón está en la columna izquierda, arriba de Canciones / Diapositivas
+  const column = await box(page.locator('[data-left-column]'));
+  const button = await box(toggle);
+  expect(button.x).toBeGreaterThanOrEqual(column.x);
+  expect(button.x + button.width).toBeLessThanOrEqual(column.x + column.width);
+  expect(button.y + button.height).toBeLessThanOrEqual((await box(page.locator('[data-left-list="songs"]'))).y);
   await toggle.click();
   await expect(win).toBeVisible();
   await expect(win.locator('[data-service-item]')).toHaveText(new RegExp(title));

@@ -304,7 +304,27 @@ export function Operator() {
   const smallButton = { ...button, height: '40px', padding: '0 10px', 'font-size': '13px', 'flex-shrink': '0' };
   const smallButtonMuted = { ...smallButton, color: '#A39B90' };
   const addButton = { ...button, flex: '1', height: '38px', padding: '0 8px', border: '1px dashed #4A443D', background: 'transparent', color: '#A39B90', 'font-size': '13px' };
-  const serviceButton = () => (serviceOpen() ? activeButton : { ...button, color: '#A39B90' });
+  const serviceBase = { ...button, height: '38px', margin: '12px 10px 0 10px', 'font-size': '14px', 'font-weight': '700' };
+  const serviceActive = { ...serviceBase, background: '#FF6A1A', border: '1px solid #FF6A1A', color: '#131110' };
+  const serviceButton = () => (serviceOpen() ? serviceActive : serviceBase);
+
+  // borrar una presentación guardada: dos clics (el primero pregunta), como en los medios
+  const [confirmDelete, setConfirmDelete] = createSignal<string | null>(null);
+  const deletePresentation = async (item: Presentation) => {
+    if (confirmDelete() !== item.id) {
+      setConfirmDelete(item.id);
+      setTimeout(() => confirmDelete() === item.id && setConfirmDelete(null), 3000);
+      return;
+    }
+    setConfirmDelete(null);
+    const response = await fetch(item.kind === 'pptx' ? `/api/pptx/${item.id}` : `/api/decks/${item.id}`, { method: 'DELETE' });
+    if (response.status === 409) return void window.alert('No se puede borrar: se está proyectando o PowerPoint todavía la tiene abierta.');
+    if (selectedPptx()?.hash === item.id) setSelectedPptx(null);
+    void refetchPresentations();
+  };
+  const rowButton = { background: 'none', border: 'none', color: '#A39B90', cursor: 'pointer', 'font-size': '18px', 'font-family': 'inherit', 'flex-shrink': '0' };
+  const deleteButton = (asking: boolean) =>
+    asking ? { ...rowButton, color: '#FF6A1A', 'font-size': '12px', 'font-weight': '700' } : { ...rowButton, 'font-size': '13px', color: '#6E675E' };
   // línea de 1 px con una zona de agarre más ancha encima
   const columnSplitter = { position: 'relative', width: '1px', 'flex-shrink': '0', background: '#2B2724' } as const;
   const columnGrip = { position: 'absolute', top: '0', bottom: '0', left: '-4px', width: '9px', cursor: 'ew-resize', 'z-index': '2', 'touch-action': 'none' } as const;
@@ -345,14 +365,6 @@ export function Operator() {
           </div>
         </Show>
         <span style={{ 'font-size': '30px', 'font-weight': '700', 'font-variant-numeric': 'tabular-nums', 'flex-shrink': '0' }}>{now()}</span>
-        <button
-          data-service-toggle
-          title="Abre o cierra la ventana del servicio (queda encima y se puede mover)"
-          style={serviceButton()}
-          onClick={() => setServiceOpen(serviceOpen() ? 0 : 1)}
-        >
-          Servicio{(service()?.length ?? 0) > 0 ? ` · ${service()!.length}` : ''}
-        </button>
         <button data-shortcuts-btn title="Atajos de teclado" style={{ ...button, color: '#A39B90' }} onClick={() => setShortcutsOpen(true)}>
           Atajos
         </button>
@@ -379,7 +391,15 @@ export function Operator() {
       <div style={{ flex: '1', display: 'flex', 'min-height': '0' }}>
         {/* Izquierda: un botón cambia entre la lista de canciones y la de diapositivas (pptx y html) */}
         <div data-left-column style={{ width: `${leftWidth()}px`, 'flex-shrink': '0', display: 'flex', 'flex-direction': 'column', 'overflow-y': 'auto' }}>
-          <div style={{ display: 'flex', margin: '12px 10px 8px 10px', border: '1px solid #38332E', 'border-radius': '10px', overflow: 'hidden', 'flex-shrink': '0' }}>
+          <button
+            data-service-toggle
+            title="Abre o cierra la ventana del servicio (queda encima y se puede mover)"
+            style={serviceButton()}
+            onClick={() => setServiceOpen(serviceOpen() ? 0 : 1)}
+          >
+            Servicio{(service()?.length ?? 0) > 0 ? ` · ${service()!.length}` : ''}
+          </button>
+          <div style={{ display: 'flex', margin: '8px 10px 8px 10px', border: '1px solid #38332E', 'border-radius': '10px', overflow: 'hidden', 'flex-shrink': '0' }}>
             <button data-left-list="songs" style={listToggle(leftList() === 0)} onClick={() => setLeftList(0)}>
               Canciones
             </button>
@@ -528,9 +548,20 @@ export function Operator() {
                               e.stopPropagation();
                               void post('service', { kind: item.kind, refId: item.id, title: item.title });
                             }}
-                            style={{ background: 'none', border: 'none', color: '#A39B90', cursor: 'pointer', 'font-size': '18px', 'font-family': 'inherit' }}
+                            style={rowButton}
                           >
                             +
+                          </button>
+                          <button
+                            data-delete-presentation
+                            title="Borrar de esta computadora"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void deletePresentation(item);
+                            }}
+                            style={deleteButton(confirmDelete() === item.id)}
+                          >
+                            {confirmDelete() === item.id ? '¿Borrar?' : '✕'}
                           </button>
                         </div>
                       )}

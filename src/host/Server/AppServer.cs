@@ -436,6 +436,18 @@ public sealed class AppServer : IAsyncDisposable
     private sealed record PptxLiveRequest(string Hash, string Title, int? Index);
     private const string TitleFile = "title.txt";
 
+    // Los ids de pptx y decks son hashes: solo hex, así un id nunca sale de su carpeta.
+    private static bool IsHex(string value) => value.Length > 0 && value.All(char.IsAsciiHexDigit);
+
+    // Al borrar una presentación, sus ítems del servicio quedarían apuntando a nada.
+    private static void RemoveFromService(ServiceStore service, string refId)
+    {
+        foreach (var item in service.List().Where(i => i.RefId == refId).ToList())
+        {
+            service.Remove(item.Id);
+        }
+    }
+
     private static void MapPptx(WebApplication app, PptxOptions pptx, ProjectionService projection, ServiceStore service)
     {
         Directory.CreateDirectory(pptx.PptxDir);
@@ -502,6 +514,34 @@ public sealed class AppServer : IAsyncDisposable
                     count = dir.GetFiles("*.png").Length,
                 };
             }));
+
+        app.MapDelete("/api/pptx/{hash}", (string hash) =>
+        {
+            var file = Path.Combine(pptx.PptxDir, $"{hash}.pptx");
+            if (!IsHex(hash) || !File.Exists(file))
+            {
+                return Results.NotFound();
+            }
+            if (projection.State.ItemId == $"pptx:{hash}")
+            {
+                return Results.Conflict("pptx on air"); // lo que está al aire no se borra
+            }
+            try
+            {
+                File.Delete(file);
+                var stillsDir = Path.Combine(pptx.PptxDir, hash);
+                if (Directory.Exists(stillsDir))
+                {
+                    Directory.Delete(stillsDir, recursive: true);
+                }
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                return Results.Conflict("pptx in use"); // PowerPoint todavía lo tiene abierto
+            }
+            RemoveFromService(service, hash);
+            return Results.Ok();
+        });
 
         app.MapGet("/api/pptx/{hash}", (string hash) =>
         {
@@ -617,6 +657,22 @@ public sealed class AppServer : IAsyncDisposable
                 var meta = JsonSerializer.Deserialize<DeckMeta>(File.ReadAllText(d.meta), JsonSerializerOptions.Web)!;
                 return new { id = d.dir.Name, title = meta.Title, count = meta.Notes.Count };
             }));
+
+        app.MapDelete("/api/decks/{id}", (string id) =>
+        {
+            var deckDir = Path.Combine(decksDir, id);
+            if (!IsHex(id) || !File.Exists(Path.Combine(deckDir, "deck.json")))
+            {
+                return Results.NotFound();
+            }
+            if (projection.State.ItemId == $"deck:{id}")
+            {
+                return Results.Conflict("deck on air"); // lo que está al aire no se borra
+            }
+            Directory.Delete(deckDir, recursive: true);
+            RemoveFromService(service, id);
+            return Results.Ok();
+        });
 
         app.MapPost("/api/projection/deck", async (DeckLiveRequest request) =>
         {

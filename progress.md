@@ -639,3 +639,16 @@ Reporte del dueño tras las versiones 0.1.24–0.1.29.
   sincronización pasó a la barra superior, compacto (detalle en el tooltip).
 - Suite: dotnet 133/133, vitest 39/39, Playwright 75/75 y
   `git diff --check` limpio.
+
+## Feature: borrar diapositivas y botón Servicio en la columna (2026-11-17)
+
+- **Borrar presentaciones**: cada PowerPoint o HTML de la lista Diapositivas
+  tiene una ✕ (dos clics, como los medios). `DELETE /api/pptx/{hash}` y
+  `DELETE /api/decks/{id}`: solo ids hex, 409 si está al aire (o si
+  PowerPoint todavía tiene el archivo abierto), y quita sus ítems del
+  servicio para no dejar entradas rotas. Solo borra en esta compu (las
+  presentaciones no se sincronizan).
+- **Botón Servicio**: pasó de la barra superior a la columna izquierda,
+  arriba de Canciones / Diapositivas.
+- Suite: dotnet 139/139, vitest 39/39, Playwright 77/77 y
+  `git diff --check` limpio.

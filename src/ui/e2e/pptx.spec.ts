@@ -71,3 +71,24 @@ test('subir un pptx lo agrega al servicio y se proyecta por diapositivas', async
   await expect(page.locator('[data-clock]')).toHaveText(/^\d{2}:\d{2}$/);
   await page.screenshot({ path: 'test-results/pptx-stage.png' });
 });
+
+test('un PowerPoint guardado se borra desde Diapositivas', async ({ page }) => {
+  // nada de PowerPoint al aire (lo que se proyecta no se borra)
+  await api('projection/live', { id: 'e2e-versiculo', title: 'Versículo', kind: 'bible', slides: [{ text: 'Porque de tal manera' }], index: 0 });
+
+  await page.goto('/operator');
+  await page.locator('[data-service-toggle]').click();
+  await page.locator('[data-left-list="slides"]').click();
+  const rows = page.locator('[data-presentation="pptx"]');
+  await expect(rows.first()).toContainText('Anuncios E2E.pptx'); // el más nuevo: el del test de arriba
+  await expect(page.locator('[data-service-item]', { hasText: 'Anuncios E2E.pptx' })).toHaveCount(1);
+  const before = await rows.count();
+
+  const remove = rows.first().locator('[data-delete-presentation]');
+  await remove.click();
+  await expect(remove).toHaveText('¿Borrar?'); // el primer clic solo pregunta
+  await page.screenshot({ path: 'test-results/slides-delete.png' });
+  await remove.click();
+  await expect(rows).toHaveCount(before - 1);
+  await expect(page.locator('[data-service-item]', { hasText: 'Anuncios E2E.pptx' })).toHaveCount(0); // tampoco queda en el servicio
+});

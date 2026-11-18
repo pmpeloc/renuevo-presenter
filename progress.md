@@ -696,3 +696,13 @@ midió y se corrigió:
   instalada hay que mirar el foco entre ventanas (WebView2 / salida).
 - Suite: dotnet 141/141, vitest 39/39, Playwright 81/81 y
   `git diff --check` limpio.
+
+## Cambio: la versión de la Biblia ya no se re-proyecta sola (2026-11-17)
+
+- Pedido del dueño: en plena reunión, cambiar de versión para mirarla salía
+  directo en la pantalla. Ahora `switchVersion` solo cambia lo que ve el
+  operador; lo proyectado sigue en la versión que estaba hasta que se elige
+  un versículo. (Reemplaza el comportamiento anterior de re-proyectar el
+  capítulo en vivo en la versión nueva.)
+- Suite: dotnet 141/141, vitest 39/39, Playwright 81/81 y
+  `git diff --check` limpio.

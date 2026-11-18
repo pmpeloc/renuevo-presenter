@@ -1,4 +1,4 @@
-import { For, Show, createEffect, createResource, createSignal, untrack } from 'solid-js';
+import { For, Show, createEffect, createResource, createSignal } from 'solid-js';
 import { SlideView } from './SlideView';
 import { post } from './lib/api';
 import { preferredVersion } from './lib/bibles';
@@ -108,25 +108,10 @@ export function BibleTab() {
     });
   };
 
-  // Cambiar de versión conserva el pasaje; si el capítulo está en vivo, lo re-proyecta en la versión nueva.
-  const switchVersion = async (code: string) => {
-    const wasLive = state()?.itemId === liveId(untrack(version)!, untrack(book), untrack(chapter));
-    setVersion(code);
-    if (wasLive) {
-      const list = await getJson<Verse[]>(`/api/bibles/${code}/books/${untrack(book)}/chapters/${untrack(chapter)}`);
-      const index = Math.min(state()?.slideIndex ?? 0, list.length - 1);
-      void post('projection/live', {
-        id: liveId(code, untrack(book), untrack(chapter)),
-        title: `${bookName(untrack(book))} ${untrack(chapter)}`,
-        kind: 'bible',
-        slides: list.map((verse) => ({
-          text: verse.text,
-          reference: `${bookName(verse.book)} ${verse.chapter}:${verse.verse} · ${code}`,
-        })),
-        index,
-      });
-    }
-  };
+  // Cambiar de versión conserva el pasaje pero NO toca la pantalla (pedido del dueño,
+  // 2026-11-17: en plena reunión, mirar otra versión no debe salir proyectado). Lo que está
+  // en vivo sigue en la versión que estaba hasta que el operador elige un versículo.
+  const switchVersion = (code: string) => setVersion(code);
 
   // Selector en tabla: primero el libro (Antiguo / Nuevo Testamento), después el capítulo.
   const [pickerOpen, setPickerOpen] = createSignal(false);
@@ -215,7 +200,7 @@ export function BibleTab() {
               <button
                 data-version={v.code}
                 title={v.name}
-                onClick={() => void switchVersion(v.code)}
+                onClick={() => switchVersion(v.code)}
                 style={{
                   height: '38px',
                   padding: '0 14px',

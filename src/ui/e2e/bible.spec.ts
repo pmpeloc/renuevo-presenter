@@ -68,15 +68,31 @@ test('buscar por texto lista coincidencias y navega', async ({ page }) => {
   await expect(page.locator('[data-verse-card]')).toHaveCount(3);
 });
 
-test('cambiar de versión conserva el pasaje en vivo', async ({ page }) => {
+// Pedido del dueño: en plena reunión, cambiar de versión para mirar no debe tocar la pantalla.
+test('cambiar de versión no cambia lo que se está proyectando; recién sale al elegir un versículo', async ({ page, browser }) => {
+  await fetch(`${base}/api/projection/clear`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on: false }) });
   await page.goto('/operator');
   await page.locator('[data-tab="bible"]').click();
+  await page.locator('[data-version="PRUEBA"]').click();
   await page.locator('[data-verse-card]').nth(1).click();
   await expect(page.locator('[data-live-pill]')).toContainText('Juan 3 · 2/3');
+  const output = await browser.newPage();
+  await output.goto('/output/public');
+  await expect(output.locator('[data-slide-content]')).toContainText('Juan 3:17 · PRUEBA');
 
+  // se cambia de versión: el operador ve la otra, la pantalla sigue con la que estaba
   await page.locator('[data-version="OTRA"]').click();
+  await expect(page.locator('[data-version="OTRA"]')).toHaveCSS('background-color', 'rgb(255, 106, 26)');
+  await expect(page.locator('[data-verse-card]')).toHaveCount(3);
+  await expect(page.locator('[data-verse-card] [data-live-chip]')).toHaveCount(0); // nada de esta versión está en vivo
   await expect(page.locator('[data-live-pill]')).toContainText('Juan 3 · 2/3');
-  await expect(page.locator('[data-verse-card]').nth(1).locator('[data-live-chip]')).toBeVisible();
+  await expect(output.locator('[data-slide-content]')).toContainText('Juan 3:17 · PRUEBA');
+
+  // recién al elegir un versículo sale en la versión nueva
+  await page.locator('[data-verse-card]').nth(0).click();
+  await expect(output.locator('[data-slide-content]')).toContainText('Juan 3:16 · OTRA');
+  await expect(page.locator('[data-verse-card]').nth(0).locator('[data-live-chip]')).toBeVisible();
+  await output.close();
 });
 
 test('en modo tabla se elige libro por testamento y después capítulo; el modo se recuerda', async ({ page }) => {

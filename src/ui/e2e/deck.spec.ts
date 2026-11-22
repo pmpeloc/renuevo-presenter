@@ -17,7 +17,7 @@ async function api(path: string, body: unknown = {}) {
 // deck mínimo que cumple el contrato: .slide + aside.notes + #N/hashchange
 const deckHtml = `<!doctype html><html><head><title>Deck E2E</title>
 <style>.slide{display:none}.slide.active{display:block}.notes{display:none}</style></head><body>
-<section class="slide"><h1>Uno</h1><aside class="notes"><p>Primer apunte</p></aside></section>
+<section class="slide"><h1>Uno</h1><aside class="notes"><p>Primer apunte con <strong>negrita</strong>, <mark>resaltado</mark> y <span style="color: #ff0000">rojo</span><script>window.bad = 1</script><img src="x"><a href="https://ejemplo.com" onclick="bad()">enlace</a></p></aside></section>
 <section class="slide"><h1>Dos</h1><aside class="notes"><ul><li>Punto A</li><li>Punto B</li></ul></aside></section>
 <section class="slide"><h1>Tres</h1><aside class="notes"><p>Tercer apunte</p></aside></section>
 <script>
@@ -72,7 +72,7 @@ test('subir una carpeta HTML, proyectarla y verla en la vista moderador', async 
 
   const phone = await browser.newPage({ viewport: { width: 390, height: 844 } });
   await phone.goto('/remote');
-  await expect(phone.locator('[data-moderator-notes]')).toContainText('• Punto A');
+  await expect(phone.locator('[data-moderator-notes]')).toContainText('Punto A');
   await expect(phone.locator('[data-moderator-thumb]')).toHaveCount(3);
 
   // cambiar de diapositiva no debe recrear las miniaturas (cada iframe es el deck completo)
@@ -96,13 +96,13 @@ test('el remoto sigue en el deck si la compu proyecta otra cosa, y lo retoma con
 
   const phone = await browser.newPage({ viewport: { width: 390, height: 844 } });
   await phone.goto('/remote');
-  await expect(phone.locator('[data-moderator-notes]')).toContainText('• Punto A');
+  await expect(phone.locator('[data-moderator-notes]')).toContainText('Punto A');
   await expect(phone.locator('[data-remote-offair]')).toHaveCount(0);
 
   // la compu pasa a un versículo: el celular no cambia de vista
   await api('projection/live', { id: 'e2e-versiculo', title: 'Versículo', kind: 'bible', slides: [{ text: 'Porque de tal manera' }], index: 0 });
   await expect(phone.locator('[data-remote-offair]')).toBeVisible();
-  await expect(phone.locator('[data-moderator-notes]')).toContainText('• Punto A');
+  await expect(phone.locator('[data-moderator-notes]')).toContainText('Punto A');
   await expect(phone.locator('[data-moderator-thumb]')).toHaveCount(3);
 
   // tocar una diapositiva vuelve a poner el deck en vivo en esa posición
@@ -130,7 +130,7 @@ test('fuera del aire, las flechas del celular mueven la presentación y no lo qu
   // "siguiente" avanza SU presentación y la devuelve al aire; no pasa de versículo
   await phone.locator('[data-remote-next]').click();
   await expect(phone.locator('[data-remote-offair]')).toHaveCount(0);
-  await expect(phone.locator('[data-moderator-notes]')).toContainText('• Punto A');
+  await expect(phone.locator('[data-moderator-notes]')).toContainText('Punto A');
   await expect(phone.locator('[data-remote-pill]')).toHaveText('2/3'); // en vivo: el deck (3), no el pasaje (4)
 
   // y "anterior" igual
@@ -139,6 +139,57 @@ test('fuera del aire, las flechas del celular mueven la presentación y no lo qu
   await phone.locator('[data-remote-prev]').click();
   await expect(phone.locator('[data-moderator-notes]')).toContainText('Primer apunte');
   await expect(phone.locator('[data-remote-pill]')).toHaveText('1/3');
+});
+
+test('en la notebook: modo predicación con apunte con formato, próximas, avance y teclado', async ({ browser }) => {
+  const items = (await (await fetch(`${base}/api/service`)).json()) as { kind: string; refId: string; title: string }[];
+  const deck = items.find((i) => i.kind === 'html' && i.title.includes('Deck E2E'))!;
+  await api('projection/deck', { id: deck.refId, index: 0 });
+
+  const notebook = await browser.newPage({ viewport: { width: 1366, height: 768 } });
+  await notebook.goto('/remote');
+  await expect(notebook.locator('[data-moderator-wide]')).toBeVisible();
+  await expect(notebook.locator('[data-moderator-thumb]')).toHaveCount(0); // la tira es del celular
+
+  // el formato del deck llega saneado: negrita, resaltado y color sí; script, imagen y enlace no
+  const notes = notebook.locator('[data-moderator-notes-text]');
+  await expect(notes.locator('strong')).toHaveText('negrita');
+  await expect(notes.locator('mark')).toHaveText('resaltado');
+  await expect(notes.locator('span', { hasText: 'rojo' })).toHaveCSS('color', 'rgb(255, 0, 0)');
+  await expect(notes).toContainText('enlace');
+  await expect(notes.locator('script, img, a, [onclick]')).toHaveCount(0);
+  expect(await notebook.evaluate(() => (window as unknown as { bad?: number }).bad)).toBeUndefined();
+  // el apunte entra sin scroll
+  const box = notebook.locator('[data-moderator-notes]');
+  expect(await box.evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true);
+
+  // las próximas que quedan (2 de 3) y cuánto falta
+  await expect(notebook.locator('[data-moderator-upcoming]')).toHaveCount(2);
+  await expect(notebook.locator('[data-deck-left]')).toHaveText('faltan 2');
+  await notebook.locator('[data-moderator-upcoming]').nth(1).click();
+  await expect(notebook.locator('[data-remote-pill]')).toHaveText('3/3');
+  await expect(notebook.locator('[data-deck-left]')).toHaveText('última');
+  await expect(notebook.locator('[data-moderator-upcoming]')).toHaveCount(0);
+
+  // teclado / control de presentaciones; la barra de avance salta a cualquiera
+  await notebook.keyboard.press('ArrowLeft');
+  await expect(notebook.locator('[data-remote-pill]')).toHaveText('2/3');
+  await notebook.keyboard.press('PageDown');
+  await expect(notebook.locator('[data-remote-pill]')).toHaveText('3/3');
+  await notebook.locator('[data-deck-progress-step]').nth(0).click();
+  await expect(notebook.locator('[data-remote-pill]')).toHaveText('1/3');
+  await notebook.screenshot({ path: 'test-results/remote-notebook-predicacion.png' });
+
+  // el escenario muestra el apunte en texto plano, sin etiquetas
+  const stage = await browser.newPage();
+  await stage.goto('/output/stage');
+  await expect(stage.getByTestId('stage-current-text')).toContainText('Primer apunte con negrita, resaltado y rojo');
+  await expect(stage.getByTestId('stage-current-text')).not.toContainText('<');
+
+  // en una ventana angosta vuelve la vista de celular
+  await notebook.setViewportSize({ width: 600, height: 800 });
+  await expect(notebook.locator('[data-moderator-wide]')).toHaveCount(0);
+  await expect(notebook.locator('[data-moderator-thumb]')).toHaveCount(3);
 });
 
 // va último: borra el deck que usan los tests de arriba

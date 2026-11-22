@@ -34,7 +34,10 @@ public class DeckApiTests : IAsyncLifetime
         Directory.Delete(_root, recursive: true);
     }
 
-    private static MultipartFormDataContent Form(params (string Path, string Content)[] files)
+    private static MultipartFormDataContent Form(params (string Path, string Content)[] files) =>
+        Form(["apunte uno", "apunte dos"], files);
+
+    private static MultipartFormDataContent Form(string[] notes, params (string Path, string Content)[] files)
     {
         var form = new MultipartFormDataContent();
         foreach (var (path, content) in files)
@@ -43,7 +46,7 @@ public class DeckApiTests : IAsyncLifetime
         }
         form.Add(new StringContent("Solas/deck.html"), "entry");
         form.Add(new StringContent("Las 5 Solas"), "title");
-        form.Add(new StringContent(JsonSerializer.Serialize(new[] { "apunte uno", "apunte dos" })), "notes");
+        form.Add(new StringContent(JsonSerializer.Serialize(notes)), "notes");
         return form;
     }
 
@@ -134,6 +137,22 @@ public class DeckApiTests : IAsyncLifetime
     public async Task Upload_SameContentTwice_GivesSameId()
     {
         Assert.Equal((await Upload()).GetProperty("id").GetString(), (await Upload()).GetProperty("id").GetString());
+    }
+
+    // los apuntes los extrae la UI: al volver a subir la misma carpeta (p. ej. con una versión
+    // que conserva el formato) se guardan los nuevos aunque los archivos sean idénticos
+    [Fact]
+    public async Task Upload_SameContentAgain_RefreshesTheNotes()
+    {
+        var id = (await Upload()).GetProperty("id").GetString()!;
+
+        var response = await _client.PostAsync(new Uri(_server.BaseUri, "/api/decks/upload"),
+            Form(["<p><strong>uno</strong></p>", "<p>dos</p>"], ("Solas/deck.html", "<section class=slide></section>"), ("Solas/img/a.jpg", "jpg")));
+        response.EnsureSuccessStatusCode();
+        (await _client.PostAsync(new Uri(_server.BaseUri, "/api/projection/deck"),
+            new StringContent(JsonSerializer.Serialize(new { id, index = 0 }), Encoding.UTF8, "application/json"))).EnsureSuccessStatusCode();
+
+        Assert.Equal("<p><strong>uno</strong></p>", _projection.State.CurrentText);
     }
 
     [Theory]

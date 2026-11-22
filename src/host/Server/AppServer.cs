@@ -643,6 +643,14 @@ public sealed class AppServer : IAsyncDisposable
                     JsonSerializer.Serialize(new DeckMeta(title, entry, notes), JsonSerializerOptions.Web));
                 Directory.Move(temp, deckDir);
             }
+            else
+            {
+                // mismos archivos: los apuntes los extrae la UI y pueden venir mejores (p. ej. con formato)
+                var temp = Path.Combine(deckDir, $"deck-{Guid.NewGuid():N}.tmp");
+                await File.WriteAllTextAsync(temp,
+                    JsonSerializer.Serialize(new DeckMeta(title, entry, notes), JsonSerializerOptions.Web));
+                File.Move(temp, Path.Combine(deckDir, "deck.json"), overwrite: true);
+            }
             service.Add("html", id, title);
             return Results.Ok(new { id, count = notes.Count });
         });

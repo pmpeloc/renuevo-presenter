@@ -1,8 +1,13 @@
 import { Show, createEffect, createSignal, onCleanup } from 'solid-js';
 import { formatClock } from './lib/clock';
 import { fitFontSize } from './lib/fit';
+import { notesPlain } from './lib/deck';
 import { stripRich } from './lib/richText';
 import { projectionState } from './lib/state';
+
+// El escenario muestra texto plano: sin las marcas de la letra ni el HTML del apunte del deck.
+export const stagePlain = (kind: string | null | undefined, text: string | null | undefined) =>
+  kind === 'song' ? stripRich(text ?? '') : kind === 'html' ? notesPlain(text ?? '') : (text ?? '');
 
 // Texto que llena el 100% del espacio disponible (mismo patrón que SlideView):
 // sin tamaño fijo, así nunca queda chico ni se desborda. Se reajusta si cambia
@@ -61,7 +66,7 @@ export function StageOutput() {
   onCleanup(() => clearInterval(timer));
 
   // los músicos leen la letra limpia: el formato por partes es solo para la salida pública
-  const plain = (text: string | null | undefined) => (state()?.itemKind === 'song' ? stripRich(text ?? '') : (text ?? ''));
+  const plain = (text: string | null | undefined) => stagePlain(state()?.itemKind, text);
   const uppercase = () => (state()?.display.uppercase ?? false) && state()?.itemKind === 'song';
   const sectionLabel = { 'font-size': '4vh', 'font-weight': '700', 'letter-spacing': '0.2em', color: '#FF6A1A' } as const;
 

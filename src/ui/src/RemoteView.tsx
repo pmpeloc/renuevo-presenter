@@ -1,5 +1,5 @@
 import { For, Index, Show, createEffect, createResource, createSignal, onCleanup } from 'solid-js';
-import { ModeratorView } from './ModeratorView';
+import { DeckProgress, ModeratorView } from './ModeratorView';
 import { post } from './lib/api';
 import { preferredVersion } from './lib/bibles';
 import { formatClock } from './lib/clock';
@@ -75,6 +75,26 @@ export function RemoteView() {
     if (mine) pick(Math.max(0, Math.min(mine.slideCount - 1, mine.slideIndex + delta)));
     else void post(delta > 0 ? 'projection/next' : 'projection/prev');
   };
+
+  // Notebook (o tablet acostada): columna lateral, más miniaturas y el modo predicación ancho.
+  const wideQuery = matchMedia('(min-width: 760px)');
+  const [wide, setWide] = createSignal(wideQuery.matches);
+  const onWide = () => setWide(wideQuery.matches);
+  wideQuery.addEventListener('change', onWide);
+  onCleanup(() => wideQuery.removeEventListener('change', onWide));
+
+  // teclado o control de presentaciones (manda flechas / Re Pág / Av Pág): avanza y retrocede
+  const onKey = (e: KeyboardEvent) => {
+    const target = e.target as HTMLElement | null;
+    if (e.altKey || e.ctrlKey || e.metaKey || newSong()) return;
+    if (target?.closest('input, textarea, select, [contenteditable="true"]')) return;
+    const delta = ['ArrowRight', 'ArrowDown', 'PageDown', ' '].includes(e.key) ? 1 : ['ArrowLeft', 'ArrowUp', 'PageUp'].includes(e.key) ? -1 : 0;
+    if (!delta) return;
+    e.preventDefault();
+    step(delta);
+  };
+  window.addEventListener('keydown', onKey);
+  onCleanup(() => window.removeEventListener('keydown', onKey));
 
   // con un deck HTML el celular pasa a vista moderador; el servicio queda tras un botón
   const moderator = () => view()?.itemKind === 'html' && !!view()?.itemUrl;
@@ -194,13 +214,18 @@ export function RemoteView() {
     setPassage('');
   };
 
-  const listBox = () => ({
-    flex: `0 1 ${remoteListHeight()}px`,
-    'min-height': '0',
-    'overflow-y': 'auto' as const,
-    display: remoteListHeight() > 0 ? 'block' : 'none',
-  });
+  const listBox = () =>
+    wide()
+      ? { flex: '1 1 auto', 'min-height': '0', 'overflow-y': 'auto' as const, display: 'block' }
+      : {
+          flex: `0 1 ${remoteListHeight()}px`,
+          'min-height': '0',
+          'overflow-y': 'auto' as const,
+          display: remoteListHeight() > 0 ? 'block' : 'none',
+        };
 
+  // los ajustes de cada botón pisan la base (con {...base, clave} Solid dejaba ganar a la base)
+  const button = (extra: Record<string, string>) => Object.assign({}, bigButton, extra);
   const bigButton = {
     flex: '1',
     display: 'flex',
@@ -238,6 +263,9 @@ export function RemoteView() {
             </span>
           </div>
         </Show>
+        <Show when={wide() && view()?.itemTitle}>
+          <span data-remote-title style={{ 'font-size': '14px', color: '#A39B90', 'white-space': 'nowrap', overflow: 'hidden', 'text-overflow': 'ellipsis', 'min-width': '0' }}>{view()!.itemTitle}</span>
+        </Show>
         <div style={{ flex: '1' }}></div>
         <Show when={moderator()}>
           <button
@@ -268,9 +296,12 @@ export function RemoteView() {
         </div>
       </Show>
 
+      <div style={{ display: 'flex', 'flex-direction': wide() ? 'row' : 'column', flex: '1', 'min-height': '0' }}>
       <Show when={!moderator() || showService()}>
+      {/* en la notebook: columna lateral; en el celular no agrega nada (display: contents) */}
+      <div data-remote-sidebar style={wide() ? { width: '320px', 'flex-shrink': '0', display: 'flex', 'flex-direction': 'column', gap: '12px', padding: '16px 16px 16px 20px', 'border-right': '1px solid #2B2724', 'min-height': '0' } : { display: 'contents' }}>
       {/* se achica si hace falta (teclado abierto, celular chico): la que cede es la lista */}
-      <div style={{ display: 'flex', 'flex-direction': 'column', gap: '8px', padding: '12px 16px 0 16px', flex: '0 1 auto', 'min-height': '0' }}>
+      <div style={{ display: 'flex', 'flex-direction': 'column', gap: '8px', padding: wide() ? '0' : '12px 16px 0 16px', flex: wide() ? '1 1 auto' : '0 1 auto', 'min-height': '0' }}>
         <div style={{ display: 'flex', gap: '16px', 'flex-shrink': '0' }}>
           <button
             data-remote-tab-service
@@ -353,7 +384,7 @@ export function RemoteView() {
           </div>
         </Show>
         <Show when={tab() === 'service'}>
-        <div style={{ display: 'flex', gap: '8px', 'overflow-x': 'auto', 'padding-bottom': '4px', 'flex-shrink': '0' }}>
+        <div data-remote-service-list style={wide() ? { display: 'flex', 'flex-direction': 'column', gap: '6px', 'overflow-y': 'auto', flex: '1', 'min-height': '0' } : { display: 'flex', gap: '8px', 'overflow-x': 'auto', 'padding-bottom': '4px', 'flex-shrink': '0' }}>
           <For each={service() ?? []}>
             {(item) => {
               const live = () =>
@@ -368,14 +399,17 @@ export function RemoteView() {
                     gap: '7px',
                     height: '44px',
                     padding: '0 14px',
-                    'border-radius': '999px',
+                    'border-radius': wide() ? '10px' : '999px',
                     background: live() ? 'rgba(255,106,26,0.15)' : '#1E1B18',
                     border: live() ? '1px solid rgba(255,106,26,0.45)' : '1px solid #38332E',
                     color: live() ? '#FFB98C' : '#C9C2B8',
                     'font-size': '14px',
                     'font-weight': live() ? '700' : '600',
                     'white-space': 'nowrap',
+                    overflow: 'hidden',
+                    'text-overflow': 'ellipsis',
                     'flex-shrink': '0',
+                    'text-align': 'left',
                     cursor: 'pointer',
                     'font-family': 'inherit',
                   }}
@@ -437,7 +471,7 @@ export function RemoteView() {
           </div>
           </div>
         </Show>
-        <Show when={tab() !== 'service'}>
+        <Show when={tab() !== 'service' && !wide()}>
           <div
             data-remote-list-handle
             title="Arrastrá para agrandar, achicar u ocultar; un toque oculta o muestra"
@@ -452,7 +486,7 @@ export function RemoteView() {
         </Show>
       </div>
 
-      <form onSubmit={(e) => void projectPassage(e)} style={{ padding: '10px 16px 0 16px', 'flex-shrink': '0' }}>
+      <form onSubmit={(e) => void projectPassage(e)} style={{ padding: wide() ? '0' : '10px 16px 0 16px', 'flex-shrink': '0' }}>
         <input
           data-remote-passage
           placeholder="Buscar pasaje… (ej: Juan 3:16)"
@@ -461,10 +495,11 @@ export function RemoteView() {
           style={{ width: '100%', 'box-sizing': 'border-box', height: '44px', background: '#1E1B18', border: '1px solid #38332E', 'border-radius': '10px', color: '#F4F1EC', 'font-size': '14px', padding: '0 14px', 'font-family': 'inherit' }}
         />
       </form>
+      </div>
       </Show>
 
-      <Show when={!moderator()} fallback={<ModeratorView view={view()!} live={!offAir()} onPick={pick} />}>
-      <div ref={slidesGrid} data-remote-slides style={{ display: 'grid', 'grid-template-columns': `repeat(${remoteGridColumns()}, minmax(0, 1fr))`, 'grid-auto-rows': 'max-content', gap: '10px', padding: '12px 16px', 'overflow-y': 'auto', flex: '1', 'min-height': '0', 'align-content': 'start' }}>
+      <Show when={!moderator()} fallback={<ModeratorView view={view()!} live={!offAir()} wide={wide()} onPick={pick} />}>
+      <div ref={slidesGrid} data-remote-slides style={{ display: 'grid', 'grid-template-columns': `repeat(${remoteGridColumns() + (wide() ? 2 : 0)}, minmax(0, 1fr))`, 'grid-auto-rows': 'max-content', gap: wide() ? '12px' : '10px', padding: wide() ? '16px 20px' : '12px 16px', 'overflow-y': 'auto', flex: '1', 'min-height': '0', 'align-content': 'start' }}>
         <Index each={view()?.slides ?? []}>
           {(slide, index) => {
             // fuera del aire la actual se marca en gris: se ve dónde quedó, pero no está en vivo
@@ -497,23 +532,34 @@ export function RemoteView() {
         </Index>
       </div>
       </Show>
+      </div>
 
-      {/* Una sola fila y compacta: deja más alto para el contenido. */}
-      <div style={{ display: 'flex', gap: '8px', padding: '8px 12px 14px 12px', 'border-top': '1px solid #2B2724', 'flex-shrink': '0' }}>
-        <button data-remote-black title="Pantalla negra" aria-label="Pantalla negra" onClick={() => void post('projection/black', { on: !state()?.black })} style={{ ...bigButton, flex: '0.7', height: '52px', 'font-size': '20px', ...(state()?.black ? { background: '#FF6A1A', border: '1px solid #FF6A1A', color: '#131110' } : {}) }}>
+      {/* Una sola fila y compacta: deja más alto para el contenido. En la notebook, a la derecha
+          (con lo que falta de la predicación a la izquierda) y con nombre en cada botón. */}
+      <div style={{ display: 'flex', 'align-items': 'center', gap: wide() ? '16px' : '8px', padding: wide() ? '10px 20px 14px' : '8px 12px 14px 12px', 'border-top': '1px solid #2B2724', 'flex-shrink': '0' }}>
+        <Show when={wide()}>
+          <Show when={moderator()} fallback={<div style={{ flex: '1' }}></div>}>
+            <DeckProgress view={view()!} live={!offAir()} onPick={pick} />
+          </Show>
+        </Show>
+        <div style={{ display: 'flex', gap: '8px', flex: wide() ? '0 1 560px' : '1', 'min-width': '0' }}>
+        <button data-remote-black title="Pantalla negra" aria-label="Pantalla negra" onClick={() => void post('projection/black', { on: !state()?.black })} style={button({ flex: '0.7', height: '52px', 'font-size': '20px', ...(state()?.black ? { background: '#FF6A1A', border: '1px solid #FF6A1A', color: '#131110' } : {}) })}>
           {/* Círculo con diagonal: "prohibido / apagado". */}
           <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="9.5" /><line x1="5.3" y1="5.3" x2="18.7" y2="18.7" /></svg>
+          <Show when={wide()}><span style={{ 'font-size': '14px' }}>Negro</span></Show>
         </button>
-        <button data-remote-clear title="Limpiar" aria-label="Limpiar" onClick={() => void post('projection/clear', { on: !state()?.clear })} style={{ ...bigButton, flex: '0.7', height: '52px', 'font-size': '20px', 'font-weight': '800', ...(state()?.clear ? { background: '#FF6A1A', border: '1px solid #FF6A1A', color: '#131110' } : {}) }}>
+        <button data-remote-clear title="Limpiar" aria-label="Limpiar" onClick={() => void post('projection/clear', { on: !state()?.clear })} style={button({ flex: '0.7', height: '52px', 'font-size': '20px', 'font-weight': '800', ...(state()?.clear ? { background: '#FF6A1A', border: '1px solid #FF6A1A', color: '#131110' } : {}) })}>
           {/* Escoba: mango diagonal + cerdas. */}
           <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="20" y1="3" x2="11.5" y2="11.5" /><path d="M9 10.5l4.5 4.5-2.5 6.5c-2.5-.5-5.5-2-7.5-4.5s-2-4-1.5-4.5z" /><line x1="6" y1="17.5" x2="8.5" y2="15" /><line x1="8.7" y1="19.6" x2="10.6" y2="17.3" /></svg>
+          <Show when={wide()}><span style={{ 'font-size': '14px', 'font-weight': '700' }}>Limpiar</span></Show>
         </button>
-        <button data-remote-prev title="Anterior" aria-label="Anterior" onClick={() => step(-1)} style={{ ...bigButton, height: '52px', 'font-size': '30px' }}>
-          ‹
+        <button data-remote-prev title="Anterior" aria-label="Anterior" onClick={() => step(-1)} style={button({ height: '52px', 'font-size': '30px' })}>
+          ‹<Show when={wide()}><span style={{ 'font-size': '15px' }}>Anterior</span></Show>
         </button>
-        <button data-remote-next title="Siguiente" aria-label="Siguiente" onClick={() => step(1)} style={{ ...bigButton, flex: '1.4', height: '52px', 'font-size': '30px', background: '#FF6A1A', border: '1px solid #FF6A1A', color: '#131110', 'font-weight': '800' }}>
-          ›
+        <button data-remote-next title="Siguiente" aria-label="Siguiente" onClick={() => step(1)} style={button({ flex: '1.4', height: '52px', 'font-size': '30px', background: '#FF6A1A', border: '1px solid #FF6A1A', color: '#131110', 'font-weight': '800' })}>
+          <Show when={wide()}><span style={{ 'font-size': '15px' }}>Siguiente</span></Show>›
         </button>
+        </div>
       </div>
 
       <Show when={newSong()}>

@@ -11,7 +11,7 @@ import { SettingsPanel } from './SettingsPanel';
 import { ShortcutsPanel } from './ShortcutsPanel';
 import { SlideView } from './SlideView';
 import { SongEditor } from './SongEditor';
-import { StageText } from './StageOutput';
+import { StageText, stagePlain } from './StageOutput';
 import { post } from './lib/api';
 import { formatClock } from './lib/clock';
 import { mediaFit } from './lib/fit';
@@ -37,7 +37,6 @@ import {
 import { ServiceWindow, type ServiceItem } from './ServiceWindow';
 import { BOX_COLORS, MEDIA_TRANSITIONS, TEXT_TRANSITIONS } from './lib/look';
 import { actionFor, comboOf, shortcuts, type ShortcutAction } from './lib/shortcuts';
-import { stripRich } from './lib/richText';
 import { splitSlides } from './lib/slides';
 import { autoFitZoom } from './lib/zoom';
 import {
@@ -90,6 +89,8 @@ const button = {
   'white-space': 'nowrap',
   'flex-shrink': '0',
 };
+// con {...button, clave} el compilador de Solid fija la clave en el template y el spread la pisa
+const buttonWith = (extra: Record<string, string>) => ({ ...button, ...extra });
 const activeButton ={ ...button, background: '#FF6A1A', border: '1px solid #FF6A1A', color: '#131110' };
 const sectionLabel = { 'font-size': '13px', 'font-weight': '700', 'letter-spacing': '1.5px', color: '#A39B90' };
 
@@ -122,7 +123,7 @@ export function Operator() {
     }
   });
   // el escenario y su miniatura muestran la letra sin marcas de formato
-  const stageText = (text: string | null | undefined) => (state()?.itemKind === 'song' ? stripRich(text ?? '') : (text ?? ''));
+  const stageText = (text: string | null | undefined) => stagePlain(state()?.itemKind, text);
   const stageUppercase = () => (state()?.display.uppercase ?? false) && state()?.itemKind === 'song';
 
   // --- datos ---
@@ -439,10 +440,10 @@ export function Operator() {
           </div>
         </Show>
         <span style={{ 'font-size': '30px', 'font-weight': '700', 'font-variant-numeric': 'tabular-nums', 'flex-shrink': '0' }}>{now()}</span>
-        <button data-shortcuts-btn title="Atajos de teclado" style={{ ...button, color: '#A39B90' }} onClick={() => setShortcutsOpen(true)}>
+        <button data-shortcuts-btn title="Atajos de teclado" style={buttonWith({ color: '#A39B90' })} onClick={() => setShortcutsOpen(true)}>
           Atajos
         </button>
-        <button data-settings-btn style={{ ...button, color: '#A39B90' }} onClick={() => setSettingsOpen(true)}>
+        <button data-settings-btn style={buttonWith({ color: '#A39B90' })} onClick={() => setSettingsOpen(true)}>
           Ajustes
         </button>
         <button data-black-btn style={state()?.black ? activeButton : button} onClick={() => void post('projection/black', { on: !state()?.black })}>
@@ -704,7 +705,7 @@ export function Operator() {
             <Show when={tab() === 'songs' && selectedSong()}>
               <div style={{ display: 'flex', 'align-items': 'center', gap: '10px' }}>
                 <span style={{ 'font-size': '17px', 'font-weight': '600' }}>{selectedSong()!.title}</span>
-                <button data-edit-song style={{ ...button, height: '32px', padding: '0 12px', 'font-size': '13px' }} onClick={() => setEditor({ songId: selectedSong()!.id })}>
+                <button data-edit-song style={buttonWith({ height: '32px', padding: '0 12px', 'font-size': '13px' })} onClick={() => setEditor({ songId: selectedSong()!.id })}>
                   Editar
                 </button>
               </div>

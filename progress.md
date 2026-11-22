@@ -768,3 +768,44 @@ Pedido del dueño, todo junto.
   cambio. Ahora `ProjectionService` avisa dentro del candado.
 - Suite: dotnet 145/145, vitest 39/39, Playwright 89/89 (dos corridas
   seguidas) y `git diff --check` limpio.
+
+## Feature: remoto en notebook con modo predicación y apuntes con formato (2026-11-22)
+
+Diseño aprobado por el dueño en el lienzo "Renuevo Presenter" (artboards de
+notebook).
+
+- **Remoto responsivo** (`RemoteView`): desde 760 px de ancho (notebook,
+  tablet acostada) el servicio, las canciones, los fondos y el buscador de
+  pasajes pasan a una columna lateral, la grilla suma 2 columnas y los
+  botones del pie llevan nombre. Por debajo, la vista de celular de siempre.
+  Misma URL `/remote`.
+- **Modo predicación en notebook** (`ModeratorView` con `wide`): columna
+  angosta con la diapositiva EN PANTALLA (borde y halo naranja) y debajo las
+  PRÓXIMAS en grilla de 2 columnas, tantas filas enteras como entren
+  (`upcomingCount`, con test) y nunca más de las que quedan; clic = saltar.
+  El apunte ocupa el resto del ancho y su letra baja (40 → 12 px) hasta que
+  entra sin scroll. Pie con "6 de 16 · faltan 10" y una barra por
+  diapositiva (`DeckProgress`, clic = saltar).
+- **Teclado / control de presentaciones** en el remoto: flechas, Re Pág /
+  Av Pág y espacio avanzan o retroceden (no mientras se escribe en un campo
+  ni con el editor de letras abierto).
+- **Apuntes con formato**: al subir el deck se guarda el HTML de
+  `aside.notes` saneado (`sanitizeNotes`): negrita, cursiva, subrayado,
+  resaltado (`<mark>`), colores en línea / `<font color>`, títulos, listas y
+  citas. Scripts, imágenes, enlaces, atributos y estilos con `url()` se
+  descartan; se re-sanea también al mostrar. Los colores puestos por clases
+  del CSS del deck no se conservan (solo los escritos en línea). Decks viejos
+  con texto plano se siguen viendo igual. El escenario muestra el apunte en
+  texto plano (`stagePlain`, compartido por la salida y la vista previa).
+- **Host**: volver a subir la misma carpeta reescribe `deck.json` (antes, con
+  el mismo hash, se quedaban los apuntes viejos): así un deck ya cargado toma
+  el formato al subirlo de nuevo. Test `Upload_SameContentAgain_RefreshesTheNotes`
+  (RED → GREEN).
+- **Bug encontrado al revisar capturas** (ya existía): con
+  `style={{ ...base, clave }}` el compilador de Solid fija la clave en el
+  template y el spread la pisa. Por eso "Siguiente" del remoto nunca fue
+  naranja ni más ancho, y en el operador los botones Atajos / Ajustes y
+  "Editar" perdían su color o tamaño. Ahora se mezclan con una función
+  (`button(...)`, `buttonWith(...)`); test E2E del naranja.
+- Suite: dotnet 146/146, vitest 40/40, Playwright 91/91 y `git diff --check`
+  limpio.

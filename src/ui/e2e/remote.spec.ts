@@ -43,6 +43,36 @@ test('el remoto opera la proyección desde un celular', async ({ page }) => {
   await api('projection/black', { on: false });
 });
 
+test('en una notebook el remoto usa columna lateral, más miniaturas y el teclado', async ({ browser }) => {
+  await api('service/clear');
+  const song = await api('songs', { title: `Notebook ${Date.now()}`, lyrics: 'uno\n\ndos\n\ntres' });
+  await api('service', { kind: 'song', refId: song.id, title: song.title });
+  await api('projection/clear', { on: false });
+
+  const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
+  await page.goto('/remote');
+  await page.locator('[data-remote-chip]', { hasText: song.title }).click();
+  await expect(page.locator('[data-remote-pill]')).toHaveText('1/3');
+
+  // servicio en columna a la izquierda, diapositivas a la derecha (más columnas que en el celular)
+  const sidebar = await page.locator('[data-remote-sidebar]').boundingBox();
+  const grid = await page.locator('[data-remote-slides]').boundingBox();
+  expect(sidebar!.x + sidebar!.width).toBeLessThanOrEqual(grid!.x + 1);
+  const columns = await page.locator('[data-remote-slides]').evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length);
+  expect(columns).toBeGreaterThanOrEqual(3);
+  await expect(page.locator('[data-remote-next]')).toContainText('Siguiente');
+  await expect(page.locator('[data-remote-next]')).toHaveCSS('background-color', 'rgb(255, 106, 26)');
+
+  // las flechas avanzan; mientras se escribe un pasaje, no
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('[data-remote-pill]')).toHaveText('2/3');
+  await page.locator('[data-remote-passage]').fill('Juan');
+  await page.locator('[data-remote-passage]').press('ArrowRight');
+  await page.locator('[data-remote-passage]').press('Space');
+  await expect(page.locator('[data-remote-pill]')).toHaveText('2/3');
+  await page.screenshot({ path: 'test-results/remote-notebook.png' });
+});
+
 test('el remoto proyecta un pasaje buscado', async ({ page }) => {
   await page.goto('/remote');
   await page.locator('[data-remote-passage]').fill('jn 3 17');

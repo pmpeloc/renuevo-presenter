@@ -178,6 +178,13 @@ test('en la notebook: modo predicación con apunte con formato, próximas, avanc
   await expect(notebook.locator('[data-remote-pill]')).toHaveText('3/3');
   await notebook.locator('[data-deck-progress-step]').nth(0).click();
   await expect(notebook.locator('[data-remote-pill]')).toHaveText('1/3');
+
+  // la compu pone un versículo; tocar la diapositiva actual la vuelve a poner al aire
+  await api('projection/live', { id: 'e2e-pasaje', title: 'Pasaje', kind: 'bible', slides: [{ text: 'v1' }], index: 0 });
+  await expect(notebook.locator('[data-remote-offair]')).toBeVisible();
+  await notebook.locator('[data-moderator-current]').click();
+  await expect(notebook.locator('[data-remote-offair]')).toHaveCount(0);
+  await expect(notebook.locator('[data-remote-pill]')).toHaveText('1/3');
   await notebook.screenshot({ path: 'test-results/remote-notebook-predicacion.png' });
 
   // el escenario muestra el apunte en texto plano, sin etiquetas

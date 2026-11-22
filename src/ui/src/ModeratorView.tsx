@@ -98,7 +98,7 @@ export function ModeratorView(props: { view: ProjectionState; live: boolean; wid
         when={props.wide}
         fallback={
           <div style={{ display: 'flex', 'flex-direction': 'column', gap: '10px', padding: '10px 16px', flex: '1', 'min-height': '0' }}>
-            <div style={{ position: 'relative', 'aspect-ratio': '16/9', 'border-radius': '10px', overflow: 'hidden', border: `2px solid ${accent()}`, 'flex-shrink': '0' }}>
+            <div data-moderator-current onClick={() => props.onPick(props.view.slideIndex)} style={{ position: 'relative', 'aspect-ratio': '16/9', 'border-radius': '10px', overflow: 'hidden', border: `2px solid ${accent()}`, 'flex-shrink': '0', cursor: 'pointer' }}>
               <DeckFrame url={props.view.itemUrl!} index={props.view.slideIndex} />
             </div>
             {notes}
@@ -135,7 +135,8 @@ export function ModeratorView(props: { view: ProjectionState; live: boolean; wid
                 {props.live ? 'EN PANTALLA' : 'FUERA DEL AIRE'} · {props.view.slideIndex + 1}
               </span>
             </div>
-            <div style={{ position: 'relative', 'aspect-ratio': '16/9', 'border-radius': '10px', overflow: 'hidden', border: `3px solid ${accent()}`, 'box-shadow': props.live ? '0 0 0 4px rgba(255,106,26,0.18), 0 8px 24px rgba(0,0,0,0.5)' : 'none', 'flex-shrink': '0' }}>
+            {/* tocar la actual la vuelve a poner al aire si la compu proyectó otra cosa */}
+            <div data-moderator-current onClick={() => props.onPick(props.view.slideIndex)} style={{ cursor: 'pointer', position: 'relative', 'aspect-ratio': '16/9', 'border-radius': '10px', overflow: 'hidden', border: `3px solid ${accent()}`, 'box-shadow': props.live ? '0 0 0 4px rgba(255,106,26,0.18), 0 8px 24px rgba(0,0,0,0.5)' : 'none', 'flex-shrink': '0' }}>
               <DeckFrame url={props.view.itemUrl!} index={props.view.slideIndex} />
             </div>
             <Show when={props.view.slideIndex + 1 < props.view.slideCount}>

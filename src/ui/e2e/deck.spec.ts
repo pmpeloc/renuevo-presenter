@@ -19,7 +19,7 @@ const deckHtml = `<!doctype html><html><head><title>Deck E2E</title>
 <style>.slide{display:none}.slide.active{display:block}.notes{display:none}</style></head><body>
 <section class="slide"><h1>Uno</h1><aside class="notes"><p>Primer apunte con <strong>negrita</strong>, <mark>resaltado</mark> y <span style="color: #ff0000">rojo</span><script>window.bad = 1</script><img src="x"><a href="https://ejemplo.com" onclick="bad()">enlace</a></p></aside></section>
 <section class="slide"><h1>Dos</h1><aside class="notes"><ul><li>Punto A</li><li>Punto B</li></ul></aside></section>
-<section class="slide"><h1>Tres</h1><aside class="notes"><p>Tercer apunte</p></aside></section>
+<section class="slide"><h1>Tres</h1><aside class="notes"><p>Tercer apunte</p><div style="background: #3a1414; border-left: 4px solid #e05555; padding: .5em .8em; border-radius: 8px; color: #ffb3b3; position: fixed; width: 9999px" data-x="1"><strong>Juan 3:16</strong> caja <u>roja</u> <span style="text-decoration: underline; background: url(x.png)">subrayada</span></div></aside></section>
 <script>
 const show = () => {
   const n = Math.max(1, parseInt(location.hash.slice(1)) || 1);
@@ -154,6 +154,7 @@ test('en la notebook: modo predicación con apunte con formato, próximas, avanc
   // el formato del deck llega saneado: negrita, resaltado y color sí; script, imagen y enlace no
   const notes = notebook.locator('[data-moderator-notes-text]');
   await expect(notes.locator('strong')).toHaveText('negrita');
+  await expect(notes.locator('strong')).toHaveCSS('color', 'rgb(255, 255, 255)'); // fuera de una caja, en blanco
   await expect(notes.locator('mark')).toHaveText('resaltado');
   await expect(notes.locator('span', { hasText: 'rojo' })).toHaveCSS('color', 'rgb(255, 0, 0)');
   await expect(notes).toContainText('enlace');
@@ -200,6 +201,38 @@ test('en la notebook: modo predicación con apunte con formato, próximas, avanc
 });
 
 // va último: borra el deck que usan los tests de arriba
+// Cajas de color como en el bosquejo HTML (versículo en rojo): fondo, borde izquierdo, padding y esquinas
+test('el apunte muestra las cajas de color del deck en el celular y en la notebook', async ({ browser }) => {
+  const items = (await (await fetch(`${base}/api/service`)).json()) as { kind: string; refId: string; title: string }[];
+  const deck = items.find((i) => i.kind === 'html' && i.title.includes('Deck E2E'))!;
+  await api('projection/deck', { id: deck.refId, index: 2 });
+
+  for (const viewport of [{ width: 390, height: 844 }, { width: 1366, height: 768 }]) {
+    const page = await browser.newPage({ viewport });
+    await page.goto('/remote');
+    const box = page.locator('[data-moderator-notes-text] div', { hasText: 'Juan 3:16' });
+    await expect(box).toHaveCSS('background-color', 'rgb(58, 20, 20)');
+    await expect(box).toHaveCSS('border-left-width', '4px');
+    await expect(box).toHaveCSS('border-left-style', 'solid');
+    await expect(box).toHaveCSS('border-left-color', 'rgb(224, 85, 85)');
+    await expect(box).toHaveCSS('border-top-left-radius', '8px');
+    expect(parseFloat(await box.evaluate((el) => getComputedStyle(el).paddingLeft))).toBeGreaterThan(0);
+    // lo peligroso no pasa: ni position, ni width, ni atributos, ni url()
+    await expect(box).toHaveCSS('position', 'static');
+    await expect(box).not.toHaveAttribute('data-x');
+    expect(await box.getAttribute('style')).not.toMatch(/position|width|url/);
+    // la negrita no pisa el color de la caja y el subrayado se ve
+    await expect(box.locator('strong')).toHaveCSS('color', 'rgb(255, 179, 179)');
+    await expect(box.locator('u')).toHaveCSS('text-decoration-line', 'underline');
+    await expect(box.locator('span', { hasText: 'subrayada' })).toHaveCSS('text-decoration-line', 'underline');
+    // con cajas, el apunte sigue entrando sin scroll
+    const notes = page.locator('[data-moderator-notes]');
+    expect(await notes.evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true);
+    await page.screenshot({ path: `test-results/remote-caja-${viewport.width}.png` });
+    await page.close();
+  }
+});
+
 test('una presentación HTML guardada se borra desde Diapositivas, pero no mientras está al aire', async ({ page }) => {
   const service = async () => (await (await fetch(`${base}/api/service`)).json()) as { kind: string; refId: string; title: string }[];
   const deck = (await service()).find((i) => i.kind === 'html' && i.title.includes('Deck E2E'))!;

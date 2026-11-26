@@ -809,3 +809,35 @@ notebook).
   (`button(...)`, `buttonWith(...)`); test E2E del naranja.
 - Suite: dotnet 146/146, vitest 40/40, Playwright 91/91 y `git diff --check`
   limpio.
+
+## Feature: cajas de color en los apuntes del deck (2026-11-26) — v0.1.40
+
+Para que el apunte del modo predicación se vea como el bosquejo HTML
+(versículo en caja roja, aplicación en verde, pregunta/puente en dorado).
+
+- **`noteStyle(css, block)`** (`src/ui/src/lib/deck.ts`): filtro de estilos en
+  línea, usado por `sanitizeNotes`. Solo valores literales (sin `url()`,
+  `var()`, `calc()`, `expression`, `%`, negativos). Contrato:
+  - Todo elemento conservado: `color`, `background-color`, `font-weight`
+    (`bold` / 600-900 → 800), `font-style: italic`.
+  - Solo en línea (SPAN, STRONG, EM, U, MARK…): `text-decoration: underline`.
+  - Solo en bloques (DIV, P, BLOCKQUOTE, LI, H1-H6, UL, OL): `background`
+    con un único color (pasa a `background-color`), `border-left: Npx solid
+    <color>` (N ≤ 12), `padding` (1-4 valores, ≤ 40px / 2.5em),
+    `border-radius` (≤ 16px / 1em), `margin-top` / `margin-bottom`
+    (≤ 32px / 2em).
+  - Todo lo demás (`position`, `display`, `width`, `font-size`, …) se
+    descarta. Tests de vitest RED → GREEN para cada estilo aceptado y para
+    los valores peligrosos o fuera de rango.
+- **CSS del moderador**: la negrita sigue en blanco, salvo dentro de algo
+  con `color` en línea (una caja), donde toma ese color. El ajuste de letra
+  (`fitFontSize`) mide el DOM real, así que las cajas (padding en `em`)
+  entran en el cálculo: verificado en el E2E que el apunte con caja entra sin
+  scroll.
+- **E2E** (`deck.spec.ts`): un apunte con caja (fondo, borde izquierdo,
+  padding, esquinas, más `position`/`width`/`url()` que deben caer) se ve con
+  esos estilos en el celular (390 px) y en la notebook (1366 px); `<u>` y
+  `text-decoration: underline` subrayan.
+- El escenario sigue mostrando el apunte en texto plano.
+- Suite: dotnet 146/146, vitest 47/47, Playwright 92/92 y `git diff --check`
+  limpio.

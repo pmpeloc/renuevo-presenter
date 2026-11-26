@@ -4,7 +4,7 @@ import { notesToHtml } from './lib/deck';
 import { fitFontSize, upcomingCount } from './lib/fit';
 import type { ProjectionState } from './lib/state';
 
-// formato del apunte (viene saneado del deck: negrita, cursiva, resaltado, colores, títulos, listas)
+// formato del apunte (viene saneado del deck: negrita, cursiva, resaltado, colores, títulos, listas y cajas de color)
 const NOTES_CSS = `
 [data-moderator-notes-text] p, [data-moderator-notes-text] div { margin: 0 0 .55em; }
 [data-moderator-notes-text] h1, [data-moderator-notes-text] h2, [data-moderator-notes-text] h3,
@@ -12,7 +12,9 @@ const NOTES_CSS = `
   margin: 0 0 .4em; font-size: .8em; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: #FF8A47; }
 [data-moderator-notes-text] ul, [data-moderator-notes-text] ol { margin: 0 0 .55em; padding-left: 1.15em; }
 [data-moderator-notes-text] li { margin-bottom: .15em; }
-[data-moderator-notes-text] strong, [data-moderator-notes-text] b { font-weight: 800; color: #FFFFFF; }
+[data-moderator-notes-text] strong, [data-moderator-notes-text] b { font-weight: 800; }
+/* la negrita va en blanco salvo dentro de algo con color en línea (cajas): ahí toma ese color */
+[data-moderator-notes-text] :is(strong, b):not([data-moderator-notes-text] [style^="color:"] *, [data-moderator-notes-text] [style*="; color:"] *) { color: #FFFFFF; }
 [data-moderator-notes-text] mark { background: #F5D547; color: #131110; padding: 0 .15em; border-radius: 3px; }
 [data-moderator-notes-text] blockquote { margin: 0 0 .55em; padding-left: .7em; border-left: 3px solid #4A443D; }
 [data-moderator-notes-text] > :last-child { margin-bottom: 0; }

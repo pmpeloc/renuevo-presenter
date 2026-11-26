@@ -7,6 +7,48 @@ const KEEP = new Set(['P', 'BR', 'DIV', 'SPAN', 'STRONG', 'B', 'EM', 'I', 'U', '
 const DROP = new Set(['SCRIPT', 'STYLE', 'TEMPLATE', 'IFRAME', 'OBJECT', 'EMBED', 'SVG', 'MATH', 'IMG', 'VIDEO', 'AUDIO', 'CANVAS', 'NOSCRIPT', 'TEXTAREA', 'SELECT', 'BUTTON', 'INPUT', 'LINK', 'META', 'TITLE', 'HEAD']);
 // solo colores literales: nada de url(), var() ni expresiones
 const COLOR = /^(#[0-9a-f]{3,8}|[a-z]{3,20}|rgba?\(\s*[\d.%\s,/]+\)|hsla?\(\s*[\d.%\sdeg,/]+\))$/i;
+// bloques que pueden ser cajas de color (fondo, borde izquierdo, padding, esquinas, márgenes)
+const BOXES = new Set(['DIV', 'P', 'BLOCKQUOTE', 'LI', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'UL', 'OL']);
+
+// largo literal no negativo en px/em dentro de un tope (0 sin unidad también vale)
+const length = (value: string, maxPx: number, maxEm: number) => {
+  const m = /^(\d*\.?\d+)(px|em)?$/.exec(value);
+  if (!m) return false;
+  const n = Number(m[1]);
+  return m[2] === 'px' ? n <= maxPx : m[2] === 'em' ? n <= maxEm : n === 0;
+};
+const lengths = (value: string, maxPx: number, maxEm: number) => {
+  const parts = value.split(/\s+/);
+  return parts.length <= 4 && parts.every((part) => length(part, maxPx, maxEm));
+};
+
+/**
+ * Estilo en línea seguro del apunte. Texto: color, background-color, font-weight (negrita),
+ * font-style: italic y text-decoration: underline (este último solo en línea). Cajas (`block`):
+ * además background (solo un color), border-left (`Npx solid color`, N ≤ 12), padding (≤ 40px / 2.5em),
+ * border-radius (≤ 16px / 1em) y margin-top/bottom (≤ 32px / 2em). Todo lo demás se descarta.
+ */
+export function noteStyle(css: string, block: boolean): string {
+  const out: string[] = [];
+  for (const declaration of css.split(';')) {
+    const colon = declaration.indexOf(':');
+    if (colon < 0) continue;
+    const prop = declaration.slice(0, colon).trim().toLowerCase();
+    const value = declaration.slice(colon + 1).trim().replace(/\s+/g, ' ');
+    const border = /^(\d*\.?\d+)px solid (.+)$/i.exec(value);
+    if ((prop === 'color' || prop === 'background-color') && COLOR.test(value)) out.push(`${prop}: ${value}`);
+    else if (prop === 'background' && block && COLOR.test(value)) out.push(`background-color: ${value}`);
+    else if (prop === 'font-weight' && /^(bold|[6-9]00)$/i.test(value)) out.push('font-weight: 800');
+    else if (prop === 'font-style' && value.toLowerCase() === 'italic') out.push('font-style: italic');
+    else if (prop === 'text-decoration' && !block && value.toLowerCase() === 'underline') out.push('text-decoration: underline');
+    else if (!block) continue;
+    else if (prop === 'border-left' && border && Number(border[1]) <= 12 && COLOR.test(border[2])) out.push(`border-left: ${value}`);
+    else if (prop === 'padding' && lengths(value, 40, 2.5)) out.push(`padding: ${value}`);
+    else if (prop === 'border-radius' && lengths(value, 16, 1)) out.push(`border-radius: ${value}`);
+    else if ((prop === 'margin-top' || prop === 'margin-bottom') && length(value, 32, 2)) out.push(`${prop}: ${value}`);
+  }
+  return out.join('; ');
+}
 
 /** HTML del apunte con solo formato seguro: negrita, cursiva, resaltado, colores, títulos y listas. */
 export function sanitizeNotes(html: string): string {
@@ -26,14 +68,9 @@ export function sanitizeNotes(html: string): string {
         continue;
       }
       const el = out.createElement(tag);
-      const style = (child as HTMLElement).style;
-      const color = child.tagName === 'FONT' ? (child.getAttribute('color') ?? '') : style?.color ?? '';
-      const background = style?.backgroundColor ?? '';
-      const weight = style?.fontWeight ?? '';
-      if (COLOR.test(color.trim())) el.style.color = color.trim();
-      if (COLOR.test(background.trim())) el.style.backgroundColor = background.trim();
-      if (/^(bold|[6-9]00)$/.test(weight)) el.style.fontWeight = '800';
-      if (style?.fontStyle === 'italic') el.style.fontStyle = 'italic';
+      const css = child.tagName === 'FONT' ? `color: ${child.getAttribute('color') ?? ''}` : (child.getAttribute('style') ?? '');
+      const style = noteStyle(css, BOXES.has(tag));
+      if (style) el.setAttribute('style', style);
       copy(child, el);
       to.appendChild(el);
     }

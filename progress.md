@@ -872,3 +872,8 @@ Para que el apunte del modo predicación se vea como el bosquejo HTML
 - Keepalive de GitHub Actions: cargado con sus secrets, pero GitHub no corre
   jobs porque la cuenta está bloqueada por facturación.
 - Suite: dotnet 149/149, vitest 47/47, build UI y `git diff --check` limpios.
+- **Keepalive movido a Vercel** (GitHub Actions no corre: cuenta bloqueada por
+  facturación). Proyecto `renuevo-supabase-keepalive` (team pmpelocs-projects,
+  Hobby, gratis): `api/keepalive.js` consulta `songs` con la anon key y un cron
+  diario a las 12:00 UTC lo dispara. Probado: «supabase 200». Se borraron el
+  workflow y los secrets de GitHub.

@@ -841,3 +841,22 @@ Para que el apunte del modo predicación se vea como el bosquejo HTML
 - El escenario sigue mostrando el apunte en texto plano.
 - Suite: dotnet 146/146, vitest 47/47, Playwright 92/92 y `git diff --check`
   limpio.
+
+## 2026-12-17 — Videos «Optimizando… 0%» eternos y Supabase pausado (0.1.41)
+
+- **Videos colgados**: si la app se cerraba a mitad de FFmpeg (actualización,
+  apagado), la fila quedaba `processing` para siempre: la cola solo toma
+  `pending` y el borrado lo rechaza («media in use»). Había dos así desde el
+  17/10 y el 17/11. `IngestQueue.Start` ahora re-encola los `processing`
+  (`MediaStore.RequeueProcessing`); es seguro porque hay instancia única
+  (mutex). Test RED → GREEN.
+- **Sync muerta en silencio**: el proyecto Supabase Free estaba pausado otra
+  vez (el host no resuelve en DNS) y la barra solo decía «Sin conexión». Ahora
+  `ISyncTransport.IsServerMissingAsync` distingue «hay red pero el proyecto no
+  existe en DNS» y la barra muestra «Supabase pausado» en rojo, con el paso
+  para restaurarlo en el tooltip. Los cambios locales siguen pendientes y
+  suben solos al volver.
+- **Prevención**: `.github/workflows/supabase-keepalive.yml` consulta la base
+  cada 2 días (secrets `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `CHURCH_CODE`).
+  Pendiente: push + cargar los secrets (requiere aprobación del dueño).
+- Suite: dotnet 148/148, vitest 47/47, build UI y `git diff --check` limpios.

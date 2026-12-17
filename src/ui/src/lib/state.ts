@@ -72,6 +72,7 @@ export interface SyncStatus {
   conflicts: number;
   storageBytes: number;
   storageLimitBytes: number;
+  serverMissing?: boolean;
 }
 
 const [syncStatus, setSyncStatus] = createSignal<SyncStatus | null>(null);

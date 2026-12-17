@@ -1,4 +1,6 @@
+using System.Net;
 using System.Net.Http.Headers;
+using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -20,6 +22,32 @@ public sealed class SupabaseTransport : ISyncTransport, IDisposable
     }
 
     private readonly Func<string?> _churchCode;
+
+    public async Task<bool> IsServerMissingAsync()
+    {
+        try
+        {
+            await Dns.GetHostAddressesAsync(_http.BaseAddress!.DnsSafeHost);
+            return false;
+        }
+        catch (SocketException ex) when (ex.SocketErrorCode == SocketError.HostNotFound)
+        {
+            try
+            {
+                // si supabase.com resuelve, la red anda: falta solo nuestro proyecto (pausado)
+                await Dns.GetHostAddressesAsync("supabase.com");
+                return true;
+            }
+            catch (SocketException)
+            {
+                return false;
+            }
+        }
+        catch (SocketException)
+        {
+            return false;
+        }
+    }
 
     private HttpRequestMessage Request(HttpMethod method, string path, string? prefer = null)
     {

@@ -380,6 +380,16 @@ public sealed class MediaStore(Database db)
         Changed?.Invoke(id);
     }
 
+    public int RequeueProcessing()
+    {
+        lock (db.WriteLock)
+        {
+            using var command = db.Command(
+                "UPDATE media SET status = 'pending' WHERE status = 'processing' AND removed = 0");
+            return command.ExecuteNonQuery();
+        }
+    }
+
     /// <summary>Vuelve a encolar los videos listos para re-verificar su códec (arranque sin HEVC).</summary>
     public int RequeueReadyVideos()
     {

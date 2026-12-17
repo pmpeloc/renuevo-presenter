@@ -13,10 +13,13 @@ public sealed class FakeTransport : ISyncTransport
     public readonly Dictionary<string, string> Settings = [];
     public readonly List<RemoteBibleVersion> BibleVersions = [];
     public bool Offline;
+    public bool ServerMissing;
     public long StorageBytes;
     private int _clock = 1000;
 
     public string Tick() => $"2026-08-23T00:00:00.{_clock++:D4}+00:00";
+
+    public Task<bool> IsServerMissingAsync() => Task.FromResult(ServerMissing);
 
     private void ThrowIfOffline()
     {
@@ -296,6 +299,24 @@ public class SyncEngineTests : IDisposable
         await _engine.SyncOnceAsync();
         Assert.False(_engine.Status.Offline);
         Assert.Equal("Sin red", _remote.Songs[song.Id].Title);
+    }
+
+    [Fact]
+    public async Task ServerMissing_IsReported_SoTheOperatorKnowsSupabaseIsPaused()
+    {
+        _songs.Create("Nueva", "letra");
+        _remote.Offline = true;
+        _remote.ServerMissing = true;
+
+        await _engine.SyncOnceAsync();
+        Assert.True(_engine.Status.Offline);
+        Assert.True(_engine.Status.ServerMissing);
+        Assert.Equal(1, _engine.Status.Pending);
+
+        _remote.Offline = false;
+        _remote.ServerMissing = false;
+        await _engine.SyncOnceAsync();
+        Assert.False(_engine.Status.ServerMissing);
     }
 
     [Fact]

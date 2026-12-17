@@ -58,4 +58,19 @@ public class IngestQueueTests : IDisposable
         Assert.Contains("codec", _store.Get(bad.Id)!.Error);
         Assert.Equal("ready", _store.Get(good.Id)!.Status);
     }
+
+    [Fact]
+    public async Task Recover_RequeuesVideoLeftProcessingByClosedApp()
+    {
+        // la app se cerró a mitad de FFmpeg: la fila quedó 'processing' sin nadie que la termine
+        var stuck = _store.Create("colgado", "video", "a.mp4");
+        _store.SetProcessing(stuck.Id);
+        var queue = Queue();
+
+        queue.RecoverInterrupted();
+        await queue.ProcessPendingAsync();
+
+        Assert.Equal(["colgado"], _converted);
+        Assert.Equal("ready", _store.Get(stuck.Id)!.Status);
+    }
 }

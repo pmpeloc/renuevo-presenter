@@ -9,7 +9,7 @@ public sealed record RemoteBibleVersion(string Code, string Name, string Storage
 
 public sealed record SyncStatus(
     bool Offline, string? LastSync, int Pending, int Conflicts,
-    long StorageBytes, long StorageLimitBytes);
+    long StorageBytes, long StorageLimitBytes, bool ServerMissing = false);
 
 public sealed record SongConflict(
     string Id, string LocalTitle, string LocalLyrics, string RemoteTitle, string RemoteLyrics,
@@ -18,6 +18,9 @@ public sealed record SongConflict(
 /// <summary>Lo que el motor de sync necesita del mundo exterior (Supabase en producción).</summary>
 public interface ISyncTransport
 {
+    /// <summary>Hay internet pero el host del proyecto no existe en DNS: Supabase lo pausó.</summary>
+    Task<bool> IsServerMissingAsync();
+
     Task<IReadOnlyList<RemoteSong>> GetSongsSinceAsync(string? sinceIso);
     Task<RemoteSong?> GetSongAsync(string id);
     /// <summary>Upsert condicionado a que el remoto siga en baseUpdatedAt. Devuelve el

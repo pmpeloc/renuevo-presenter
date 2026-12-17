@@ -80,7 +80,7 @@ public sealed class SyncEngine(
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or JsonException)
             {
-                SetStatus(offline: true, Status.LastSync);
+                SetStatus(offline: true, Status.LastSync, await transport.IsServerMissingAsync());
             }
         }
         finally
@@ -436,14 +436,14 @@ public sealed class SyncEngine(
         }
     }
 
-    private void SetStatus(bool offline, string? lastSync)
+    private void SetStatus(bool offline, string? lastSync, bool serverMissing = false)
     {
         Status = new SyncStatus(offline, lastSync, songs.CountDirty() + media.CountDirtyReady(),
-            Conflicts().Count, _storageBytes, storageLimitBytes);
+            Conflicts().Count, _storageBytes, storageLimitBytes, serverMissing);
         StatusChanged?.Invoke(Status);
     }
 
-    private void RefreshCounts() => SetStatus(Status.Offline, Status.LastSync);
+    private void RefreshCounts() => SetStatus(Status.Offline, Status.LastSync, Status.ServerMissing);
 
     public void Dispose() => _cts.Cancel();
 }

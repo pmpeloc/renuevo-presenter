@@ -271,6 +271,8 @@ export function Operator() {
     const status = currentSyncStatus();
     if (!status) return null;
     void now(); // re-evaluar "hace X min" con el reloj
+    if (status.serverMissing)
+      return `Supabase está pausado: entrá a supabase.com y tocá Restore project. Mientras tanto todo queda en esta compu (${status.pending} pendientes).`;
     if (status.offline) return `Sin conexión · ${status.pending} pendientes`;
     if (!status.lastSync) return 'Sincronizando…';
     const minutes = Math.max(0, Math.round((Date.now() - Date.parse(status.lastSync)) / 60000));
@@ -283,6 +285,7 @@ export function Operator() {
     const status = currentSyncStatus();
     if (!status) return '';
     const pending = status.pending > 0 ? ` · ${status.pending}` : '';
+    if (status.serverMissing) return `Supabase pausado${pending}`;
     if (status.offline) return `Sin conexión${pending}`;
     return status.pending > 0 || !status.lastSync ? `Sincronizando${pending}` : 'Sincronizado';
   };
@@ -430,8 +433,8 @@ export function Operator() {
         <div style={{ flex: '1' }}></div>
         <Show when={syncLabel()}>
           <div data-sync title={syncLabel()!} style={{ display: 'flex', 'align-items': 'center', gap: '7px', 'flex-shrink': '0' }}>
-            <div style={{ width: '8px', height: '8px', 'border-radius': '50%', 'flex-shrink': '0', background: currentSyncStatus()!.offline ? '#8A8279' : '#6FBF73' }}></div>
-            <span data-sync-label style={{ 'font-size': '12px', color: '#A39B90', 'white-space': 'nowrap' }}>{syncShort()}</span>
+            <div style={{ width: '8px', height: '8px', 'border-radius': '50%', 'flex-shrink': '0', background: currentSyncStatus()!.serverMissing ? '#E5484D' : currentSyncStatus()!.offline ? '#8A8279' : '#6FBF73' }}></div>
+            <span data-sync-label style={{ 'font-size': '12px', color: currentSyncStatus()!.serverMissing ? '#E5484D' : '#A39B90', 'white-space': 'nowrap' }}>{syncShort()}</span>
             <Show when={(currentSyncStatus()?.conflicts ?? 0) > 0}>
               <button data-conflicts-btn onClick={() => setConflictsOpen(true)} style={{ background: 'rgba(255,106,26,0.15)', border: '1px solid rgba(255,106,26,0.45)', 'border-radius': '999px', color: '#FFB98C', 'font-size': '12px', 'font-weight': '700', padding: '4px 10px', cursor: 'pointer', 'font-family': 'inherit', 'white-space': 'nowrap' }}>
                 {currentSyncStatus()!.conflicts} conflicto{currentSyncStatus()!.conflicts > 1 ? 's' : ''}

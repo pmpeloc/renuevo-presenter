@@ -15,6 +15,7 @@ public sealed class IngestQueue(
 
     public void Start()
     {
+        RecoverInterrupted();
         _ = Task.Run(async () =>
         {
             while (!_cts.IsCancellationRequested)
@@ -30,6 +31,12 @@ public sealed class IngestQueue(
             }
         }, _cts.Token);
     }
+
+    /// <summary>
+    /// Al arrancar nadie está convirtiendo: un 'processing' es de una sesión que se cerró
+    /// a mitad de FFmpeg (actualización, apagado). Sin esto queda "Optimizando… 0%" para siempre.
+    /// </summary>
+    public void RecoverInterrupted() => store.RequeueProcessing();
 
     public void Poke() => _signal.Release();
 

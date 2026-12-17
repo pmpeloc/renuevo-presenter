@@ -12,13 +12,24 @@ namespace RenuevoPresenter.Host.Sync;
 public sealed class SupabaseTransport : ISyncTransport, IDisposable
 {
     private readonly HttpClient _http;
+    // los archivos (videos de decenas de MB) tardan minutos; con el timeout de la API
+    // la subida se cortaba siempre y la sync quedaba en "Sin conexión"
+    private readonly HttpClient _files;
 
-    public SupabaseTransport(string baseUrl, string anonKey, Func<string?> churchCode)
+    public SupabaseTransport(string baseUrl, string anonKey, Func<string?> churchCode,
+        TimeSpan? apiTimeout = null)
     {
-        _http = new HttpClient { BaseAddress = new Uri(baseUrl), Timeout = TimeSpan.FromSeconds(20) };
-        _http.DefaultRequestHeaders.Add("apikey", anonKey);
-        _http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", anonKey);
+        _http = Client(baseUrl, anonKey, apiTimeout ?? TimeSpan.FromSeconds(20));
+        _files = Client(baseUrl, anonKey, TimeSpan.FromMinutes(30));
         _churchCode = churchCode;
+    }
+
+    private static HttpClient Client(string baseUrl, string anonKey, TimeSpan timeout)
+    {
+        var http = new HttpClient { BaseAddress = new Uri(baseUrl), Timeout = timeout };
+        http.DefaultRequestHeaders.Add("apikey", anonKey);
+        http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", anonKey);
+        return http;
     }
 
     private readonly Func<string?> _churchCode;
@@ -172,15 +183,17 @@ public sealed class SupabaseTransport : ISyncTransport, IDisposable
     {
         var request = Request(HttpMethod.Post, $"/storage/v1/object/{bucket}/{path}");
         request.Headers.Add("x-upsert", "true");
-        request.Content = new ByteArrayContent(await File.ReadAllBytesAsync(localFile));
+        await using var source = File.OpenRead(localFile);
+        request.Content = new StreamContent(source);
         request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
-        using var response = await _http.SendAsync(request);
+        using var response = await _files.SendAsync(request);
         response.EnsureSuccessStatusCode();
     }
 
     public async Task DownloadFileAsync(string bucket, string path, string localFile)
     {
-        using var response = await _http.SendAsync(Request(HttpMethod.Get, $"/storage/v1/object/{bucket}/{path}"));
+        using var response = await _files.SendAsync(Request(HttpMethod.Get, $"/storage/v1/object/{bucket}/{path}"),
+            HttpCompletionOption.ResponseHeadersRead);
         response.EnsureSuccessStatusCode();
         await using var target = File.Create(localFile);
         await response.Content.CopyToAsync(target);
@@ -257,5 +270,9 @@ public sealed class SupabaseTransport : ISyncTransport, IDisposable
         response.EnsureSuccessStatusCode();
     }
 
-    public void Dispose() => _http.Dispose();
+    public void Dispose()
+    {
+        _http.Dispose();
+        _files.Dispose();
+    }
 }

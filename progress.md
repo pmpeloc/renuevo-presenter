@@ -860,3 +860,15 @@ Para que el apunte del modo predicación se vea como el bosquejo HTML
   cada 2 días (secrets `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `CHURCH_CODE`).
   Pendiente: push + cargar los secrets (requiere aprobación del dueño).
 - Suite: dotnet 148/148, vitest 47/47, build UI y `git diff --check` limpios.
+
+## 2026-12-17 — «Sin conexión» por subida de video cortada (0.1.42)
+
+- Con Supabase restaurado, la barra volvía a «Sin conexión · 1»: lo pendiente
+  era un video de 46 MB cuya subida tarda ~91 s, y el `HttpClient` cortaba
+  todo a los 20 s. Cada ciclo fallaba ahí y salteaba el resto (bajar medios,
+  biblias, ajustes). Ahora subidas y bajadas de Storage usan un cliente aparte
+  con 30 min (y la subida va en streaming, sin cargar el archivo en memoria);
+  la API sigue en 20 s. Test con servidor local lento, RED → GREEN.
+- Keepalive de GitHub Actions: cargado con sus secrets, pero GitHub no corre
+  jobs porque la cuenta está bloqueada por facturación.
+- Suite: dotnet 149/149, vitest 47/47, build UI y `git diff --check` limpios.

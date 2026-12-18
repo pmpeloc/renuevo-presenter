@@ -101,9 +101,11 @@ test('Limpiar oculta el PowerPoint y deja ver el fondo que estaba, que nunca se 
   await page.goto('/operator');
   const still = output.locator('[data-pptx-still]');
   const background = output.locator('[data-background]');
-  // en vivo: se ve la diapositiva; el fondo sigue elegido pero tapado (ni se dibuja)
+  // en vivo: se ve la diapositiva; el fondo sigue cargado pero tapado y oculto (en pausa si es
+  // un video): al volver no hay que cargarlo de nuevo, que era lo que trababa el cambio
   await expect(still).toBeVisible();
-  await expect(background).toHaveCount(0);
+  await expect(background).toHaveCount(1);
+  await expect(background).toBeHidden();
   await expect(page.locator('[data-current-bg]')).toBeVisible();
   await expect(page.locator('[data-preview-still]')).toBeVisible();
 
@@ -118,8 +120,17 @@ test('Limpiar oculta el PowerPoint y deja ver el fondo que estaba, que nunca se 
   // Limpiar de nuevo: vuelve la diapositiva y tapa el fondo
   await page.locator('[data-clear-btn]').click();
   await expect(still).toBeVisible();
-  await expect(background).toHaveCount(0);
+  await expect(background).toBeHidden();
 
+  // Pedido del dueño (2026-12-17): tocar el fondo en Medios con el PowerPoint en vivo lo
+  // muestra (antes había que poner una letra o un versículo); aunque ya fuera el fondo en uso
+  await page.locator('[data-media-tab="image"]').click();
+  await page.locator(`[data-media-thumb][title="${name}"]`).click();
+  await expect(still).toHaveCount(0);
+  await expect(background).toBeVisible();
+  await expect(page.locator('[data-clear-btn]')).toHaveCSS('background-color', 'rgb(255, 106, 26)');
+
+  await api('projection/clear', { on: false });
   await api('projection/background', { mediaId: null });
   await output.close();
 });

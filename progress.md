@@ -877,3 +877,41 @@ Para que el apunte del modo predicación se vea como el bosquejo HTML
   Hobby, gratis): `api/keepalive.js` consulta `songs` con la anon key y un cron
   diario a las 12:00 UTC lo dispara. Probado: «supabase 200». Se borraron el
   workflow y los secrets de GitHub.
+
+## 2026-12-17 — Netbook fluida, cierre rápido, fondo sobre PowerPoint y reordenamiento (0.1.43)
+
+Pedido del dueño: tiene que andar bien en una netbook de gobierno (Conectar
+Igualdad / Juana Manso).
+
+- **La app se trababa por la cola de videos**: en cada arranque sin HEVC (las
+  netbooks) se volvían a encolar *todos* los videos para revisar su códec:
+  quedaban «Optimizando…» sin poder usarse y el panel de medios se recargaba
+  tres veces por video. Se quitó (`RequeueReadyVideos`): los que bajan de la
+  nube ya entran a la cola una vez (`ApplyRemote`). FFmpeg ahora corre en
+  prioridad `Idle`, con la mitad de los núcleos (mínimo 1) y preset
+  `veryfast` (misma CRF 22): termina antes y deja aire a la proyección. Test
+  `VideoEncoder_LeavesHalfTheCoresFree_AndUsesAFastPreset`.
+- **Cerrar y volver a abrir**: el servidor esperaba 30 s (medido en el test)
+  a que las salidas y los celulares cerraran sus sockets; ahora corta a los
+  2 s. Al cerrar se cierran las salidas, la cola y cualquier FFmpeg en curso
+  (`Ffmpeg.KillAll`; lo que quedó a medias se retoma al abrir). Si se abre
+  mientras la anterior se está cerrando, espera y abre (antes no hacía nada).
+  Tests `Dispose_WithAnOpenWebSocket_FinishesQuickly` (30 s → 2 s, RED →
+  GREEN) y `KillAll_StopsARunningFfmpeg…`.
+- **PowerPoint → video / Biblia**: la salida ya no borra el video cuando una
+  presentación lo tapa; queda oculto y en pausa y al volver sigue sin
+  recargar.
+- **Tocar un fondo con una presentación en vivo la saca** (como Limpiar) y
+  muestra el fondo; antes había que poner una letra o un versículo. Con la
+  presentación encima, tocar el fondo en uso lo muestra en vez de quitarlo.
+- **Operador**: Ajustes a la izquierda, «Renuevo Presenter» al medio; Atajos
+  pasó a Ajustes (sub-ventana); la hora pasó a una columna a la derecha del
+  panel de medios. Carpetas y hora se estiran arrastrando su borde y se
+  contraen con su flecha (se recuerda por compu). Bordeado, Transición letras
+  y Transición medios quedan en un solo botón «Bordeado y transiciones».
+- **Ajustes**: Código de iglesia, Sincronización y Pantallas (toda la columna
+  derecha) se contraen; código y sync arrancan contraídos y entonces el QR se
+  agranda (220 px). La versión va abajo a la izquierda, con otro color cada
+  vez que se abre.
+- Suite: dotnet 156/156, vitest 47/47, Playwright 95/95 y `git diff --check`
+  limpio.

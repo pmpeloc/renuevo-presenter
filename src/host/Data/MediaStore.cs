@@ -390,17 +390,6 @@ public sealed class MediaStore(Database db)
         }
     }
 
-    /// <summary>Vuelve a encolar los videos listos para re-verificar su códec (arranque sin HEVC).</summary>
-    public int RequeueReadyVideos()
-    {
-        lock (db.WriteLock)
-        {
-            using var command = db.Command(
-                "UPDATE media SET status = 'pending' WHERE kind = 'video' AND status = 'ready' AND file IS NOT NULL AND removed = 0");
-            return command.ExecuteNonQuery();
-        }
-    }
-
     private static MediaRecord Map(SqliteDataReader reader) => new(
         reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3),
         reader.IsDBNull(4) ? null : reader.GetString(4), reader.GetString(5),

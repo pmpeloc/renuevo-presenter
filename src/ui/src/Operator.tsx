@@ -8,7 +8,7 @@ import { PptxTab } from './PptxTab';
 import { uploadDeck } from './lib/deck';
 import { ConflictsPanel } from './ConflictsPanel';
 import { SettingsPanel } from './SettingsPanel';
-import { ShortcutsPanel } from './ShortcutsPanel';
+import { shortcutsPanelOpen } from './ShortcutsPanel';
 import { SlideView } from './SlideView';
 import { SongEditor } from './SongEditor';
 import { StageText, stagePlain } from './StageOutput';
@@ -199,7 +199,6 @@ export function Operator() {
   });
 
   // --- teclado ---
-  const [shortcutsOpen, setShortcutsOpen] = createSignal(false);
   // atajos modificables (ventana "Atajos"); las flechas y el espacio quedan fijos
   const runShortcut: Record<ShortcutAction, () => void> = {
     tabSongs: () => setTab('songs'),
@@ -213,7 +212,7 @@ export function Operator() {
     prev: () => void post('projection/prev'),
   };
   const onKey = (event: KeyboardEvent) => {
-    if (shortcutsOpen()) return; // la ventana de atajos está eligiendo teclas
+    if (shortcutsPanelOpen()) return; // la ventana de atajos (dentro de Ajustes) está eligiendo teclas
     // Con el editor abierto el teclado es para escribir: si el cursor no estaba en la letra, el
     // espacio y las flechas pasaban de diapositiva (y los números cambiaban de pestaña) por detrás.
     if (editor()) return;
@@ -327,18 +326,20 @@ export function Operator() {
   const display = () => state()?.display;
   const setDisplay = (patch: Partial<DisplaySettings>) => void post('projection/display', { ...display()!, ...patch });
 
-  // --- bordeado y transiciones: tres botones sobre la vista previa, cada uno abre sus opciones ---
-  const [look, setLook] = createSignal<'box' | 'text' | 'media' | null>(null);
-  const toggleLook = (panel: 'box' | 'text' | 'media') => setLook(look() === panel ? null : panel);
+  // --- bordeado y transiciones: un solo botón sobre la vista previa abre todas sus opciones
+  // (pedido del dueño, 2026-12-17; antes eran tres botones) ---
+  const [look, setLook] = createSignal(false);
   const boxColor = () => (display()?.boxColor ?? '#000000').toUpperCase();
-  const lookButton = (panel: string, inUse: boolean) => ({
+  const lookInUse = () => !!display() && (display()!.blackBox || !!display()!.textTransition || !!display()!.mediaTransition);
+  const lookButton = () => ({
     ...button,
     height: '34px',
-    padding: '0 10px',
+    padding: '0 12px',
     'font-size': '13px',
-    color: inUse ? '#FF6A1A' : '#F4F1EC',
-    border: look() === panel ? '1px solid #FF6A1A' : '1px solid #38332E',
+    color: lookInUse() ? '#FF6A1A' : '#F4F1EC',
+    border: look() ? '1px solid #FF6A1A' : '1px solid #38332E',
   });
+  const lookGroupLabel = { 'flex-basis': '100%', 'font-size': '11px', 'font-weight': '700', 'letter-spacing': '1.2px', color: '#A39B90', 'margin-top': '2px' } as const;
   const lookPanel = { display: 'flex', 'flex-wrap': 'wrap', 'align-items': 'center', gap: '6px', padding: '8px', margin: '0 0 4px 0', 'border-radius': '10px', background: '#1B1917', border: '1px solid #2B2724' } as const;
   const optionButton = (active: boolean) => ({
     height: '30px',
@@ -419,9 +420,13 @@ export function Operator() {
         'flex-direction': 'column',
       }}
     >
-      {/* Barra superior */}
-      <div style={{ display: 'flex', 'align-items': 'center', gap: '16px', height: '64px', padding: '0 20px', 'border-bottom': '1px solid #2B2724', 'flex-shrink': '0' }}>
-        <span style={{ 'font-size': '17px', 'font-weight': '600', 'white-space': 'nowrap', 'flex-shrink': '0' }}>Renuevo Presenter</span>
+      {/* Barra superior: Ajustes a la izquierda, el nombre al medio (pedido del dueño, 2026-12-17).
+          Atajos se abre desde Ajustes y la hora pasó al costado derecho del panel de medios. */}
+      <div style={{ display: 'grid', 'grid-template-columns': 'minmax(0, 1fr) auto minmax(0, 1fr)', 'align-items': 'center', gap: '16px', height: '64px', padding: '0 20px', 'border-bottom': '1px solid #2B2724', 'flex-shrink': '0' }}>
+        <div style={{ display: 'flex', 'align-items': 'center', gap: '12px', 'min-width': '0' }}>
+        <button data-settings-btn style={buttonWith({ color: '#A39B90' })} onClick={() => setSettingsOpen(true)}>
+          Ajustes
+        </button>
         <Show when={state()?.itemTitle}>
           <div style={{ display: 'flex', 'align-items': 'center', gap: '8px', padding: '8px 14px', 'border-radius': '999px', background: 'rgba(255,106,26,0.12)', border: '1px solid rgba(255,106,26,0.35)', 'min-width': '0' }}>
             <div style={{ width: '9px', height: '9px', 'border-radius': '50%', background: '#FF6A1A', 'flex-shrink': '0' }}></div>
@@ -430,7 +435,9 @@ export function Operator() {
             </span>
           </div>
         </Show>
-        <div style={{ flex: '1' }}></div>
+        </div>
+        <span data-app-name style={{ 'font-size': '17px', 'font-weight': '600', 'white-space': 'nowrap' }}>Renuevo Presenter</span>
+        <div style={{ display: 'flex', 'align-items': 'center', 'justify-content': 'flex-end', gap: '16px', 'min-width': '0' }}>
         <Show when={syncLabel()}>
           <div data-sync title={syncLabel()!} style={{ display: 'flex', 'align-items': 'center', gap: '7px', 'flex-shrink': '0' }}>
             <div style={{ width: '8px', height: '8px', 'border-radius': '50%', 'flex-shrink': '0', background: currentSyncStatus()!.serverMissing ? '#E5484D' : currentSyncStatus()!.offline ? '#8A8279' : '#6FBF73' }}></div>
@@ -442,13 +449,6 @@ export function Operator() {
             </Show>
           </div>
         </Show>
-        <span style={{ 'font-size': '30px', 'font-weight': '700', 'font-variant-numeric': 'tabular-nums', 'flex-shrink': '0' }}>{now()}</span>
-        <button data-shortcuts-btn title="Atajos de teclado" style={buttonWith({ color: '#A39B90' })} onClick={() => setShortcutsOpen(true)}>
-          Atajos
-        </button>
-        <button data-settings-btn style={buttonWith({ color: '#A39B90' })} onClick={() => setSettingsOpen(true)}>
-          Ajustes
-        </button>
         <button data-black-btn style={state()?.black ? activeButton : button} onClick={() => void post('projection/black', { on: !state()?.black })}>
           Pantalla negra
         </button>
@@ -463,6 +463,7 @@ export function Operator() {
         >
           EN VIVO
         </button>
+        </div>
       </div>
 
       {/* Tres columnas */}
@@ -765,20 +766,15 @@ export function Operator() {
         <div data-right-column style={{ width: `${rightWidth()}px`, 'flex-shrink': '0', display: 'flex', 'flex-direction': 'column', gap: '6px', padding: '14px 16px', 'overflow-y': 'auto' }}>
           <span style={sectionLabel}>SALIDA PÚBLICA</span>
           <Show when={display()}>
-            {/* Tres botones que abren sus opciones debajo. Quedan resaltados cuando lo suyo está en uso. */}
-            <div style={{ display: 'flex', 'flex-wrap': 'wrap', gap: '6px', margin: '2px 0 4px 0' }}>
-              <button data-look="box" title="Caja de color detrás de la letra" style={lookButton('box', display()!.blackBox)} onClick={() => toggleLook('box')}>
-                Bordeado
-              </button>
-              <button data-look="text" title="Cómo entra la letra de canciones y versículos" style={lookButton('text', !!display()!.textTransition)} onClick={() => toggleLook('text')}>
-                Transición letras
-              </button>
-              <button data-look="media" title="Cómo cambian los fondos (video, imagen) y las diapositivas de PowerPoint" style={lookButton('media', !!display()!.mediaTransition)} onClick={() => toggleLook('media')}>
-                Transición medios
+            {/* Un botón abre debajo el bordeado y las dos transiciones. Resaltado si algo está en uso. */}
+            <div style={{ display: 'flex', margin: '2px 0 4px 0' }}>
+              <button data-look title="Caja de color detrás de la letra y transiciones de letras y medios" style={lookButton()} onClick={() => setLook(!look())}>
+                Bordeado y transiciones {look() ? '▴' : '▾'}
               </button>
             </div>
-            <Show when={look() === 'box'}>
+            <Show when={look()}>
               <div data-look-panel style={lookPanel}>
+                <span style={lookGroupLabel}>BORDEADO</span>
                 <button data-box-toggle style={optionButton(display()!.blackBox)} onClick={() => setDisplay({ blackBox: !display()!.blackBox })}>
                   {display()!.blackBox ? 'Activado' : 'Desactivado'}
                 </button>
@@ -800,10 +796,7 @@ export function Operator() {
                   onChange={(e) => setDisplay({ blackBox: true, boxColor: e.currentTarget.value.toUpperCase() })}
                   style={{ width: '32px', height: '30px', padding: '0', border: '1px solid #38332E', 'border-radius': '6px', background: '#131110', cursor: 'pointer' }}
                 />
-              </div>
-            </Show>
-            <Show when={look() === 'text'}>
-              <div data-look-panel style={lookPanel}>
+                <span style={lookGroupLabel}>TRANSICIÓN LETRAS (canciones y versículos)</span>
                 <For each={TEXT_TRANSITIONS}>
                   {([effect, label]) => (
                     <button data-text-transition={effect ?? 'none'} style={optionButton((display()!.textTransition ?? null) === effect)} onClick={() => setDisplay({ textTransition: effect })}>
@@ -811,10 +804,7 @@ export function Operator() {
                     </button>
                   )}
                 </For>
-              </div>
-            </Show>
-            <Show when={look() === 'media'}>
-              <div data-look-panel style={lookPanel}>
+                <span style={lookGroupLabel}>TRANSICIÓN MEDIOS (fondos y PowerPoint)</span>
                 <For each={MEDIA_TRANSITIONS}>
                   {([effect, label]) => (
                     <button data-media-transition={effect ?? 'none'} style={optionButton((display()!.mediaTransition ?? null) === effect)} onClick={() => setDisplay({ mediaTransition: effect })}>
@@ -988,9 +978,6 @@ export function Operator() {
       </Show>
       <Show when={settingsOpen()}>
         <SettingsPanel onClose={() => setSettingsOpen(false)} />
-      </Show>
-      <Show when={shortcutsOpen()}>
-        <ShortcutsPanel onClose={() => setShortcutsOpen(false)} />
       </Show>
       <Show when={conflictsOpen()}>
         <ConflictsPanel onClose={() => setConflictsOpen(false)} />

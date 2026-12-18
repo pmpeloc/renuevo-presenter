@@ -110,7 +110,7 @@ test('la vista previa del escenario se minimiza y se vuelve a mostrar', async ({
   await expect(preview).toBeVisible();
   await toggle.click();
   await expect(preview).toHaveCount(0);
-  await expect(page.locator('[data-look="box"]')).toBeVisible(); // la salida pública sigue ahí
+  await expect(page.locator('[data-look]')).toBeVisible(); // la salida pública sigue ahí
   await page.reload();
   await expect(preview).toHaveCount(0); // se recuerda
   await page.screenshot({ path: 'test-results/stage-collapsed.png' });
@@ -191,4 +191,84 @@ test.describe('pantalla chica', () => {
     const left = await box(page.locator('[data-left-column]'));
     expect(Math.abs(left.x + left.width - 300)).toBeLessThan(6);
   });
+});
+
+// Pedido del dueño (2026-12-17): carpetas de medios y hora en columnas que se estiran y se contraen
+test('las carpetas y la hora del panel de medios se estiran, se contraen y se recuerda', async ({ page }) => {
+  await page.goto('/operator');
+  const folders = page.locator('[data-folders]');
+  const clock = page.locator('[data-clock-panel]');
+  expect((await box(folders)).width).toBe(250);
+  await expect(page.locator('[data-operator-clock]')).toHaveText(/^\d{2}:\d{2}$/);
+
+  const f = await box(folders);
+  await drag(page, page.locator('[data-folders-resize]'), { x: f.x + 380 });
+  expect(Math.abs((await box(folders)).width - 380)).toBeLessThan(8);
+
+  const c = await box(clock);
+  await drag(page, page.locator('[data-clock-resize]'), { x: c.x - 80 });
+  expect((await box(clock)).width).toBeGreaterThan(c.width + 60);
+
+  await page.locator('[data-folders] [data-folders-toggle]').click();
+  await expect(folders).toHaveCount(0);
+  await page.locator('[data-clock-panel] [data-clock-toggle]').click();
+  await expect(clock).toHaveCount(0);
+  await page.reload();
+  await expect(folders).toHaveCount(0); // se recuerda
+  await page.screenshot({ path: 'test-results/media-sides-collapsed.png' });
+
+  await page.locator('[data-folders-toggle]').click();
+  await page.locator('[data-clock-toggle]').click();
+  await expect(folders).toBeVisible();
+  await expect(clock).toBeVisible();
+  await page.evaluate(() => ['renuevo-folders-width', 'renuevo-clock-width'].forEach((k) => localStorage.removeItem(k)));
+});
+
+test('barra de arriba: Ajustes a la izquierda, el nombre al medio y sin Atajos ni hora', async ({ page }) => {
+  await page.goto('/operator');
+  const settings = await box(page.locator('[data-settings-btn]'));
+  const name = await box(page.locator('[data-app-name]'));
+  expect(settings.x).toBeLessThan(40);
+  expect(Math.abs(name.x + name.width / 2 - 1920 / 2)).toBeLessThan(4);
+  await expect(page.locator('[data-shortcuts-btn]')).toHaveCount(0); // ahora está en Ajustes
+  await page.screenshot({ path: 'test-results/topbar.png' });
+});
+
+test('Ajustes: secciones que se contraen, QR grande con código y sync cerrados, versión de otro color', async ({ page }) => {
+  await page.goto('/operator');
+  await page.locator('[data-settings-btn]').click();
+  const qr = page.locator('[data-remote-qr]').first();
+  await expect(qr).toBeVisible();
+  // por defecto código y sincronización están contraídos: el QR ocupa ese lugar
+  await expect(page.locator('[data-settings-code]')).toHaveCount(0);
+  expect((await box(qr)).width).toBeGreaterThan(200);
+  await page.screenshot({ path: 'test-results/ajustes-contraidos.png' });
+
+  await page.locator('[data-collapse="code"]').click();
+  await expect(page.locator('[data-settings-code]')).toBeVisible();
+  expect((await box(qr)).width).toBeLessThan(120);
+  await page.locator('[data-collapse="code"]').click();
+
+  await page.locator('[data-collapse="screens"]').click();
+  await expect(page.locator('[data-display-public]')).toHaveCount(0);
+  await page.locator('[data-collapse="screens"]').click();
+  await expect(page.locator('[data-display-public]')).toBeVisible();
+
+  // la versión, abajo a la izquierda, cambia de color cada vez que se abre Ajustes
+  const version = page.locator('[data-app-version]');
+  const first = await version.evaluate((el) => getComputedStyle(el).color);
+  const panel = await box(page.locator('[data-settings-panel]'));
+  const v = await box(version);
+  expect(v.x - panel.x).toBeLessThan(60);
+  expect(panel.y + panel.height - v.y).toBeLessThan(80);
+  await page.locator('[data-settings-close]').click();
+  await page.locator('[data-settings-btn]').click();
+  expect(await version.evaluate((el) => getComputedStyle(el).color)).not.toBe(first);
+
+  // Atajos se abre desde Ajustes, encima
+  await page.locator('[data-shortcuts-btn]').click();
+  await expect(page.locator('[data-shortcuts-panel]')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('[data-shortcuts-panel]')).toHaveCount(0);
+  await expect(page.locator('[data-settings-panel]')).toBeVisible();
 });

@@ -92,23 +92,6 @@ public class MediaStoreTests : IDisposable
         Assert.Equal("ready", Store.GetByHash("hi")!.Status);
     }
 
-    [Fact]
-    public void RequeueReadyVideos_OnlyTouchesReadyVideosWithFile()
-    {
-        var video = Store.Create("h1", "video", "a.mp4");
-        Store.SetReady(video.Id, "h1.mp4");
-        var image = Store.Create("h2", "image", "b.jpg");
-        Store.SetReady(image.Id, "h2.webp");
-        var broken = Store.Create("h3", "video", "c.mp4");
-        Store.SetError(broken.Id, "boom");
-
-        Assert.Equal(1, Store.RequeueReadyVideos());
-        Assert.Equal("pending", Store.Get(video.Id)!.Status);
-        Assert.Equal("h1.mp4", Store.Get(video.Id)!.File);
-        Assert.Equal("ready", Store.Get(image.Id)!.Status);
-        Assert.Equal("error", Store.Get(broken.Id)!.Status);
-    }
-
     // --- eliminar solo en esta computadora ---
 
     [Fact]
@@ -137,7 +120,6 @@ public class MediaStoreTests : IDisposable
         Assert.Null(Store.NextPending());
         Assert.Empty(Store.ListDirtyReady());
         Assert.Equal(0, Store.CountDirtyReady());
-        Assert.Equal(0, Store.RequeueReadyVideos());
     }
 
     [Fact]

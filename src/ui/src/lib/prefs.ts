@@ -70,3 +70,15 @@ export const [remoteListHeight, setRemoteListHeight] = persisted('renuevo-remote
 // Tamaño de miniaturas del remoto (1 = chicas/3 columnas, 3 = grandes/1 columna)
 export const [remoteGridSize, setRemoteGridSize] = persisted('renuevo-remote-size', 2);
 export const remoteGridColumns = () => 4 - remoteGridSize();
+
+// Secciones de Ajustes contraíbles (1 = abierta)
+export const [settingsCodeOpen, setSettingsCodeOpen] = persisted('renuevo-settings-code-open', 0);
+export const [settingsSyncOpen, setSettingsSyncOpen] = persisted('renuevo-settings-sync-open', 0);
+export const [settingsScreensOpen, setSettingsScreensOpen] = persisted('renuevo-settings-screens-open', 1);
+
+// Panel de medios: columna de carpetas (izquierda) y de la hora (derecha). Se estiran
+// arrastrando su borde y se contraen con su flecha (1 = abierta).
+export const [foldersWidth, setFoldersWidth] = persisted('renuevo-folders-width', 250);
+export const [foldersOpen, setFoldersOpen] = persisted('renuevo-folders-open', 1);
+export const [clockWidth, setClockWidth] = persisted('renuevo-clock-width', 220);
+export const [clockOpen, setClockOpen] = persisted('renuevo-clock-open', 1);

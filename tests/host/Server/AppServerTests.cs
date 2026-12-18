@@ -45,6 +45,22 @@ public class AppServerTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Dispose_WithAnOpenWebSocket_FinishesQuickly()
+    {
+        // Reporte del dueño (2026-12-17): al cerrar la app había que esperar un rato para volver
+        // a abrirla. Las salidas y los celulares dejan sockets abiertos y el servidor esperaba
+        // hasta 30 s a que se cerraran solos.
+        var server = await AppServer.StartAsync(_wwwroot, port: 0, new RenuevoPresenter.Host.Projection.ProjectionService());
+        using var ws = new System.Net.WebSockets.ClientWebSocket();
+        await ws.ConnectAsync(new Uri($"ws://{server.BaseUri.Authority}/ws"), CancellationToken.None);
+
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        await server.DisposeAsync();
+
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(4), $"tardó {clock.Elapsed.TotalSeconds:0.0} s");
+    }
+
+    [Fact]
     public void PortZero_IsReplacedByRealPort()
     {
         Assert.NotEqual(0, _server.BaseUri.Port);

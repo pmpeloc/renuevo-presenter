@@ -1,9 +1,53 @@
 import { toDataURL } from 'qrcode';
 import { For, Show, createResource, createSignal } from 'solid-js';
 import { post } from './lib/api';
-import { animatedPreview, setAnimatedPreview } from './lib/prefs';
+import {
+  animatedPreview,
+  setAnimatedPreview,
+  setSettingsCodeOpen,
+  setSettingsScreensOpen,
+  setSettingsSyncOpen,
+  settingsCodeOpen,
+  settingsScreensOpen,
+  settingsSyncOpen,
+} from './lib/prefs';
 import { TEXT_COLORS } from './lib/richText';
 import { projectionState } from './lib/state';
+import { ShortcutsPanel } from './ShortcutsPanel';
+
+// Colores legibles sobre #1B1917 para la versión; cambia cada vez que se abre Ajustes
+const VERSION_COLORS = ['#FF6A1A', '#6FBF73', '#5BC0EB', '#B497FF', '#FFD400', '#FF8FB1', '#4FD1C5', '#F4A261'];
+let lastVersionColor = '';
+function nextVersionColor() {
+  const options = VERSION_COLORS.filter((c) => c !== lastVersionColor);
+  lastVersionColor = options[Math.floor(Math.random() * options.length)];
+  return lastVersionColor;
+}
+
+const sectionTitle = {
+  display: 'flex',
+  'align-items': 'center',
+  gap: '6px',
+  padding: '0',
+  background: 'transparent',
+  border: 'none',
+  cursor: 'pointer',
+  'font-family': 'inherit',
+  'font-size': '13px',
+  'font-weight': '700',
+  'letter-spacing': '1.5px',
+  color: '#A39B90',
+  'text-align': 'left',
+} as const;
+
+function CollapseTitle(props: { id: string; open: boolean; onToggle: () => void; children: string }) {
+  return (
+    <button data-collapse={props.id} aria-expanded={props.open} onClick={() => props.onToggle()} style={sectionTitle}>
+      <span style={{ width: '12px' }}>{props.open ? '▾' : '▸'}</span>
+      {props.children}
+    </button>
+  );
+}
 
 interface DisplaysInfo {
   displays: { device: string; width: number; height: number; primary: boolean }[];
@@ -114,7 +158,7 @@ function TextStyleRow(props: {
   );
 }
 
-function PantallasSection(props: { onNeedsRestart: () => void }) {
+function PantallasSection(props: { onNeedsRestart: () => void; open: boolean; onToggle: () => void }) {
   const state = projectionState;
   const [info, { refetch }] = createResource(
     async () => (await (await fetch('/api/system/displays')).json()) as DisplaysInfo,
@@ -173,7 +217,8 @@ function PantallasSection(props: { onNeedsRestart: () => void }) {
 
   return (
     <div style={{ display: 'flex', 'flex-direction': 'column', gap: '10px' }}>
-      <span style={{ 'font-size': '13px', 'font-weight': '700', 'letter-spacing': '1.5px', color: '#A39B90' }}>PANTALLAS</span>
+      <CollapseTitle id="screens" open={props.open} onToggle={props.onToggle}>PANTALLAS</CollapseTitle>
+      <Show when={props.open}>
       <Show when={info()}>
         <div style={{ display: 'flex', gap: '10px', 'align-items': 'center' }}>
           <span style={{ 'font-size': '14px', width: '110px' }}>Salida pública</span>
@@ -278,6 +323,7 @@ function PantallasSection(props: { onNeedsRestart: () => void }) {
         />
         Ver el video de fondo en movimiento en la vista previa (solo en esta compu; apagalo si se pone lenta)
       </label>
+      </Show>
     </div>
   );
 }
@@ -292,6 +338,25 @@ export function SettingsPanel(props: { onClose: () => void }) {
   const [supabaseKey, setSupabaseKey] = createSignal('');
   const [supabaseSaved, setSupabaseSaved] = createSignal(false);
   const [needsRestart, setNeedsRestart] = createSignal(false);
+  const [shortcutsOpen, setShortcutsOpen] = createSignal(false);
+  const versionColor = nextVersionColor();
+  const codeOpen = () => settingsCodeOpen() === 1;
+  const syncOpen = () => settingsSyncOpen() === 1;
+  const screensOpen = () => settingsScreensOpen() === 1;
+  // con código y sincronización contraídos sobra lugar: el QR se agranda
+  const qrSize = () => (!codeOpen() && !syncOpen() ? 220 : 104);
+  const smallButton = {
+    height: '30px',
+    padding: '0 12px',
+    background: 'transparent',
+    border: '1px solid #38332E',
+    'border-radius': '8px',
+    color: '#C9C2B8',
+    'font-size': '13px',
+    'font-weight': '600',
+    cursor: 'pointer',
+    'font-family': 'inherit',
+  };
 
   const saveSupabase = async () => {
     if (!supabaseUrl().trim() || !supabaseKey().trim()) return;
@@ -328,7 +393,9 @@ export function SettingsPanel(props: { onClose: () => void }) {
       <div data-settings-panel style={{ 'box-sizing': 'border-box', width: 'min(1140px, 96%)', 'max-height': '94%', 'overflow-y': 'auto', background: '#1B1917', border: '1px solid #38332E', 'border-radius': '14px', padding: '18px 22px', display: 'flex', 'flex-direction': 'column', gap: '12px', color: '#F4F1EC' }}>
         <div style={{ display: 'flex', 'align-items': 'baseline', gap: '10px' }}>
           <span style={{ 'font-size': '18px', 'font-weight': '700' }}>Ajustes</span>
-          <span data-app-version style={{ 'font-size': '13px', color: '#6E675E' }}>v{info()?.version ?? '…'}</span>
+          <button data-shortcuts-btn title="Atajos de teclado" onClick={() => setShortcutsOpen(true)} style={smallButton}>
+            Atajos
+          </button>
           <Show when={info()?.updateReady}>
             <span data-update-ready style={{ 'font-size': '13px', 'font-weight': '600', color: '#6FBF73' }}>
               Actualización v{info()!.updateReady} descargada — se aplica al reiniciar la app
@@ -339,7 +406,8 @@ export function SettingsPanel(props: { onClose: () => void }) {
         <div style={{ display: 'flex', 'flex-wrap': 'wrap', 'align-items': 'flex-start', gap: '14px 28px' }}>
         <div style={{ flex: '1 1 440px', 'min-width': '0', display: 'flex', 'flex-direction': 'column', gap: '12px' }}>
         <div style={{ display: 'flex', 'flex-direction': 'column', gap: '8px' }}>
-          <span style={{ 'font-size': '13px', 'font-weight': '700', 'letter-spacing': '1.5px', color: '#A39B90' }}>CÓDIGO DE IGLESIA</span>
+          <CollapseTitle id="code" open={codeOpen()} onToggle={() => setSettingsCodeOpen(codeOpen() ? 0 : 1)}>CÓDIGO DE IGLESIA</CollapseTitle>
+          <Show when={codeOpen()}>
           <span style={{ 'font-size': '14px', color: '#A39B90' }}>
             {info()?.churchCodeSet
               ? 'Ya hay un código configurado. Escribí uno nuevo para reemplazarlo (los dispositivos deberán volver a ingresarlo).'
@@ -360,10 +428,12 @@ export function SettingsPanel(props: { onClose: () => void }) {
           <Show when={saved()}>
             <span data-settings-saved style={{ 'font-size': '14px', color: '#6FBF73' }}>Código guardado</span>
           </Show>
+          </Show>
         </div>
 
         <div style={{ display: 'flex', 'flex-direction': 'column', gap: '8px', 'border-top': '1px solid #2B2724', 'padding-top': '12px' }}>
-          <span style={{ 'font-size': '13px', 'font-weight': '700', 'letter-spacing': '1.5px', color: '#A39B90' }}>SINCRONIZACIÓN (SUPABASE)</span>
+          <CollapseTitle id="sync" open={syncOpen()} onToggle={() => setSettingsSyncOpen(syncOpen() ? 0 : 1)}>SINCRONIZACIÓN (SUPABASE)</CollapseTitle>
+          <Show when={syncOpen()}>
           <span style={{ 'font-size': '14px', color: '#A39B90' }}>
             {info()?.supabaseKeySet
               ? `Configurada: ${info()!.supabaseUrl} (clave guardada). Para cambiarla, completá los dos campos.`
@@ -396,6 +466,7 @@ export function SettingsPanel(props: { onClose: () => void }) {
           <Show when={supabaseSaved()}>
             <span data-supabase-saved style={{ 'font-size': '13px', color: '#FFB98C' }}>Guardado — se aplica al reiniciar la app</span>
           </Show>
+          </Show>
         </div>
 
         <div style={{ display: 'flex', 'flex-direction': 'column', gap: '8px', 'border-top': '1px solid #2B2724', 'padding-top': '12px' }}>
@@ -406,12 +477,12 @@ export function SettingsPanel(props: { onClose: () => void }) {
           <For each={info()?.lanUrls ?? []}>
             {(url) => {
               const [qr] = createResource(() =>
-                toDataURL(`${url}/remote`, { width: 180, margin: 1, color: { dark: '#131110', light: '#F4F1EC' } }),
+                toDataURL(`${url}/remote`, { width: 360, margin: 1, color: { dark: '#131110', light: '#F4F1EC' } }),
               );
               return (
                 <div style={{ display: 'flex', gap: '14px', 'align-items': 'center', padding: '8px 12px', background: '#131110', border: '1px solid #2B2724', 'border-radius': '10px' }}>
                   <Show when={qr()}>
-                    <img data-remote-qr src={qr()!} alt="QR del remoto" style={{ width: '104px', height: '104px', 'border-radius': '8px', 'flex-shrink': '0' }} />
+                    <img data-remote-qr src={qr()!} alt="QR del remoto" style={{ width: `${qrSize()}px`, height: `${qrSize()}px`, 'border-radius': '8px', 'flex-shrink': '0' }} />
                   </Show>
                   <div style={{ display: 'flex', 'flex-direction': 'column', gap: '4px' }}>
                     <span style={{ 'font-size': '14px', 'font-weight': '600' }}>Remoto: {url}/remote</span>
@@ -424,12 +495,14 @@ export function SettingsPanel(props: { onClose: () => void }) {
           </For>
         </div>
         </div>
-        <div style={{ flex: '1 1 440px', 'min-width': '0' }}>
-          <PantallasSection onNeedsRestart={() => setNeedsRestart(true)} />
+        <div style={{ flex: screensOpen() ? '1 1 440px' : '0 0 auto', 'min-width': '0' }}>
+          <PantallasSection onNeedsRestart={() => setNeedsRestart(true)} open={screensOpen()} onToggle={() => setSettingsScreensOpen(screensOpen() ? 0 : 1)} />
         </div>
         </div>
 
-        <div style={{ display: 'flex', 'justify-content': 'flex-end', gap: '8px' }}>
+        <div style={{ display: 'flex', 'justify-content': 'space-between', 'align-items': 'center', gap: '8px' }}>
+          <span data-app-version style={{ 'font-size': '13px', 'font-weight': '600', color: versionColor }}>v{info()?.version ?? '…'}</span>
+          <div style={{ display: 'flex', gap: '8px' }}>
           <Show when={needsRestart() || info()?.updateReady}>
             <button
               data-settings-restart
@@ -443,8 +516,12 @@ export function SettingsPanel(props: { onClose: () => void }) {
           <button data-settings-close onClick={() => props.onClose()} style={{ height: '42px', padding: '0 20px', background: 'transparent', border: '1px solid #38332E', 'border-radius': '10px', color: '#C9C2B8', 'font-size': '14px', 'font-weight': '600', cursor: 'pointer', 'font-family': 'inherit' }}>
             Cerrar
           </button>
+          </div>
         </div>
       </div>
+      <Show when={shortcutsOpen()}>
+        <ShortcutsPanel onClose={() => setShortcutsOpen(false)} />
+      </Show>
     </div>
   );
 }

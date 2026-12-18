@@ -23,8 +23,10 @@ internal static class Program
         // Una sola instancia: si ya hay una abierta, se trae al frente y listo.
         // --server-only (E2E) queda exento: corre en otro puerto y sin ventanas.
         using var instanceMutex = new Mutex(initiallyOwned: true, "RenuevoPresenter.SingleInstance", out var isFirstInstance);
+        // Si la ventana del operador ya no está, la otra instancia se está cerrando: se espera a
+        // que termine y se abre (antes no pasaba nada y había que volver a probar después de un rato).
         if (!isFirstInstance && !args.Contains("--server-only")
-            && !(args.Contains("--restarted") && WaitForPreviousInstance(instanceMutex)))
+            && !((args.Contains("--restarted") || !OperatorWindowExists()) && WaitForPreviousInstance(instanceMutex)))
         {
             FocusExistingInstance();
             return;
@@ -224,6 +226,11 @@ internal static class Program
         splashTimer.Start();
 
         Application.Run(new ApplicationContext(operatorWindow));
+        // cerrar rápido: las salidas desaparecen ya y nada queda corriendo (FFmpeg incluido)
+        publicWindow?.Dispose();
+        stageWindow?.Dispose();
+        mediaOptions.Queue.Dispose();
+        Ffmpeg.KillAll();
         sync?.Dispose();
         pptxController?.Dispose();
         server.DisposeAsync().AsTask().GetAwaiter().GetResult();
@@ -256,12 +263,9 @@ internal static class Program
                 return file;
             });
 
-        // Sin HEVC en esta máquina, los videos que otra compu subió en x265 se
-        // ven en negro: se re-verifican al arrancar y la cola los pasa a H.264.
-        if (!config.HevcSupported)
-        {
-            store.RequeueReadyVideos();
-        }
+        // Los videos que bajan de la nube entran a la cola (ApplyRemote) y ahí se verifica su
+        // códec una vez. Antes se volvían a revisar todos en cada arranque sin HEVC: en una
+        // netbook quedaban "Optimizando…" y sin poder usarse, y la app se trababa (2026-12-17).
 
         return new AppServer.MediaOptions(store, queue, mediaDir, supported =>
         {
@@ -295,6 +299,8 @@ internal static class Program
             return true; // el proceso anterior terminó con el mutex tomado: queda nuestro
         }
     }
+
+    private static bool OperatorWindowExists() => FindWindowW(null, "Renuevo Presenter") != IntPtr.Zero;
 
     private static void FocusExistingInstance()
     {

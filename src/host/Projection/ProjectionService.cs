@@ -111,8 +111,17 @@ public sealed class ProjectionService
     public void Prev() => Mutate(state =>
         _item is null ? state : Resolve(_item, Math.Max(state.SlideIndex - 1, 0), state));
 
+    /// <summary>
+    /// Pedido del dueño (2026-12-17): elegir un fondo con una presentación en vivo la saca de
+    /// encima (como "Limpiar"), así se ve el video sin tener que poner una letra o un versículo.
+    /// </summary>
     public void SetBackground(string? url, string? kind) =>
-        Mutate(state => state with { BackgroundUrl = url, BackgroundKind = kind });
+        Mutate(state => state with
+        {
+            BackgroundUrl = url,
+            BackgroundKind = kind,
+            Clear = state.Clear || (url is not null && state.ItemKind is "pptx" or "html"),
+        });
 
     /// <summary>Atajo "quitar / poner el fondo": si hay fondo lo quita; si no, vuelve a poner el
     /// último que hubo (se haya quitado a mano o lo haya quitado una presentación).</summary>

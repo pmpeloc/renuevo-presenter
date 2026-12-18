@@ -12,7 +12,7 @@ test.describe('pantalla chica', () => {
 
     // la pestaña "Presentaciones" ya no queda debajo de la columna derecha
     const tabs = await box(page.locator('[data-tab="pptx"]'));
-    const right = await box(page.locator('[data-look="box"]'));
+    const right = await box(page.locator('[data-look]'));
     expect(tabs.x + tabs.width).toBeLessThan(right.x);
     // ni los botones de arriba se salen de la ventana
     const live = await box(page.locator('[data-outputs-btn]'));
@@ -37,6 +37,7 @@ test.describe('pantalla chica', () => {
 
   test('las ventanas (Atajos, Ajustes) entran enteras aunque su contenido sea más alto que la pantalla', async ({ page }) => {
     await page.goto('/operator');
+    await page.locator('[data-settings-btn]').click();
     await page.locator('[data-shortcuts-btn]').click();
     const panel = await box(page.locator('[data-shortcuts-panel]'));
     expect(panel.y).toBeGreaterThanOrEqual(0);
@@ -45,7 +46,6 @@ test.describe('pantalla chica', () => {
     await page.locator('[data-shortcuts-close]').click();
 
     // Ajustes es larga: tiene que quedar dentro de la pantalla y desplazarse por dentro
-    await page.locator('[data-settings-btn]').click();
     const settings = await box(page.locator('[data-settings-panel]'));
     expect(settings.y).toBeGreaterThanOrEqual(0);
     expect(settings.y + settings.height).toBeLessThanOrEqual(465);

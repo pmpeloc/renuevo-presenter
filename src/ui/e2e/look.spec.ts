@@ -34,7 +34,7 @@ test('Bordeado: reemplaza a "Caja negra", se prende, se apaga y se elige su colo
   await expect(page.locator('[data-right-column] [data-pos]')).toHaveCount(0);
   await expect(page.locator('[data-box-btn]')).toHaveCount(0);
 
-  await page.locator('[data-look="box"]').click();
+  await page.locator('[data-look]').click();
   await page.locator('[data-box-color="#0B2A5B"]').click();
   await expect(box).toHaveCSS('background-color', 'rgb(11, 42, 91)');
   await expect(page.locator('[data-right-column] [data-slide-content]')).toHaveCSS('background-color', 'rgb(11, 42, 91)'); // y en la vista previa
@@ -46,7 +46,7 @@ test('Bordeado: reemplaza a "Caja negra", se prende, se apaga y se elige su colo
 
   // el botón se abre y se cierra
   await expect(page.locator('[data-look-panel]')).toHaveCount(1);
-  await page.locator('[data-look="box"]').click();
+  await page.locator('[data-look]').click();
   await expect(page.locator('[data-look-panel]')).toHaveCount(0);
   await output.close();
 });
@@ -72,7 +72,7 @@ test('Transición letras: la letra nueva entra con el efecto elegido y la anteri
   await expect(layers).toHaveCSS('animation-name', 'none'); // sin transición elegida, como siempre
 
   await page.goto('/operator');
-  await page.locator('[data-look="text"]').click();
+  await page.locator('[data-look]').click();
   // elegir y esperar a que quede elegida: el cambio de proyección que sigue ya la encuentra puesta
   const choose = async (effect: string) => {
     const option = page.locator(`[data-text-transition="${effect}"]`);

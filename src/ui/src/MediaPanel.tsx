@@ -1,7 +1,22 @@
-import { For, Show, createEffect, createResource, createSignal } from 'solid-js';
+import { For, Show, createEffect, createResource, createSignal, onCleanup } from 'solid-js';
 import { post } from './lib/api';
-import { mediaPanelHeight, mediaThumbWidth, setMediaPanelHeight, setMediaThumbWidth } from './lib/prefs';
-import { catalogMediaRev, currentSyncStatus, mediaProgressMap, projectionState } from './lib/state';
+import { formatClock } from './lib/clock';
+import { dragHandle } from './lib/drag';
+import {
+  clockOpen,
+  clockWidth,
+  foldersOpen,
+  foldersWidth,
+  mediaPanelHeight,
+  mediaThumbWidth,
+  setClockOpen,
+  setClockWidth,
+  setFoldersOpen,
+  setFoldersWidth,
+  setMediaPanelHeight,
+  setMediaThumbWidth,
+} from './lib/prefs';
+import { catalogMediaRev, currentSyncStatus, mediaProgressMap, presentationShown, projectionState } from './lib/state';
 import { uiZoom } from './lib/zoom';
 
 interface MediaRecord {
@@ -41,6 +56,17 @@ const iconButton = {
 
 const iconButtonConfirm = { ...iconButton, color: '#FF6A1A', 'font-weight': '700' };
 
+// columnas laterales: línea de 1 px con una zona de agarre más ancha encima (como las del operador)
+const splitter = { position: 'relative', width: '1px', 'flex-shrink': '0', background: '#2B2724' } as const;
+const grip = { position: 'absolute', top: '0', bottom: '0', left: '-4px', width: '9px', cursor: 'ew-resize', 'z-index': '2', 'touch-action': 'none' } as const;
+const sideHeader = { display: 'flex', 'align-items': 'center', gap: '6px', 'min-height': '28px', 'flex-shrink': '0' } as const;
+const sideLabel = { flex: '1', 'font-size': '11px', 'font-weight': '700', 'letter-spacing': '1.5px', color: '#A39B90', overflow: 'hidden', 'white-space': 'nowrap' } as const;
+const sideLabelRight = { ...sideLabel, 'text-align': 'right' } as const;
+const collapseButton = { ...iconButton, 'font-size': '14px', padding: '2px 6px' };
+// contraída: queda una tira angosta con la flecha para volver a abrirla
+const collapsedStrip = { width: '30px', 'flex-shrink': '0', display: 'flex', 'justify-content': 'center', 'padding-top': '4px' } as const;
+const clamp = (value: number, min: number, max: number) => Math.round(Math.max(min, Math.min(max, value)));
+
 // Footer de medios: pestañas Videos/Imágenes, carpetas a la izquierda (se
 // sincronizan entre compus), lista vertical, agregar + arrastrar y soltar,
 // progreso de la cola visible, clic = fondo al vuelo. El borde superior se
@@ -48,6 +74,12 @@ const iconButtonConfirm = { ...iconButton, color: '#FF6A1A', 'font-weight': '700
 export function MediaPanel() {
   const state = projectionState;
   const [kind, setKind] = createSignal<'video' | 'image'>('video');
+  // la hora vive acá, a la derecha (pedido del dueño, 2026-12-17; antes estaba en la barra de arriba)
+  const [now, setNow] = createSignal(formatClock(new Date()));
+  const clockTimer = setInterval(() => setNow(formatClock(new Date())), 1000);
+  onCleanup(() => clearInterval(clockTimer));
+  const foldersResize = dragHandle({ axis: 'x', get: foldersWidth, set: (v) => setFoldersWidth(clamp(v, 150, 520)) });
+  const clockResize = dragHandle({ axis: 'x', sign: -1, get: clockWidth, set: (v) => setClockWidth(clamp(v, 150, 520)) });
   const [dragging, setDragging] = createSignal(false);
   let fileInput!: HTMLInputElement;
 
@@ -291,8 +323,20 @@ export function MediaPanel() {
       </div>
 
       <div style={{ flex: '1', 'min-height': '0', display: 'flex' }}>
-        {/* Carpetas */}
-        <div data-folders style={{ width: '250px', 'flex-shrink': '0', display: 'flex', 'flex-direction': 'column', gap: '2px', padding: '4px 8px 10px 12px', 'border-right': '1px solid #2B2724', 'overflow-y': 'auto' }}>
+        {/* Carpetas: se estiran arrastrando su borde derecho y se contraen con la flecha */}
+        <Show
+          when={foldersOpen()}
+          fallback={
+            <div style={collapsedStrip}>
+              <button data-folders-toggle title="Mostrar las carpetas" style={collapseButton} onClick={() => setFoldersOpen(1)}>▸</button>
+            </div>
+          }
+        >
+        <div data-folders style={{ 'box-sizing': 'border-box', width: `${foldersWidth()}px`, 'flex-shrink': '0', display: 'flex', 'flex-direction': 'column', gap: '2px', padding: '4px 8px 10px 12px', 'overflow-y': 'auto' }}>
+          <div style={sideHeader}>
+            <span style={sideLabel}>CARPETAS</span>
+            <button data-folders-toggle title="Contraer las carpetas" style={collapseButton} onClick={() => setFoldersOpen(0)}>◂</button>
+          </div>
           <div data-folder-all onClick={() => setFolderId(null)} {...folderDrop(null)} style={folderRow(folderId() === null, dropTarget() === 'all')}>
             <span>{folderId() === null ? '📂' : '📁'}</span>
             <span style={{ flex: '1' }}>Todos</span>
@@ -360,6 +404,12 @@ export function MediaPanel() {
             + Carpeta
           </button>
         </div>
+        </Show>
+        <div style={splitter}>
+          <Show when={foldersOpen()}>
+            <div data-folders-resize title="Arrastrá para agrandar o achicar" {...foldersResize} style={grip}></div>
+          </Show>
+        </div>
 
         {/* Medios: de arriba hacia abajo */}
         <div data-media-grid style={{ flex: '1', 'min-width': '0', display: 'flex', 'flex-wrap': 'wrap', 'align-content': 'flex-start', gap: '12px', padding: '4px 16px 14px 16px', 'overflow-y': 'auto', 'overflow-x': 'hidden' }}>
@@ -379,7 +429,8 @@ export function MediaPanel() {
                 onDragEnd={() => { setDragMedia(null); setDropTarget(null); }}
                 onClick={() => {
                   if (media.status === 'ready') {
-                    void post('projection/background', { mediaId: inUse(media) ? null : media.id });
+                    // con una presentación encima, tocar el fondo en uso lo muestra en vez de quitarlo
+                    void post('projection/background', { mediaId: inUse(media) && !presentationShown(state()) ? null : media.id });
                   }
                 }}
                 style={{
@@ -466,6 +517,34 @@ export function MediaPanel() {
             )}
           </For>
         </div>
+
+        {/* Derecha: la hora, en su columna (se estira y se contrae igual que las carpetas) */}
+        <div style={splitter}>
+          <Show when={clockOpen()}>
+            <div data-clock-resize title="Arrastrá para agrandar o achicar" {...clockResize} style={grip}></div>
+          </Show>
+        </div>
+        <Show
+          when={clockOpen()}
+          fallback={
+            <div style={collapsedStrip}>
+              <button data-clock-toggle title="Mostrar la hora" style={collapseButton} onClick={() => setClockOpen(1)}>◂</button>
+            </div>
+          }
+        >
+          <div data-clock-panel style={{ 'box-sizing': 'border-box', width: `${clockWidth()}px`, 'flex-shrink': '0', display: 'flex', 'flex-direction': 'column', padding: '4px 12px 10px 8px', 'min-height': '0' }}>
+            <div style={sideHeader}>
+              <button data-clock-toggle title="Contraer la hora" style={collapseButton} onClick={() => setClockOpen(0)}>▸</button>
+              <span style={sideLabelRight}>HORA</span>
+            </div>
+            <div style={{ flex: '1', display: 'flex', 'align-items': 'center', 'justify-content': 'center', 'min-height': '0' }}>
+              {/* el tamaño sigue al ancho de la columna */}
+              <span data-operator-clock style={{ 'font-size': `${Math.round(clockWidth() / 4)}px`, 'font-weight': '700', 'font-variant-numeric': 'tabular-nums', 'line-height': '1' }}>
+                {now()}
+              </span>
+            </div>
+          </div>
+        </Show>
       </div>
     </div>
   );

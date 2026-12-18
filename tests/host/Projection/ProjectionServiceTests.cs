@@ -230,6 +230,37 @@ public class ProjectionServiceTests
         Assert.Equal("Juan 3:17 · RVR1960", service.State.Reference);
     }
 
+    [Theory]
+    [InlineData("pptx")]
+    [InlineData("html")]
+    public void ChoosingABackground_WhileAPresentationIsLive_ShowsTheBackground(string kind)
+    {
+        // Pedido del dueño (2026-12-17): tocar un video con un PowerPoint en vivo no cambiaba
+        // nada; había que poner una letra o un versículo para sacar la presentación.
+        var service = new ProjectionService();
+        service.SetLive(new LiveItem("Anuncios", kind, [new SlideData("", null, "/pptx/h/1.png")]));
+
+        service.SetBackground("/media/x.mp4", "video");
+
+        Assert.True(service.State.Clear);
+        Assert.Equal("/media/x.mp4", service.State.BackgroundUrl);
+    }
+
+    [Fact]
+    public void ChoosingABackground_UnderASong_KeepsTheLyrics()
+    {
+        var service = new ProjectionService();
+        service.SetLive(new LiveItem("Canción", "song", [new SlideData("letra")]));
+
+        service.SetBackground("/media/x.mp4", "video");
+        Assert.False(service.State.Clear);
+
+        // y quitar el fondo con una presentación en vivo no la tapa
+        service.SetLive(new LiveItem("Anuncios", "pptx", [new SlideData("", null, "/pptx/h/1.png")]));
+        service.SetBackground(null, null);
+        Assert.False(service.State.Clear);
+    }
+
     [Fact]
     public void PptxLive_KeepsTheBackground_ItOnlyCoversIt()
     {

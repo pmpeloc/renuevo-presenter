@@ -957,7 +957,10 @@ public sealed class AppServer : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        await _app.StopAsync();
+        // Las salidas y los celulares dejan sockets abiertos: sin tope, el cierre esperaba 30 s
+        // y la app no se podía volver a abrir mientras tanto. A los 2 s se cortan.
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+        await _app.StopAsync(timeout.Token);
         await _app.DisposeAsync();
     }
 }

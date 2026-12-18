@@ -57,6 +57,16 @@ export function PublicOutput() {
     if (loop() && videoElement?.ended) void videoElement.play();
   });
 
+  // Una presentación tapa el fondo: el video no se quita (volver a cargarlo trababa el cambio
+  // de PowerPoint a fondo o a la Biblia), queda oculto y en pausa, sin gastar, y al volver sigue.
+  const covered = () => presentationShown(state());
+  createEffect(() => {
+    const video = videoElement;
+    if (!video?.isConnected) return;
+    if (covered()) video.pause();
+    else if (!video.ended || loop()) void video.play().catch(() => {});
+  });
+
   const onTimeUpdate = (event: Event) => {
     const video = event.currentTarget as HTMLVideoElement;
     // fade corto antes del empalme del loop para disimular el corte del clip
@@ -75,7 +85,7 @@ export function PublicOutput() {
         {(s) => (
           <Show when={s().outputsOn}>
           <>
-            <Show when={s().backgroundUrl && !presentationShown(s())}>
+            <Show when={s().backgroundUrl && !covered()}>
               <canvas
                 ref={fill}
                 data-background-fill
@@ -93,9 +103,10 @@ export function PublicOutput() {
             </Show>
             {/* Fondo, diapositiva y letra van cada uno en un Swap: con una transición elegida, lo
                 anterior sale mientras lo nuevo entra; sin transición todo cambia en el lugar. */}
+            <div data-background-layer style={{ position: 'absolute', inset: '0', visibility: covered() ? 'hidden' : 'visible' }}>
             <Swap
               name="media"
-              item={s().backgroundUrl && !presentationShown(s()) && { url: s().backgroundUrl!, video: s().backgroundKind === 'video' }}
+              item={s().backgroundUrl && { url: s().backgroundUrl!, video: s().backgroundKind === 'video' }}
               id={(background) => background.url}
               effect={s().display.mediaTransition}
               ms={MEDIA_TRANSITION_MS}
@@ -121,7 +132,7 @@ export function PublicOutput() {
                     ref={followVideo}
                     data-background
                     src={background().url}
-                    autoplay
+                    autoplay={!covered()}
                     loop={loop()}
                     muted={s().display.videoMuted ?? false}
                     onTimeUpdate={onTimeUpdate}
@@ -139,6 +150,7 @@ export function PublicOutput() {
                 </Show>
               )}
             </Swap>
+            </div>
             <Swap
               name="still"
               item={!s().clear && s().slides[s().slideIndex]?.image}

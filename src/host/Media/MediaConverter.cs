@@ -83,16 +83,13 @@ public sealed partial class MediaConverter(string toolsDir, string mediaDir, Fun
         double.TryParse(durationText, NumberStyles.Float, CultureInfo.InvariantCulture, out var duration);
 
         var file = $"{media.Hash}.mp4";
-        string[] codec = hevcSupported()
-            ? ["-c:v", "libx265", "-tag:v", "hvc1"]
-            : ["-c:v", "libx264"];
         var (code, stderr) = await Ffmpeg.RunAsync(FfmpegPath,
         [
             "-y", "-i", sourcePath,
             "-vf", @"scale=w=min(1920\,iw):h=min(1080\,ih):force_original_aspect_ratio=decrease:force_divisible_by=2",
             "-r", "30",
-            .. codec,
-            "-crf", "22", "-preset", "medium",
+            .. VideoEncoderArgs(hevcSupported(), Environment.ProcessorCount),
+            "-crf", "22",
             "-c:a", "aac", "-b:a", "128k",
             "-movflags", "+faststart",
             Path.Combine(mediaDir, file),
@@ -127,6 +124,20 @@ public sealed partial class MediaConverter(string toolsDir, string mediaDir, Fun
         return file;
     }
 
+    /// <summary>
+    /// Códec del video grande. Pedido del dueño (2026-12-17): tiene que andar en una netbook de
+    /// 2 núcleos, así que FFmpeg deja libre la mitad de los núcleos (mínimo usa 1) para la
+    /// proyección y usa un preset rápido (termina antes; el archivo pesa un poco más, misma CRF).
+    /// </summary>
+    public static string[] VideoEncoderArgs(bool hevc, int processorCount)
+    {
+        var threads = Math.Max(1, processorCount / 2).ToString(CultureInfo.InvariantCulture);
+        // libx265 no toma -threads: su equivalente es el tamaño del pool
+        return hevc
+            ? ["-c:v", "libx265", "-tag:v", "hvc1", "-preset", "veryfast", "-x265-params", $"pools={threads}"]
+            : ["-c:v", "libx264", "-preset", "veryfast", "-threads", threads];
+    }
+
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> _makingPreview = new();
 
     /// <summary>
@@ -152,7 +163,7 @@ public sealed partial class MediaConverter(string toolsDir, string mediaDir, Fun
                 "-an",
                 "-vf", "scale=-2:180",
                 "-r", "15", "-g", "15", // un cuadro clave por segundo: saltar a cualquier punto es inmediato
-                "-c:v", "libx264", "-preset", "veryfast", "-crf", "32", "-pix_fmt", "yuv420p",
+                "-c:v", "libx264", "-preset", "veryfast", "-crf", "32", "-pix_fmt", "yuv420p", "-threads", "1",
                 "-movflags", "+faststart",
                 temp,
             ]);

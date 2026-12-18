@@ -36,10 +36,12 @@ public static class Ffmpeg
         }
 
         using var process = Process.Start(info)!;
+        Running.TryAdd(process, 0);
         try
         {
-            // prioridad baja: la conversión usa los ciclos sobrantes, nunca compite con la proyección
-            process.PriorityClass = ProcessPriorityClass.BelowNormal;
+            // la prioridad más baja: la conversión usa solo los ciclos sobrantes, nunca le quita
+            // tiempo a la proyección (con BelowNormal una netbook se trababa igual)
+            process.PriorityClass = ProcessPriorityClass.Idle;
         }
         catch (InvalidOperationException)
         {
@@ -56,8 +58,36 @@ public static class Ffmpeg
         };
         process.BeginErrorReadLine();
         process.BeginOutputReadLine();
-        await process.WaitForExitAsync(cancellation);
+        try
+        {
+            await process.WaitForExitAsync(cancellation);
+        }
+        finally
+        {
+            Running.TryRemove(process, out _);
+        }
         return (process.ExitCode, stderr.ToString());
+    }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Process, byte> Running = new();
+
+    /// <summary>
+    /// Al cerrar la app: un FFmpeg a mitad de conversión seguía corriendo solo (y la cola lo
+    /// vuelve a empezar al abrir). Lo que quedó a medias se retoma al arrancar.
+    /// </summary>
+    public static void KillAll()
+    {
+        foreach (var process in Running.Keys)
+        {
+            try
+            {
+                process.Kill(entireProcessTree: true);
+            }
+            catch (Exception)
+            {
+                // ya terminó
+            }
+        }
     }
 
     public static async Task<string> RunFfprobeAsync(string ffprobePath, IReadOnlyList<string> args)

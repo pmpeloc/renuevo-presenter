@@ -102,12 +102,14 @@ test('con el editor abierto el teclado escribe la letra y no pasa de diapositiva
 
 test('los atajos de pantalla negra y EN VIVO ponen y sacan con la misma tecla', async ({ page }) => {
   await page.goto('/operator');
+  await page.locator('[data-settings-btn]').click();
   await page.locator('[data-shortcuts-btn]').click();
   await page.locator('[data-shortcut="black"]').click();
   await page.keyboard.press('F6');
   await page.locator('[data-shortcut="outputs"]').click();
   await page.keyboard.press('F7');
   await page.locator('[data-shortcuts-close]').click();
+  await page.locator('[data-settings-close]').click();
 
   for (let round = 0; round < 2; round++) {
     await page.keyboard.press('F6');
@@ -124,6 +126,7 @@ test('los atajos de pantalla negra y EN VIVO ponen y sacan con la misma tecla', 
 
 test('se asigna F2 a "quitar la letra", funciona, se recuerda y se puede sacar', async ({ page }) => {
   await page.goto('/operator');
+  await page.locator('[data-settings-btn]').click();
   await page.locator('[data-shortcuts-btn]').click();
   const clear = page.locator('[data-shortcut="clear"]');
   await expect(clear).toHaveText('Sin atajo');
@@ -146,6 +149,7 @@ test('se asigna F2 a "quitar la letra", funciona, se recuerda y se puede sacar',
   await page.keyboard.press('Delete');
   await expect(page.locator('[data-shortcut="black"]')).toHaveText('Sin atajo');
   await page.locator('[data-shortcuts-close]').click();
+  await page.locator('[data-settings-close]').click();
 
   await page.keyboard.press('F2');
   await expect(page.locator('[data-clear-btn]')).toHaveCSS('background-color', orange);
@@ -158,6 +162,7 @@ test('se asigna F2 a "quitar la letra", funciona, se recuerda y se puede sacar',
   await expect(page.locator('[data-clear-btn]')).toHaveCSS('background-color', orange);
 
   // restablecer vuelve a los de fábrica
+  await page.locator('[data-settings-btn]').click();
   await page.locator('[data-shortcuts-btn]').click();
   await page.locator('[data-shortcuts-reset]').click();
   await expect(clear).toHaveText('Sin atajo');

@@ -215,10 +215,12 @@ test('el atajo del fondo lo saca y lo vuelve a poner', async ({ page }) => {
   await api('projection/background', { mediaId });
 
   await page.goto('/operator');
+  await page.locator('[data-settings-btn]').click();
   await page.locator('[data-shortcuts-btn]').click();
   await page.locator('[data-shortcut="background"]').click();
   await page.keyboard.press('F4');
   await page.locator('[data-shortcuts-close]').click();
+  await page.locator('[data-settings-close]').click();
 
   const current = page.locator('[data-current-bg]');
   await expect(current).toBeVisible();
@@ -395,7 +397,7 @@ test('Transición medios: el fondo nuevo entra con el efecto elegido y el anteri
   const first = await background.getAttribute('src');
 
   await page.goto('/operator');
-  await page.locator('[data-look="media"]').click();
+  await page.locator('[data-look]').click();
   await page.locator('[data-media-transition="fade"]').click();
   await expect(page.locator('[data-media-transition="fade"]')).toHaveCSS('background-color', 'rgb(255, 106, 26)'); // ya quedó elegida
   await api('projection/background', { mediaId: ids[1] });

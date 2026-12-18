@@ -37,6 +37,35 @@ public class MediaConverterRealFfmpegTests : IAsyncLifetime
         return Task.CompletedTask;
     }
 
+    [Theory]
+    [InlineData(2, "1")]
+    [InlineData(4, "2")]
+    [InlineData(1, "1")]
+    public void VideoEncoder_LeavesHalfTheCoresFree_AndUsesAFastPreset(int cores, string threads)
+    {
+        // Pedido del dueño (2026-12-17): en una netbook de 2 núcleos la conversión dejaba la app
+        // trabada. FFmpeg usa la mitad de los núcleos (mínimo 1) y un preset rápido.
+        var h264 = MediaConverter.VideoEncoderArgs(hevc: false, cores);
+        Assert.Equal(["-c:v", "libx264", "-preset", "veryfast", "-threads", threads], h264);
+
+        var hevc = MediaConverter.VideoEncoderArgs(hevc: true, cores);
+        Assert.Equal(["-c:v", "libx265", "-tag:v", "hvc1", "-preset", "veryfast", "-x265-params", $"pools={threads}"], hevc);
+    }
+
+    [Fact]
+    public async Task KillAll_StopsARunningFfmpeg_SoClosingTheAppDoesNotLeaveItRunning()
+    {
+        var ffmpeg = Path.Combine(_tools, "ffmpeg.exe");
+        var run = Ffmpeg.RunAsync(ffmpeg,
+            ["-y", "-re", "-f", "lavfi", "-i", "testsrc=duration=60:size=320x240:rate=30", Path.Combine(_root, "long.mp4")]);
+        await Task.Delay(800);
+
+        Ffmpeg.KillAll();
+
+        var finished = await Task.WhenAny(run, Task.Delay(5000));
+        Assert.Same(run, finished);
+    }
+
     [Fact]
     public async Task Video_IsNormalizedToH264Aac_WithProgressReported()
     {

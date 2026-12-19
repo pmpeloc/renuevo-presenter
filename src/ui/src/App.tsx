@@ -21,6 +21,12 @@ export function App() {
   connectProjection();
   reportHevcSupport();
   const path = window.location.pathname;
+  if (path.startsWith('/output/obs'))
+    return (
+      <AccessGate code={new URLSearchParams(window.location.search).get('codigo')}>
+        <PublicOutput obs withBackground={new URLSearchParams(window.location.search).get('fondo') !== 'no'} />
+      </AccessGate>
+    );
   if (path.startsWith('/output/public')) return <PublicOutput />;
   if (path.startsWith('/output/stage')) return <StageOutput />;
   if (path.startsWith('/remote'))

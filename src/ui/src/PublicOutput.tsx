@@ -1,14 +1,53 @@
-import { Show, createEffect, createSignal } from 'solid-js';
+import { Show, createEffect, createSignal, onCleanup, onMount } from 'solid-js';
 import { DeckFrame } from './DeckFrame';
 import { SlideView } from './SlideView';
 import { Swap, TRANSITION_CSS } from './Swap';
 import { post } from './lib/api';
 import { mediaFit } from './lib/fit';
 import { MEDIA_TRANSITION_MS, TEXT_TRANSITION_MS } from './lib/look';
-import { presentationShown, projectionState, videoSeekRequest } from './lib/state';
+import { presentationShown, projectionState, videoPosition, videoSeekRequest } from './lib/state';
 
-export function PublicOutput() {
+/**
+ * Salida pública. Con `obs` es la página para la fuente «Navegador» de OBS (/output/obs): la
+ * misma imagen, que llega por el mismo WebSocket al mismo tiempo que al proyector. `withBackground`
+ * en false deja solo la letra (y las diapositivas) sobre transparente, para superponer en la cámara.
+ * En modo OBS el video va sin sonido (el sonido sale del proyector), no informa su posición (eso
+ * lo hace solo el proyector) y la sigue: si se desfasa más de medio segundo salta a donde va.
+ */
+export function PublicOutput(props: { obs?: boolean; withBackground?: boolean }) {
   const state = projectionState;
+  const showBackground = () => props.withBackground ?? true;
+  // sin fondo, la página entera tiene que ser transparente para que OBS deje ver lo de abajo
+  // OBS deja la página abierta días: cuando la app se actualiza (o se reinicia con otra versión)
+  // la página se recarga sola, sin tocar OBS. El WebSocket ya se reconecta solo cada segundo.
+  onMount(() => {
+    if (!props.obs) return;
+    let version: string | null = null;
+    const check = async () => {
+      try {
+        const response = await fetch('/api/system/info');
+        if (!response.ok) return;
+        const current = ((await response.json()) as { version: string }).version;
+        if (version !== null && current !== version) window.location.reload();
+        version = current;
+      } catch {
+        // la app está cerrada o reiniciándose: se vuelve a probar en un rato
+      }
+    };
+    void check();
+    const timer = setInterval(() => void check(), 15_000);
+    onCleanup(() => clearInterval(timer));
+  });
+  onMount(() => {
+    if (showBackground()) return;
+    const previous = [document.documentElement.style.background, document.body.style.background];
+    document.documentElement.style.background = 'transparent';
+    document.body.style.background = 'transparent';
+    onCleanup(() => {
+      document.documentElement.style.background = previous[0];
+      document.body.style.background = previous[1];
+    });
+  });
   let videoElement: HTMLVideoElement | undefined;
   let lastReport = 0;
   const [loopFade, setLoopFade] = createSignal(false);
@@ -67,10 +106,20 @@ export function PublicOutput() {
     else if (!video.ended || loop()) void video.play().catch(() => {});
   });
 
+  // OBS sigue al proyector: salta solo si se desfasó (cerca del empalme del loop no, sería ida y vuelta)
+  createEffect(() => {
+    const position = videoPosition();
+    const video = videoElement;
+    if (!props.obs || !position || !video?.isConnected || !Number.isFinite(position.time)) return;
+    const drift = Math.abs(video.currentTime - position.time);
+    if (drift > 0.5 && drift < video.duration - 0.5) video.currentTime = position.time;
+  });
+
   const onTimeUpdate = (event: Event) => {
     const video = event.currentTarget as HTMLVideoElement;
     // fade corto antes del empalme del loop para disimular el corte del clip
     setLoopFade(loop() && video.duration > 2 && video.duration - video.currentTime < 0.4);
+    if (props.obs) return;
     const now = Date.now();
     if (now - lastReport > 500 && video.duration > 0) {
       lastReport = now;
@@ -79,13 +128,13 @@ export function PublicOutput() {
   };
 
   return (
-    <div style={{ position: 'fixed', inset: '0', background: '#000000', overflow: 'hidden' }} data-page="public">
+    <div style={{ position: 'fixed', inset: '0', background: showBackground() ? '#000000' : 'transparent', overflow: 'hidden' }} data-page={props.obs ? 'obs' : 'public'}>
       <style>{TRANSITION_CSS}</style>
       <Show when={state()}>
         {(s) => (
-          <Show when={s().outputsOn}>
+          <Show when={s().outputsOn && (showBackground() || !s().black)}>
           <>
-            <Show when={s().backgroundUrl && !covered()}>
+            <Show when={showBackground() && s().backgroundUrl && !covered()}>
               <canvas
                 ref={fill}
                 data-background-fill
@@ -103,6 +152,7 @@ export function PublicOutput() {
             </Show>
             {/* Fondo, diapositiva y letra van cada uno en un Swap: con una transición elegida, lo
                 anterior sale mientras lo nuevo entra; sin transición todo cambia en el lugar. */}
+            <Show when={showBackground()}>
             <div data-background-layer style={{ position: 'absolute', inset: '0', visibility: covered() ? 'hidden' : 'visible' }}>
             <Swap
               name="media"
@@ -134,7 +184,7 @@ export function PublicOutput() {
                     src={background().url}
                     autoplay={!covered()}
                     loop={loop()}
-                    muted={s().display.videoMuted ?? false}
+                    muted={props.obs || (s().display.videoMuted ?? false)}
                     onTimeUpdate={onTimeUpdate}
                     onLoadedMetadata={(e) => setFit(mediaFit(e.currentTarget.videoWidth, e.currentTarget.videoHeight))}
                     style={{
@@ -151,6 +201,7 @@ export function PublicOutput() {
               )}
             </Swap>
             </div>
+            </Show>
             <Swap
               name="still"
               item={!s().clear && s().slides[s().slideIndex]?.image}
@@ -190,7 +241,7 @@ export function PublicOutput() {
                 />
               )}
             </Swap>
-            <Show when={s().black}>
+            <Show when={s().black && showBackground()}>
               <div data-black style={{ position: 'absolute', inset: '0', background: '#000000' }}></div>
             </Show>
           </>

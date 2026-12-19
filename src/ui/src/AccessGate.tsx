@@ -2,13 +2,23 @@ import { Show, createSignal, onMount, type JSX } from 'solid-js';
 
 // Puerta de acceso LAN: el equipo local pasa siempre; otro dispositivo debe
 // escribir el código de iglesia una vez (queda recordado en cookie).
-export function AccessGate(props: { children: JSX.Element }) {
+export function AccessGate(props: { children: JSX.Element; code?: string | null }) {
   const [status, setStatus] = createSignal<'checking' | 'ok' | 'denied'>('checking');
   const [code, setCode] = createSignal('');
   const [error, setError] = createSignal(false);
 
   onMount(async () => {
     const probe = await fetch('/api/system/info');
+    if (!probe.ok && props.code) {
+      // ?codigo=... en la dirección: se entra sola, como si se hubiera escrito una vez
+      const response = await fetch('/api/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: props.code.trim() }),
+      });
+      setStatus(response.ok ? 'ok' : 'denied');
+      return;
+    }
     setStatus(probe.ok ? 'ok' : 'denied');
   });
 

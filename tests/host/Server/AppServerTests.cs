@@ -67,6 +67,20 @@ public class AppServerTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task SystemInfo_GivesTheAddressByComputerName()
+    {
+        // la IP puede cambiar en la misma red (el router la reasigna); el nombre de la compu no:
+        // OBS en otra compu queda conectado aunque cambie la IP o se actualice la app
+        var auth = new AppServer.AuthOptions(() => null, _ => { });
+        await using var server = await AppServer.StartAsync(_wwwroot, port: 0, auth: auth);
+        var info = System.Text.Json.JsonDocument.Parse(
+            await _client.GetStringAsync(new Uri(server.BaseUri, "/api/system/info"))).RootElement;
+
+        Assert.Equal($"http://{Environment.MachineName.ToLowerInvariant()}:{server.BaseUri.Port}",
+            info.GetProperty("hostUrl").GetString());
+    }
+
+    [Fact]
     public async Task SystemRestart_InvokesCallback()
     {
         var restarted = false;

@@ -967,5 +967,25 @@ Igualdad / Juana Manso).
   `MediaDeletedWhileConverting_ItsFilesAreCleanedAndItStaysHidden` (RED → GREEN).
 - Suite: dotnet 162/162, vitest 47/47, Playwright 100/100 y `git diff --check`
   limpio.
-- Pendiente (sigue después de esta entrega): NDI / salida para OBS, solo
-  consultado; sin decidir.
+- NDI quedó descartado por ahora (pesado para la netbook); se eligió la
+  página para OBS (ver abajo).
+
+## Salida para OBS (2026-12-19)
+
+- Decidido por el dueño: en vez de NDI, una página para la fuente
+  «Navegador» de OBS. `/output/obs` es la salida pública tal cual (fondo,
+  letra, versículos, PowerPoint como imágenes, decks HTML);
+  `/output/obs?fondo=no` deja solo letras y diapositivas sobre transparente
+  (pantalla negra no deja un rectángulo negro). Sin internet: todo sale de
+  esta compu por la red local.
+- Llega por el mismo WebSocket que el proyector, al mismo tiempo (test de
+  latencia API→OBS < 250 ms, igual que la salida pública; en la compu real
+  son milisegundos). El video va sin sonido, no informa su posición y sigue
+  la del proyector (salta si se desfasa más de 0,5 s).
+- Otras compus de la red (varias a la vez): `?codigo=` en la dirección entra
+  sola (AccessGate), y la cookie queda 5 años. Ajustes → «Transmisión (OBS)»
+  da las direcciones para copiar; las de otra compu van con el nombre de esta
+  (`hostUrl` en /api/system/info), así no se rompen si el router cambia la
+  IP. La página se recarga sola cuando cambia la versión de la app.
+- Suite: dotnet 163/163, vitest 47/47, Playwright 108/108 y `git diff --check`
+  limpio.

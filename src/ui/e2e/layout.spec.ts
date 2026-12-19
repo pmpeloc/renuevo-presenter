@@ -314,6 +314,22 @@ test('editor de canciones: título a la mitad, formato desplegable y ancho de la
   await page.evaluate(() => localStorage.removeItem('renuevo-editor-lyrics-width'));
 });
 
+test('Ajustes: la sección Transmisión (OBS) da las dos direcciones para copiar', async ({ page }) => {
+  await page.goto('/operator');
+  await page.locator('[data-settings-btn]').click();
+  await expect(page.locator('[data-obs-url]')).toHaveCount(0); // arranca contraída
+  await page.locator('[data-collapse="obs"]').click();
+  await expect(page.locator('[data-obs-url="fondo"]')).toHaveText(/^http:\/\/127\.0\.0\.1:\d+\/output\/obs$/);
+  await expect(page.locator('[data-obs-url="letras"]')).toHaveText(/^http:\/\/127\.0\.0\.1:\d+\/output\/obs\?fondo=no$/);
+  // otra compu: por el nombre de esta (no cambia con la IP) y con el código en la dirección
+  await expect(page.locator('[data-obs-url="red-fondo"]')).toHaveText(/^http:\/\/[^/:]+:\d+\/output\/obs\?codigo=TU-CÓDIGO$/);
+  await expect(page.locator('[data-obs-url="red-letras"]')).toHaveText(/\/output\/obs\?fondo=no&codigo=TU-CÓDIGO$/);
+  await expect(page.locator('[data-obs-url="red-fondo"]')).not.toHaveText(/\d+\.\d+\.\d+\.\d+/);
+  await page.screenshot({ path: 'test-results/settings-obs.png' });
+  await page.locator('[data-collapse="obs"]').click();
+  await page.keyboard.press('Escape');
+});
+
 test('los botones de agregar PowerPoint y HTML son naranjas con letras negras', async ({ page }) => {
   await page.goto('/operator');
   await page.locator('[data-left-list="slides"]').click();

@@ -5,9 +5,11 @@ import {
   animatedPreview,
   setAnimatedPreview,
   setSettingsCodeOpen,
+  setSettingsObsOpen,
   setSettingsScreensOpen,
   setSettingsSyncOpen,
   settingsCodeOpen,
+  settingsObsOpen,
   settingsScreensOpen,
   settingsSyncOpen,
 } from './lib/prefs';
@@ -49,6 +51,60 @@ function CollapseTitle(props: { id: string; open: boolean; onToggle: () => void;
   );
 }
 
+// Transmisión: OBS (fuente «Navegador») abre una de estas direcciones. Anda sin internet: todo
+// sale de esta compu por la red local, a la misma hora que el proyector.
+function ObsSection(props: { lanUrls: string[]; hostUrl?: string }) {
+  const open = () => settingsObsOpen() === 1;
+  const [copied, setCopied] = createSignal<string | null>(null);
+  const copy = (text: string) => {
+    void navigator.clipboard?.writeText(text).then(() => {
+      setCopied(text);
+      setTimeout(() => copied() === text && setCopied(null), 2000);
+    });
+  };
+  const row = (key: string, label: string, url: string) => (
+    <div style={{ display: 'flex', 'align-items': 'center', gap: '10px', padding: '8px 12px', background: '#131110', border: '1px solid #2B2724', 'border-radius': '10px' }}>
+      <div style={{ flex: '1', 'min-width': '0', display: 'flex', 'flex-direction': 'column', gap: '2px' }}>
+        <span style={{ 'font-size': '13px', color: '#A39B90' }}>{label}</span>
+        <span data-obs-url={key} style={{ 'font-size': '14px', 'font-weight': '600', 'word-break': 'break-all' }}>{url}</span>
+      </div>
+      <button
+        data-obs-copy={key}
+        onClick={() => copy(url)}
+        style={{ height: '34px', padding: '0 12px', 'flex-shrink': '0', background: copied() === url ? '#FF6A1A' : 'transparent', border: '1px solid #FF6A1A', 'border-radius': '8px', color: copied() === url ? '#131110' : '#FFB98C', 'font-size': '13px', 'font-weight': '700', cursor: 'pointer', 'font-family': 'inherit' }}
+      >
+        {copied() === url ? 'Copiada' : 'Copiar'}
+      </button>
+    </div>
+  );
+  return (
+    <div style={{ display: 'flex', 'flex-direction': 'column', gap: '8px', 'border-top': '1px solid #2B2724', 'padding-top': '12px' }}>
+      <CollapseTitle id="obs" open={open()} onToggle={() => setSettingsObsOpen(open() ? 0 : 1)}>TRANSMISIÓN (OBS)</CollapseTitle>
+      <Show when={open()}>
+        <span style={{ 'font-size': '14px', color: '#A39B90', 'line-height': '1.5' }}>
+          En OBS: Fuentes → + → Navegador → pegá una dirección, ancho 1920 y alto 1080. Sale lo mismo que en el
+          proyector, al mismo tiempo y sin internet.
+        </span>
+        {row('fondo', 'En esta compu · con el fondo', `${window.location.origin}/output/obs`)}
+        {row('letras', 'En esta compu · solo letras (fondo transparente, para poner sobre la cámara)', `${window.location.origin}/output/obs?fondo=no`)}
+        <Show when={props.hostUrl}>
+          <span style={{ 'font-size': '13px', color: '#A39B90', 'line-height': '1.5' }}>
+            Desde otra compu de la misma red (hasta varias a la vez): cambiá TU-CÓDIGO por el código de iglesia. Va
+            con el nombre de esta compu, así queda conectada aunque el router le cambie la IP o se actualice la app.
+          </span>
+          {row('red-fondo', 'Otra compu · con el fondo', `${props.hostUrl}/output/obs?codigo=TU-CÓDIGO`)}
+          {row('red-letras', 'Otra compu · solo letras', `${props.hostUrl}/output/obs?fondo=no&codigo=TU-CÓDIGO`)}
+        </Show>
+        <Show when={props.lanUrls.length > 0}>
+          <span data-obs-ip style={{ 'font-size': '12px', color: '#6E675E', 'line-height': '1.5' }}>
+            Si la otra compu no la encuentra por el nombre, usá la IP: {props.lanUrls.map((url) => `${url}/output/obs`).join(' · ')}
+          </span>
+        </Show>
+      </Show>
+    </div>
+  );
+}
+
 interface DisplaysInfo {
   displays: { device: string; width: number; height: number; primary: boolean }[];
   publicDevice: string | null;
@@ -62,6 +118,7 @@ interface SystemInfo {
   supabaseUrl: string | null;
   supabaseKeySet: boolean;
   lanUrls: string[];
+  hostUrl?: string;
 }
 
 function SizeSlider(props: {
@@ -468,6 +525,8 @@ export function SettingsPanel(props: { onClose: () => void }) {
           </Show>
           </Show>
         </div>
+
+        <ObsSection lanUrls={info()?.lanUrls ?? []} hostUrl={info()?.hostUrl} />
 
         <div style={{ display: 'flex', 'flex-direction': 'column', gap: '8px', 'border-top': '1px solid #2B2724', 'padding-top': '12px' }}>
           <span style={{ 'font-size': '13px', 'font-weight': '700', 'letter-spacing': '1.5px', color: '#A39B90' }}>ACCESO DESDE LA RED</span>

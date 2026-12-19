@@ -184,6 +184,8 @@ public sealed class AppServer : IAsyncDisposable
             supabaseUrl = auth.GetSupabase?.Invoke().Url,
             supabaseKeySet = auth.GetSupabase?.Invoke().KeySet ?? false,
             lanUrls = LanUrls(context.Request.Host.Port ?? 80),
+            // por nombre de la compu: sigue andando aunque el router le cambie la IP en la misma red
+            hostUrl = $"http://{Environment.MachineName.ToLowerInvariant()}:{context.Request.Host.Port ?? 80}",
         });
 
         if (auth.GetDisplayAssignment is not null && auth.SetDisplayAssignment is not null)

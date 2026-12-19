@@ -78,6 +78,38 @@ test('las vistas previas del editor de canciones muestran el fondo en uso', asyn
   await api('projection/background', { mediaId: null });
 });
 
+test('la salida OBS con fondo muestra el fondo en uso y sin fondo no', async ({ page }) => {
+  await uploadFile(`e2e-${Date.now()}.png`, 'image/png', makePng());
+  const list = async () => (await (await fetch(`${base}/api/media?kind=image`)).json()) as { id: string; status: string }[];
+  await expect.poll(async () => (await list()).some((m) => m.status === 'ready'), { timeout: 20_000 }).toBe(true);
+  await api('projection/background', { mediaId: (await list()).find((m) => m.status === 'ready')!.id });
+
+  await page.goto('/output/obs');
+  await expect(page.locator('[data-background]')).toHaveAttribute('src', /\/media\/.+\.webp/);
+  await page.goto('/output/obs?fondo=no');
+  await expect(page.locator('[data-page="obs"]')).toBeVisible();
+  await expect(page.locator('[data-background]')).toHaveCount(0);
+  await api('projection/background', { mediaId: null });
+});
+
+test('el video de fondo en la salida OBS va sin sonido y sigue la posición del proyector', async ({ page }) => {
+  const list = (await (await fetch(`${base}/api/media?kind=video`)).json()) as { id: string; status: string }[];
+  const ready = list.find((m) => m.status === 'ready');
+  test.skip(!ready, 'sin video listo en la base de e2e');
+  await api('projection/background', { mediaId: ready!.id });
+  await page.goto('/output/obs');
+  const video = page.locator('video[data-background]');
+  await expect(video).toHaveCount(1);
+  expect(await video.evaluate((v: HTMLVideoElement) => v.muted)).toBe(true);
+  // el proyector informa su posición: la salida OBS salta ahí si se desfasó
+  await video.evaluate((v: HTMLVideoElement) => new Promise((r) => (v.readyState >= 1 ? r(null) : v.addEventListener('loadedmetadata', () => r(null), { once: true }))));
+  const duration = await video.evaluate((v: HTMLVideoElement) => v.duration);
+  const target = Math.min(1.5, duration / 2);
+  await api('projection/video-position', { time: target, duration });
+  await expect.poll(() => video.evaluate((v: HTMLVideoElement, t) => Math.abs(v.currentTime - t) < 0.6, target)).toBe(true);
+  await api('projection/background', { mediaId: null });
+});
+
 test('subir una imagen la optimiza y sirve como fondo', async ({ page }) => {
   await uploadFile(`e2e-${Date.now()}.png`, 'image/png', makePng());
 

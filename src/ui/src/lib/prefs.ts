@@ -89,3 +89,6 @@ export const [editorLyricsWidth, setEditorLyricsWidth] = persisted('renuevo-edit
 // Lista de diapositivas: grupos POWERPOINT y HTML contraíbles (1 = abierto)
 export const [pptxGroupOpen, setPptxGroupOpen] = persisted('renuevo-pptx-group-open', 1);
 export const [htmlGroupOpen, setHtmlGroupOpen] = persisted('renuevo-html-group-open', 1);
+
+// Ajustes: sección Transmisión (OBS), contraída al empezar (1 = abierta)
+export const [settingsObsOpen, setSettingsObsOpen] = persisted('renuevo-settings-obs-open', 0);

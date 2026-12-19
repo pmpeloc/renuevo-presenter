@@ -110,6 +110,67 @@ test('el escenario ignora pantalla negra', async ({ page }) => {
   await expect(page.locator('[data-current]')).toContainText('Sublime gracia del Señor');
 });
 
+// Salida para OBS (fuente «Navegador»): la misma que la pública, al mismo tiempo que el proyector.
+test('salida OBS sin fondo: transparente, solo la letra; pantalla negra no deja un rectángulo negro', async ({ page }) => {
+  await page.goto('/output/obs?fondo=no');
+  await expect(page.getByText('Sublime gracia del Señor')).toBeVisible();
+  expect(await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
+  expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
+  expect(await page.locator('[data-page="obs"]').evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
+  await page.screenshot({ path: 'test-results/obs-sin-fondo.png', omitBackground: true });
+  await api('black', { on: true });
+  await expect(page.getByText('Sublime gracia del Señor')).toBeHidden();
+  await expect(page.locator('[data-black]')).toHaveCount(0);
+});
+
+test('salida OBS con fondo: igual que la pública', async ({ page }) => {
+  await page.goto('/output/obs');
+  await expect(page.getByText('Sublime gracia del Señor')).toBeVisible();
+  expect(await page.locator('[data-page="obs"]').evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(0, 0, 0)');
+  await api('black', { on: true });
+  await expect(page.locator('[data-black]')).toBeVisible();
+});
+
+test('salida OBS desde otra compu: el código va en la dirección y entra sola', async ({ page }) => {
+  // simula ser otra compu de la red: el servidor todavía no la deja pasar
+  let allowed = false;
+  let sent = '';
+  await page.route('**/api/system/info', (route) => (allowed ? route.continue() : route.fulfill({ status: 401 })));
+  await page.route('**/api/auth', async (route) => {
+    sent = (route.request().postDataJSON() as { code: string }).code;
+    allowed = true;
+    await route.fulfill({ status: 200 });
+  });
+  await page.goto('/output/obs?fondo=no&codigo=renuevo');
+  await expect(page.getByText('Sublime gracia del Señor')).toBeVisible();
+  expect(sent).toBe('renuevo');
+  await expect(page.locator('[data-access-form]')).toHaveCount(0);
+});
+
+test('la salida OBS se recarga sola cuando la app se actualiza', async ({ page }) => {
+  let version = '0.1.0';
+  await page.route('**/api/system/info', (route) => route.fulfill({ json: { version } }));
+  await page.clock.install();
+  await page.goto('/output/obs');
+  await expect(page.getByText('Sublime gracia del Señor')).toBeVisible();
+  await page.evaluate(() => ((window as unknown as { marker: number }).marker = 1));
+  version = '0.1.1';
+  await page.clock.runFor(16_000);
+  await expect.poll(() => page.evaluate(() => (window as unknown as { marker?: number }).marker)).toBeUndefined();
+  await expect(page.getByText('Sublime gracia del Señor')).toBeVisible();
+});
+
+test('latencia operador → salida OBS', async ({ page }) => {
+  await page.goto('/output/obs?fondo=no');
+  await expect(page.getByText('Sublime gracia del Señor')).toBeVisible();
+  const start = Date.now();
+  await api('next');
+  await expect(page.getByText('Fui ciego mas hoy veo yo')).toBeVisible();
+  const elapsed = Date.now() - start;
+  console.log(`latencia API→OBS: ${elapsed} ms`);
+  expect(elapsed).toBeLessThan(250);
+});
+
 test('latencia operador → salida', async ({ page }) => {
   await page.goto('/output/public');
   await expect(page.getByText('Sublime gracia del Señor')).toBeVisible();

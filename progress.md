@@ -915,3 +915,19 @@ Igualdad / Juana Manso).
   vez que se abre.
 - Suite: dotnet 156/156, vitest 47/47, Playwright 95/95 y `git diff --check`
   limpio.
+
+## Ícono nuevo de la familia Renuevo (2026-12-19)
+
+- Presenter adopta el sello de la familia Renuevo (dirección E «Síntesis»,
+  lienzo https://claude.ai/artifact/WGpQUkx3qVSuHaESXZBNG4): cuadrado con la
+  esquina superior derecha en punta, naranja `#FF6A2B`, con tres líneas de
+  letra blancas. Reemplaza la «R» negra sobre naranja.
+- Fuente: `src/ui/public/brand/presenter-mark.svg` y `presenter-maskable.svg`.
+  De ahí salen `src/host/app.ico` (16–256 px, sello con fondo transparente,
+  trazo más grueso en 20 y 32 px), el favicon, `icon-192/512` y
+  `apple-touch-icon` (naranja a sangre, como Music) y `maskable-512`. Los PNG
+  se generaron con sharp (prestado de renuevo-music, sin dependencia nueva).
+- Splash: dibuja el sello con GDI+ (`PresenterMark`); test
+  `PresenterMarkTests` (esquina en punta y escala). Manifest: `short_name`
+  «Presenter» e ícono maskable.
+- Suite: dotnet 158/158, vitest 47/47 y `git diff --check` limpio.

@@ -73,6 +73,10 @@ test('en el editor se selecciona una palabra y se le da negrita y color; la vist
   const lyrics = page.locator('[data-lyrics-input]');
   await lyrics.fill('Santo es el Señor');
 
+  // el formato está tras el botón de arriba a la derecha y se despliega hacia abajo
+  await expect(page.locator('[data-format-bar]')).toHaveCount(0);
+  await page.locator('[data-format-menu-btn]').click();
+  await expect(page.locator('[data-format-bar]')).toBeVisible();
   // seleccionar "Santo" y aplicar negrita + amarillo
   await lyrics.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(0, 5));
   await page.locator('[data-format="b"]').click();

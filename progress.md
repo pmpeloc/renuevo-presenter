@@ -931,3 +931,41 @@ Igualdad / Juana Manso).
   `PresenterMarkTests` (esquina en punta y escala). Manifest: `short_name`
   «Presenter» e ícono maskable.
 - Suite: dotnet 158/158, vitest 47/47 y `git diff --check` limpio.
+
+## Editor de canciones, Diapositivas, barra de medios y videos borrados que volvían (2026-12-19)
+
+- **Editor de canciones**: el título ocupa la mitad de la fila y es un poco más
+  bajo (48 → 42 px). Negrita, cursiva, subrayado, colores, tamaño y «Quitar
+  formato» pasaron a un botón «Formato ▾» arriba a la derecha que se
+  despliega hacia abajo (se cierra tocando afuera o con Esc). El cuadro de la
+  letra arranca más angosto (460 px) y su ancho se cambia arrastrando una
+  manija naranja que aparece solo con «↔ Ancho de la letra» (abajo a la
+  izquierda) prendido; se recuerda por compu.
+- **Vista previa del editor con el fondo en uso**: cada cuadro muestra el
+  fondo que está al aire. De un video se usa su miniatura fija (una sola
+  imagen para todos los cuadros); un video en movimiento por cuadro gastaría
+  mucho en la netbook.
+- **Diapositivas**: «+ PowerPoint» y «+ HTML (carpeta)» son naranjas con
+  letras negras, como EN VIVO. Los grupos POWERPOINT y HTML se contraen y
+  expanden con su flecha (muestran la cantidad) y se recuerda.
+- **Barra de medios**: Tamaño quedó al lado de Imágenes (separado), + Agregar
+  donde estaba Tamaño. El texto «o arrastrá archivos acá» pasó abajo, con los
+  medios; al arrastrar archivos los medios se ocultan y «Soltá los archivos
+  acá» queda en el medio.
+- **Videos borrados que volvían a aparecer** (causa raíz): al eliminar se
+  borraban los archivos uno por uno y recién al final se marcaba como
+  eliminado. Si un archivo seguía abierto (el fondo recién usado, que la
+  salida o la vista previa todavía leían) el borrado se cortaba a la mitad:
+  el video quedaba vivo, a veces sin miniatura. Ahora primero queda la
+  lápida (no vuelve nunca, ni por la sync) y después se borra lo que se
+  pueda; lo trabado se limpia al abrir la app (`MediaFiles.SweepRemoved`) o
+  cuando termina la conversión. Lo que está «Optimizando» también se puede
+  eliminar (FFmpeg termina en prioridad baja y su salida se descarta). Tests
+  `Delete_WithAFileStillOpen_HidesTheMediaForGood`,
+  `Delete_WhileOptimizing_HidesTheMedia`,
+  `SweepRemoved_DeletesOnlyTheFilesOfRemovedMedia` y
+  `MediaDeletedWhileConverting_ItsFilesAreCleanedAndItStaysHidden` (RED → GREEN).
+- Suite: dotnet 162/162, vitest 47/47, Playwright 100/100 y `git diff --check`
+  limpio.
+- Pendiente (sigue después de esta entrega): NDI / salida para OBS, solo
+  consultado; sin decidir.

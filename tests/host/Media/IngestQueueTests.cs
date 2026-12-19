@@ -45,6 +45,23 @@ public class IngestQueueTests : IDisposable
     }
 
     [Fact]
+    public async Task MediaDeletedWhileConverting_ItsFilesAreCleanedAndItStaysHidden()
+    {
+        var media = _store.Create("h1", "video", "a.mp4");
+        var cleaned = new List<string>();
+        var queue = new IngestQueue(_store, m =>
+        {
+            _store.Remove(m.Id); // el operador lo eliminó mientras FFmpeg trabajaba
+            return Task.FromResult($"{m.Hash}.out");
+        }, onRemoved: m => cleaned.Add(m.Hash));
+
+        await queue.ProcessPendingAsync();
+
+        Assert.Equal(["h1"], cleaned); // lo que FFmpeg terminó de escribir no queda suelto
+        Assert.Null(_store.Get(media.Id));
+    }
+
+    [Fact]
     public async Task ConversionError_MarksErrorAndContinues()
     {
         var bad = _store.Create("malo", "video", "a.mp4");

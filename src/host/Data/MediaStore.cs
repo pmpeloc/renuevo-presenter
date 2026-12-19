@@ -126,6 +126,19 @@ public sealed class MediaStore(Database db)
         Changed?.Invoke(id);
     }
 
+    /// <summary>Hashes de lo eliminado en esta compu (para limpiar archivos que quedaron trabados).</summary>
+    public IReadOnlyList<string> ListRemovedHashes()
+    {
+        using var command = db.Command("SELECT hash FROM media WHERE removed = 1");
+        using var reader = command.ExecuteReader();
+        var results = new List<string>();
+        while (reader.Read())
+        {
+            results.Add(reader.GetString(0));
+        }
+        return results;
+    }
+
     /// <summary>El operador volvió a subir un archivo eliminado: vuelve a la cola de optimización.</summary>
     public void Revive(string id)
     {

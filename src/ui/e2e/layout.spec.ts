@@ -272,3 +272,88 @@ test('Ajustes: secciones que se contraen, QR grande con código y sync cerrados,
   await expect(page.locator('[data-shortcuts-panel]')).toHaveCount(0);
   await expect(page.locator('[data-settings-panel]')).toBeVisible();
 });
+
+// Pedido del dueño (2026-12-19): título a la mitad y más bajo, formato en un botón que se
+// despliega hacia abajo y ancho de la letra que se ajusta solo con el botón de abajo prendido.
+test('editor de canciones: título a la mitad, formato desplegable y ancho de la letra ajustable', async ({ page }) => {
+  await page.goto('/operator');
+  await page.evaluate(() => localStorage.removeItem('renuevo-editor-lyrics-width'));
+  await page.reload();
+  await page.locator('[data-new-song]').click();
+  const editor = await box(page.locator('[data-song-editor]'));
+  const title = await box(page.locator('[data-title-input]'));
+  expect(title.height).toBeLessThan(46);
+  expect(title.width).toBeLessThan(editor.width * 0.55);
+  // el formato vive arriba a la derecha, en la misma fila del título
+  const menu = await box(page.locator('[data-format-menu-btn]'));
+  expect(menu.x).toBeGreaterThan(title.x + title.width);
+  expect(Math.abs(menu.y + menu.height / 2 - (title.y + title.height / 2))).toBeLessThan(4);
+  await page.locator('[data-format-menu-btn]').click();
+  const bar = await box(page.locator('[data-format-bar]'));
+  expect(bar.y).toBeGreaterThan(menu.y + menu.height - 1); // se abre hacia abajo
+  await page.locator('[data-lyrics-input]').click(); // tocar afuera lo cierra
+  await expect(page.locator('[data-format-bar]')).toHaveCount(0);
+
+  // el cuadro de la letra es más angosto que antes (la mitad) y no se arrastra sin el botón
+  const lyrics = page.locator('[data-lyrics-input]');
+  const before = await box(lyrics);
+  expect(before.width).toBeLessThan(editor.width / 2 - 30);
+  await expect(page.locator('[data-lyrics-resize]')).toHaveCount(0);
+  await page.locator('[data-lyrics-width-btn]').click();
+  await drag(page, page.locator('[data-lyrics-resize]'), { x: before.x + before.width - 100 });
+  expect((await box(lyrics)).width).toBeLessThan(before.width - 80);
+  const narrowed = (await box(lyrics)).width;
+  await page.locator('[data-lyrics-width-btn]').click();
+  await expect(page.locator('[data-lyrics-resize]')).toHaveCount(0);
+  await page.screenshot({ path: 'test-results/song-editor.png' });
+  await page.locator('[data-cancel-btn]').click();
+  // se recuerda
+  await page.locator('[data-new-song]').click();
+  expect(Math.abs((await box(lyrics)).width - narrowed)).toBeLessThan(4);
+  await page.locator('[data-cancel-btn]').click();
+  await page.evaluate(() => localStorage.removeItem('renuevo-editor-lyrics-width'));
+});
+
+test('los botones de agregar PowerPoint y HTML son naranjas con letras negras', async ({ page }) => {
+  await page.goto('/operator');
+  await page.locator('[data-left-list="slides"]').click();
+  for (const selector of ['[data-add-pptx]', '[data-add-deck]']) {
+    await expect(page.locator(selector)).toHaveCSS('background-color', 'rgb(255, 106, 26)');
+    await expect(page.locator(selector)).toHaveCSS('color', 'rgb(19, 17, 16)');
+  }
+  await page.locator('[data-left-list="songs"]').click();
+});
+
+test('barra de medios: Tamaño junto a las pestañas, Agregar lejos del borde y sin el texto de arrastrar', async ({ page }) => {
+  await page.goto('/operator');
+  const images = await box(page.locator('[data-media-tab="image"]'));
+  const size = await box(page.locator('[data-media-size]'));
+  const add = await box(page.locator('[data-media-add]'));
+  const panel = await box(page.locator('[data-media-panel]'));
+  expect(size.x - (images.x + images.width)).toBeGreaterThan(20); // separado, no pegado
+  expect(size.x - (images.x + images.width)).toBeLessThan(140);
+  expect(add.x).toBeGreaterThan(size.x + size.width);
+  expect(panel.x + panel.width - (add.x + add.width)).toBeGreaterThan(150); // ya no pegado a la derecha
+  await expect(page.locator('[data-media-panel]').getByText('o arrastrá archivos acá')).toHaveCount(0);
+});
+
+test('al arrastrar archivos sobre los medios, se ocultan y el aviso queda en el medio', async ({ page }) => {
+  await page.goto('/operator');
+  const grid = page.locator('[data-media-grid]');
+  const files = await page.evaluateHandle(() => {
+    const transfer = new DataTransfer();
+    transfer.items.add(new File(['x'], 'nada.txt', { type: 'text/plain' }));
+    return transfer;
+  });
+  await grid.dispatchEvent('dragover', { dataTransfer: files });
+  const hint = page.locator('[data-media-drop-hint]');
+  await expect(hint).toBeVisible();
+  await expect(grid).toHaveCSS('visibility', 'hidden');
+  const h = await box(hint);
+  const g = await box(grid);
+  expect(Math.abs(h.x + h.width / 2 - (g.x + g.width / 2))).toBeLessThan(20);
+  await page.screenshot({ path: 'test-results/media-drop.png' });
+  await page.locator('[data-media-panel]').dispatchEvent('dragleave');
+  await expect(hint).toHaveCount(0);
+  await expect(grid).toHaveCSS('visibility', 'visible');
+});

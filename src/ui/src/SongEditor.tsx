@@ -1,6 +1,8 @@
 import { For, Show, createMemo, createResource, createSignal, onCleanup, onMount } from 'solid-js';
 import { SlideView } from './SlideView';
 import { post } from './lib/api';
+import { dragHandle } from './lib/drag';
+import { editorLyricsWidth, setEditorLyricsWidth } from './lib/prefs';
 import { TEXT_COLORS, applyTag, clearFormat, type Edit } from './lib/richText';
 import { splitSlides } from './lib/slides';
 import { projectionState, type DisplaySettings } from './lib/state';
@@ -18,6 +20,15 @@ const previewDisplay = (): DisplaySettings => ({
   underline: projectionState()?.display.underline,
 });
 
+// Fondo que está en uso: cada cuadro de la vista previa lo muestra detrás de la letra, para ver
+// cómo va a quedar. De un video se usa su miniatura fija: una sola imagen, que el navegador
+// decodifica una vez para todos los cuadros (un video por cuadro sí gastaría mucho).
+const previewBackground = (): string | null => {
+  const state = projectionState();
+  if (!state?.backgroundUrl) return null;
+  return state.backgroundKind === 'video' ? state.backgroundUrl.replace(/\.mp4$/, '.jpg') : state.backgroundUrl;
+};
+
 const formatButton = { width: '34px', height: '32px', 'border-radius': '8px', background: '#131110', border: '1px solid #38332E', color: '#F4F1EC', 'font-size': '15px', cursor: 'pointer', 'font-family': 'inherit' };
 const formatButtonWide = { ...formatButton, width: 'auto', padding: '0 12px', 'font-size': '13px', color: '#C9C2B8' };
 
@@ -34,6 +45,27 @@ export function SongEditor(props: { songId?: string; onClose: (saved: boolean) =
   const [lyrics, setLyrics] = createSignal<string | null>(null);
   const [confirmDelete, setConfirmDelete] = createSignal(false);
   const [saving, setSaving] = createSignal(false);
+  // Formato: un botón arriba a la derecha que despliega los controles hacia abajo
+  const [formatOpen, setFormatOpen] = createSignal(false);
+  // Ancho del cuadro de la letra: se ajusta arrastrando solo con el botón de abajo prendido
+  const [resizing, setResizing] = createSignal(false);
+  const lyricsResize = dragHandle({ axis: 'x', get: editorLyricsWidth, set: (v) => setEditorLyricsWidth(Math.round(Math.min(800, Math.max(260, v)))) });
+  let formatMenu: HTMLDivElement | undefined;
+  const closeFormatOnOutside = (event: PointerEvent) => {
+    if (formatOpen() && formatMenu && !formatMenu.contains(event.target as Node)) setFormatOpen(false);
+  };
+  const closeFormatOnEscape = (event: KeyboardEvent) => {
+    if (event.key === 'Escape' && formatOpen()) {
+      event.stopPropagation();
+      setFormatOpen(false);
+    }
+  };
+  document.addEventListener('pointerdown', closeFormatOnOutside, true);
+  document.addEventListener('keydown', closeFormatOnEscape, true);
+  onCleanup(() => {
+    document.removeEventListener('pointerdown', closeFormatOnOutside, true);
+    document.removeEventListener('keydown', closeFormatOnEscape, true);
+  });
 
   const currentTitle = () => title() ?? song()?.title ?? '';
   const currentLyrics = () => lyrics() ?? song()?.lyrics ?? '';
@@ -98,8 +130,8 @@ export function SongEditor(props: { songId?: string; onClose: (saved: boolean) =
     // el contenido, y una canción larga empujaba la ventana fuera de la pantalla (sin Guardar a la vista)
     <div style={{ position: 'fixed', inset: '0', background: 'rgba(0,0,0,0.6)', 'z-index': '50', display: 'flex', 'align-items': 'center', 'justify-content': 'center' }}>
       <style>{`
-        .editor-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; flex: 1; min-height: 0; }
-        @media (max-width: 800px) { .editor-grid { grid-template-columns: 1fr; overflow-y: auto; } }
+        .editor-grid { display: grid; grid-template-columns: min(var(--lyrics-width), 60%) 16px minmax(0, 1fr); flex: 1; min-height: 0; }
+        @media (max-width: 800px) { .editor-grid { grid-template-columns: 1fr; gap: 16px; overflow-y: auto; } .editor-grip { display: none !important; } }
       `}</style>
       <div
         data-song-editor
@@ -125,8 +157,10 @@ export function SongEditor(props: { songId?: string; onClose: (saved: boolean) =
             value={currentTitle()}
             onInput={(e) => setTitle(e.currentTarget.value)}
             style={{
-              flex: '1',
-              height: '48px',
+              // la mitad del ancho y un poco más baja: el resto de la fila es para el formato
+              flex: '0 1 50%',
+              'min-width': '0',
+              height: '42px',
               background: '#131110',
               border: '1px solid #38332E',
               'border-radius': '10px',
@@ -137,33 +171,25 @@ export function SongEditor(props: { songId?: string; onClose: (saved: boolean) =
               'font-family': 'inherit',
             }}
           />
-          <Show when={props.songId}>
+          <div style={{ flex: '1' }}></div>
+          {/* los controles de formato se despliegan hacia abajo desde este botón */}
+          <div ref={formatMenu} style={{ position: 'relative', 'flex-shrink': '0' }}>
             <button
-              data-delete-btn
-              onClick={() => void remove()}
-              style={{
-                height: '44px',
-                padding: '0 16px',
-                background: confirmDelete() ? '#B3261E' : 'transparent',
-                border: '1px solid #B3261E',
-                'border-radius': '10px',
-                color: confirmDelete() ? '#FFFFFF' : '#E28B86',
-                'font-size': '14px',
-                'font-weight': '600',
-                cursor: 'pointer',
-                'font-family': 'inherit',
-              }}
+              data-format-menu-btn
+              aria-expanded={formatOpen()}
+              title="Negrita, cursiva, subrayado, color y tamaño de lo seleccionado"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => setFormatOpen(!formatOpen())}
+              style={{ height: '42px', padding: '0 14px', background: formatOpen() ? '#FF6A1A' : '#131110', border: formatOpen() ? '1px solid #FF6A1A' : '1px solid #38332E', 'border-radius': '10px', color: formatOpen() ? '#131110' : '#F4F1EC', 'font-size': '14px', 'font-weight': '600', cursor: 'pointer', 'font-family': 'inherit', display: 'flex', 'align-items': 'center', gap: '8px' }}
             >
-              {confirmDelete() ? '¿Confirmar eliminación?' : 'Eliminar'}
+              <span><b>N</b> <i>K</i> <u>S</u></span> Formato {formatOpen() ? '▴' : '▾'}
             </button>
-          </Show>
-        </div>
-
         {/* Formato por partes, como en Word: seleccionar texto y tocar un botón (sin selección: la línea del cursor).
             mousedown cancelado: el clic en un botón no le saca la selección al cuadro de la letra */}
+        <Show when={formatOpen()}>
         <div
           data-format-bar
-          style={{ display: 'flex', 'align-items': 'center', gap: '6px', 'flex-wrap': 'wrap' }}
+          style={{ position: 'absolute', top: 'calc(100% + 6px)', right: '0', 'z-index': '5', width: 'max-content', 'max-width': 'min(560px, 80vw)', display: 'flex', 'align-items': 'center', gap: '6px', 'flex-wrap': 'wrap', padding: '10px', background: '#1B1917', border: '1px solid #38332E', 'border-radius': '10px', 'box-shadow': '0 10px 30px rgba(0,0,0,0.5)' }}
           onMouseDown={(e) => {
             if ((e.target as HTMLElement).closest('button')) e.preventDefault();
           }}
@@ -217,8 +243,31 @@ export function SongEditor(props: { songId?: string; onClose: (saved: boolean) =
             Quitar formato
           </button>
         </div>
+        </Show>
+          </div>
+          <Show when={props.songId}>
+            <button
+              data-delete-btn
+              onClick={() => void remove()}
+              style={{
+                height: '44px',
+                padding: '0 16px',
+                background: confirmDelete() ? '#B3261E' : 'transparent',
+                border: '1px solid #B3261E',
+                'border-radius': '10px',
+                color: confirmDelete() ? '#FFFFFF' : '#E28B86',
+                'font-size': '14px',
+                'font-weight': '600',
+                cursor: 'pointer',
+                'font-family': 'inherit',
+              }}
+            >
+              {confirmDelete() ? '¿Confirmar eliminación?' : 'Eliminar'}
+            </button>
+          </Show>
+        </div>
 
-        <div class="editor-grid">
+        <div class="editor-grid" style={{ '--lyrics-width': `${editorLyricsWidth()}px` }}>
           <textarea
             ref={textarea}
             data-lyrics-input
@@ -236,8 +285,22 @@ export function SongEditor(props: { songId?: string; onClose: (saved: boolean) =
               padding: '14px',
               'font-family': 'inherit',
               'min-height': '200px',
+              'min-width': '0',
             }}
           />
+          {/* manija entre la letra y la vista previa: solo se arrastra con "Ancho de la letra" prendido */}
+          <div class="editor-grip" style={{ position: 'relative' }}>
+            <Show when={resizing()}>
+              <div
+                data-lyrics-resize
+                title="Arrastrá para hacer más ancho o más angosto el cuadro de la letra"
+                {...lyricsResize}
+                style={{ position: 'absolute', top: '0', bottom: '0', left: '2px', right: '2px', cursor: 'ew-resize', 'touch-action': 'none', 'border-radius': '6px', background: 'rgba(255,106,26,0.18)', display: 'flex', 'align-items': 'center', 'justify-content': 'center' }}
+              >
+                <div style={{ width: '3px', height: '48px', 'border-radius': '2px', background: '#FF6A1A' }}></div>
+              </div>
+            </Show>
+          </div>
           <div style={{ 'overflow-y': 'auto', display: 'grid', 'grid-template-columns': 'repeat(2, minmax(0, 1fr))', 'grid-auto-rows': 'max-content', gap: '10px', 'align-content': 'start', 'min-height': '0' }}>
             <For each={slides()}>
               {(slide, index) => {
@@ -253,6 +316,9 @@ export function SongEditor(props: { songId?: string; onClose: (saved: boolean) =
                       overflow: 'hidden',
                     }}
                   >
+                    <Show when={previewBackground()}>
+                      <img data-editor-preview-bg src={previewBackground()!} alt="" draggable={false} style={{ position: 'absolute', inset: '0', width: '100%', height: '100%', 'object-fit': 'cover' }} />
+                    </Show>
                     <SlideView text={slide} rich display={previewDisplay()} />
                     <span style={{ position: 'absolute', top: '4px', left: '8px', 'font-size': '11px', color: '#6E675E' }}>{index() + 1}</span>
                     <Show when={lines > 3}>
@@ -268,6 +334,15 @@ export function SongEditor(props: { songId?: string; onClose: (saved: boolean) =
         </div>
 
         <div style={{ display: 'flex', 'justify-content': 'flex-end', gap: '10px' }}>
+          <button
+            data-lyrics-width-btn
+            aria-pressed={resizing()}
+            title="Prendelo y arrastrá la manija naranja para cambiar el ancho del cuadro de la letra"
+            onClick={() => setResizing(!resizing())}
+            style={{ height: '44px', padding: '0 16px', 'margin-right': 'auto', background: resizing() ? '#FF6A1A' : 'transparent', border: resizing() ? '1px solid #FF6A1A' : '1px solid #38332E', 'border-radius': '10px', color: resizing() ? '#131110' : '#C9C2B8', 'font-size': '14px', 'font-weight': '600', cursor: 'pointer', 'font-family': 'inherit' }}
+          >
+            {resizing() ? 'Listo' : '↔ Ancho de la letra'}
+          </button>
           <button
             data-cancel-btn
             onClick={() => props.onClose(false)}

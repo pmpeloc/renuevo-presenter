@@ -59,6 +59,25 @@ test.afterEach(async () => {
   await api('projection/display', defaultDisplay); // los ajustes quedan guardados: no dejarlos para otros tests
 });
 
+test('las vistas previas del editor de canciones muestran el fondo en uso', async ({ page }) => {
+  await uploadFile(`e2e-${Date.now()}.png`, 'image/png', makePng());
+  await page.goto('/operator');
+  await page.locator('[data-media-tab="image"]').click();
+  const thumb = page.locator('[data-media-thumb][data-status="ready"]').first();
+  await expect(thumb).toBeVisible({ timeout: 20_000 });
+  await thumb.click();
+  await expect(thumb.locator('[data-in-use]')).toBeVisible();
+
+  await page.locator('[data-new-song]').click();
+  await page.locator('[data-lyrics-input]').fill('uno\n\ndos');
+  const backgrounds = page.locator('[data-song-editor] [data-editor-preview-bg]');
+  await expect(backgrounds).toHaveCount(2);
+  await expect(backgrounds.first()).toHaveAttribute('src', /\/media\/.+\.webp/);
+  await page.screenshot({ path: 'test-results/editor-preview-bg.png' });
+  await page.locator('[data-cancel-btn]').click();
+  await api('projection/background', { mediaId: null });
+});
+
 test('subir una imagen la optimiza y sirve como fondo', async ({ page }) => {
   await uploadFile(`e2e-${Date.now()}.png`, 'image/png', makePng());
 

@@ -82,3 +82,10 @@ export const [foldersWidth, setFoldersWidth] = persisted('renuevo-folders-width'
 export const [foldersOpen, setFoldersOpen] = persisted('renuevo-folders-open', 1);
 export const [clockWidth, setClockWidth] = persisted('renuevo-clock-width', 220);
 export const [clockOpen, setClockOpen] = persisted('renuevo-clock-open', 1);
+
+// Editor de canciones: ancho en px del cuadro de la letra (se cambia con "Ancho de la letra")
+export const [editorLyricsWidth, setEditorLyricsWidth] = persisted('renuevo-editor-lyrics-width', 460);
+
+// Lista de diapositivas: grupos POWERPOINT y HTML contraíbles (1 = abierto)
+export const [pptxGroupOpen, setPptxGroupOpen] = persisted('renuevo-pptx-group-open', 1);
+export const [htmlGroupOpen, setHtmlGroupOpen] = persisted('renuevo-html-group-open', 1);

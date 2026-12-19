@@ -243,6 +243,13 @@ test('una presentación HTML guardada se borra desde Diapositivas, pero no mient
   await expect(page.locator('[data-presentation-group="html"]')).toHaveText('HTML');
   const row = page.locator('[data-presentation="html"]', { hasText: 'Deck E2E' });
   await expect(row).toHaveCount(1);
+  // la lista HTML se contrae y se expande como las secciones de Ajustes, y se recuerda
+  await page.locator('[data-presentation-toggle="html"]').click();
+  await expect(row).toHaveCount(0);
+  await page.reload();
+  await expect(row).toHaveCount(0);
+  await page.locator('[data-presentation-toggle="html"]').click();
+  await expect(row).toHaveCount(1);
   const remove = row.locator('[data-delete-presentation]');
 
   // al aire: avisa y no la borra

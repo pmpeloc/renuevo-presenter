@@ -86,6 +86,56 @@ public class MediaApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Delete_WithAFileStillOpen_HidesTheMediaForGood()
+    {
+        // el video recién usado de fondo puede seguir abierto (la salida o la vista previa lo
+        // estaban leyendo): antes el borrado se cortaba a la mitad y el video volvía a aparecer
+        var media = ReadyVideo();
+        var video = Path.Combine(_mediaDir, $"{Hash}.mp4");
+        await using (new FileStream(video, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            var response = await _client.DeleteAsync(Url($"/api/media/{media.Id}"));
+
+            response.EnsureSuccessStatusCode();
+            Assert.Equal(0, (await GetJson("/api/media?kind=video")).GetArrayLength());
+        }
+        Assert.True(File.Exists(video)); // quedó trabado: se limpia después
+
+        MediaFiles.SweepRemoved(_store, _mediaDir);
+
+        Assert.False(File.Exists(video));
+        Assert.Equal(0, (await GetJson("/api/media?kind=video")).GetArrayLength());
+    }
+
+    [Fact]
+    public async Task Delete_WhileOptimizing_HidesTheMedia()
+    {
+        var media = _store.Create(Hash, "video", "fondo.mp4");
+        _store.SetProcessing(media.Id);
+
+        var response = await _client.DeleteAsync(Url($"/api/media/{media.Id}"));
+
+        response.EnsureSuccessStatusCode();
+        Assert.Equal(0, (await GetJson("/api/media?kind=video")).GetArrayLength());
+    }
+
+    [Fact]
+    public void SweepRemoved_DeletesOnlyTheFilesOfRemovedMedia()
+    {
+        const string Kept = "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210";
+        var removed = ReadyVideo();
+        _store.Remove(removed.Id);
+        var kept = _store.Create(Kept, "video", "otro.mp4");
+        _store.SetReady(kept.Id, $"{Kept}.mp4");
+        File.WriteAllText(Path.Combine(_mediaDir, $"{Kept}.mp4"), "video");
+
+        MediaFiles.SweepRemoved(_store, _mediaDir);
+
+        Assert.Empty(Directory.GetFiles(_mediaDir, $"{Hash}.*"));
+        Assert.True(File.Exists(Path.Combine(_mediaDir, $"{Kept}.mp4")));
+    }
+
+    [Fact]
     public async Task Delete_MediaOnAir_IsRejected()
     {
         var media = ReadyVideo();

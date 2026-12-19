@@ -723,6 +723,7 @@ public sealed class AppServer : IAsyncDisposable
         }
 
         Directory.CreateDirectory(media.MediaDir);
+        Media.MediaFiles.SweepRemoved(media.Store, media.MediaDir);
         app.UseStaticFiles(new StaticFileOptions
         {
             RequestPath = "/media",
@@ -789,6 +790,9 @@ public sealed class AppServer : IAsyncDisposable
 
         // Eliminar: solo en esta computadora. La nube y la otra compu no se tocan;
         // la fila queda como lápida para que la sync no lo vuelva a descargar.
+        // Primero la lápida y después los archivos: si uno sigue abierto (el fondo recién usado,
+        // FFmpeg optimizándolo) el medio igual desaparece para siempre y el archivo se limpia
+        // después. Antes el borrado se cortaba a la mitad y el video volvía a aparecer.
         app.MapDelete("/api/media/{id}", (string id) =>
         {
             var record = media.Store.Get(id);
@@ -796,28 +800,13 @@ public sealed class AppServer : IAsyncDisposable
             {
                 return Results.NotFound();
             }
-            // nada de lo que está al aire se borra; tampoco lo que FFmpeg está escribiendo
-            if (record.Status == "processing"
-                || (record.File is not null && projection.State.BackgroundUrl == $"/media/{record.File}"))
+            // nada de lo que está al aire se borra
+            if (record.File is not null && projection.State.BackgroundUrl == $"/media/{record.File}")
             {
                 return Results.Conflict("media in use");
             }
-            // el hash puede venir de la nube: solo hex, así el patrón no sale de la carpeta de medios
-            if (record.Hash.All(char.IsAsciiHexDigit))
-            {
-                try
-                {
-                    foreach (var path in Directory.GetFiles(media.MediaDir, $"{record.Hash}.*"))
-                    {
-                        File.Delete(path);
-                    }
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                {
-                    return Results.Conflict("media file in use");
-                }
-            }
             media.Store.Remove(id);
+            Media.MediaFiles.Delete(media.MediaDir, record.Hash);
             return Results.Ok();
         });
 

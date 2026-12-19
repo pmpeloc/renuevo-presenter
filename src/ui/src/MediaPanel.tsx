@@ -150,7 +150,7 @@ export function MediaPanel() {
   };
   const removeMedia = async (media: MediaRecord) => {
     const response = await send('DELETE', media.id);
-    if (response.status === 409) window.alert('No se puede eliminar: está en uso o se está optimizando.');
+    if (response.status === 409) window.alert('No se puede eliminar: está en uso como fondo.');
   };
 
   const upload = async (files: FileList | File[]) => {
@@ -216,7 +216,9 @@ export function MediaPanel() {
         // solo archivos de afuera: arrastrar una miniatura a una carpeta no es una subida
         if (!dragMedia() && e.dataTransfer?.types.includes('Files')) setDragging(true);
       }}
-      onDragLeave={() => setDragging(false)}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false);
+      }}
       onDrop={(e) => {
         e.preventDefault();
         setDragging(false);
@@ -287,8 +289,7 @@ export function MediaPanel() {
             </button>
           )}
         </For>
-        <div style={{ flex: '1' }}></div>
-        <div style={{ display: 'flex', 'align-items': 'center', gap: '8px', 'margin-right': '14px' }} title="Tamaño de las miniaturas">
+        <div style={{ display: 'flex', 'align-items': 'center', gap: '8px', 'margin-left': '28px' }} title="Tamaño de las miniaturas">
           <span style={{ 'font-size': '12px', color: '#6E675E' }}>Tamaño</span>
           <input
             data-media-size
@@ -301,7 +302,7 @@ export function MediaPanel() {
             style={{ width: '100px', 'accent-color': '#FF6A1A' }}
           />
         </div>
-        <span style={{ 'font-size': '13px', color: '#6E675E', 'margin-right': '12px' }}>o arrastrá archivos acá</span>
+        <div style={{ flex: '1' }}></div>
         <button
           data-media-add
           onClick={() => fileInput.click()}
@@ -309,6 +310,8 @@ export function MediaPanel() {
         >
           + Agregar
         </button>
+        {/* lo que antes ocupaban Tamaño y el texto de arrastrar: Agregar no queda pegado al borde */}
+        <div style={{ flex: '0 1 220px' }}></div>
         <input
           ref={fileInput}
           type="file"
@@ -412,10 +415,19 @@ export function MediaPanel() {
         </div>
 
         {/* Medios: de arriba hacia abajo */}
-        <div data-media-grid style={{ flex: '1', 'min-width': '0', display: 'flex', 'flex-wrap': 'wrap', 'align-content': 'flex-start', gap: '12px', padding: '4px 16px 14px 16px', 'overflow-y': 'auto', 'overflow-x': 'hidden' }}>
+        <div style={{ flex: '1', 'min-width': '0', position: 'relative', display: 'flex' }}>
+        <Show when={dragging()}>
+          <div
+            data-media-drop-hint
+            style={{ position: 'absolute', inset: '4px 16px 14px 16px', display: 'flex', 'align-items': 'center', 'justify-content': 'center', border: '2px dashed #FF6A1A', 'border-radius': '12px', background: 'rgba(255,106,26,0.08)', color: '#FFB98C', 'font-size': '18px', 'font-weight': '700', 'pointer-events': 'none', 'z-index': '3' }}
+          >
+            Soltá los archivos acá
+          </div>
+        </Show>
+        <div data-media-grid style={{ flex: '1', 'min-width': '0', display: 'flex', 'flex-wrap': 'wrap', 'align-content': 'flex-start', gap: '12px', padding: '4px 16px 14px 16px', 'overflow-y': 'auto', 'overflow-x': 'hidden', visibility: dragging() ? 'hidden' : 'visible' }}>
           <Show when={items() && visible().length === 0}>
             <span style={{ 'font-size': '13px', color: '#6E675E', padding: '10px 0' }}>
-              {folderId() === null ? 'Todavía no hay nada acá.' : 'Carpeta vacía: arrastrá acá un archivo, o una miniatura desde "Todos".'}
+              {folderId() === null ? 'Todavía no hay nada acá. Arrastrá archivos acá o tocá + Agregar.' : 'Carpeta vacía: arrastrá acá un archivo, o una miniatura desde "Todos".'}
             </span>
           </Show>
           <For each={visible()}>
@@ -472,8 +484,8 @@ export function MediaPanel() {
                     EN USO
                   </span>
                 </Show>
-                {/* lo que está al aire o procesándose no se elimina */}
-                <Show when={!inUse(media) && media.status !== 'processing'}>
+                {/* lo que está al aire no se elimina (lo que se está optimizando sí: la conversión se descarta) */}
+                <Show when={!inUse(media)}>
                   <button
                     data-media-delete
                     title="Eliminar de esta computadora (no se borra de la nube ni de la otra compu)"
@@ -516,6 +528,12 @@ export function MediaPanel() {
               </div>
             )}
           </For>
+          <Show when={visible().length > 0}>
+            <span data-media-drag-tip style={{ 'flex-basis': '100%', 'font-size': '12px', color: '#6E675E', 'padding-top': '2px' }}>
+              También podés arrastrar archivos acá.
+            </span>
+          </Show>
+        </div>
         </div>
 
         {/* Derecha: la hora, en su columna (se estira y se contrae igual que las carpetas) */}

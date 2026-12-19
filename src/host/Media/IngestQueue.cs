@@ -8,7 +8,8 @@ namespace RenuevoPresenter.Host.Media;
 /// </summary>
 public sealed class IngestQueue(
     MediaStore store,
-    Func<MediaRecord, Task<string>> convert) : IDisposable
+    Func<MediaRecord, Task<string>> convert,
+    Action<MediaRecord>? onRemoved = null) : IDisposable
 {
     private readonly SemaphoreSlim _signal = new(1);
     private readonly CancellationTokenSource _cts = new();
@@ -53,6 +54,11 @@ public sealed class IngestQueue(
             catch (Exception ex)
             {
                 store.SetError(media.Id, ex.Message);
+            }
+            // lo eliminaron mientras se convertía: lo que FFmpeg terminó de escribir no queda suelto
+            if (store.Get(media.Id) is null)
+            {
+                onRemoved?.Invoke(media);
             }
         }
     }

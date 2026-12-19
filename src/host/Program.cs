@@ -261,7 +261,8 @@ internal static class Program
                 var file = await converter.ConvertAsync(media, original);
                 File.Delete(original);
                 return file;
-            });
+            },
+            onRemoved: media => MediaFiles.Delete(mediaDir, media.Hash));
 
         // Los videos que bajan de la nube entran a la cola (ApplyRemote) y ahí se verifica su
         // códec una vez. Antes se volvían a revisar todos en cada arranque sin HEVC: en una

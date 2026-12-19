@@ -69,7 +69,7 @@ for (const [width, height] of [[911, 465], [962, 495], [1366, 716], [800, 420], 
     expect(editor.x).toBeGreaterThanOrEqual(0);
     expect(editor.x + editor.width).toBeLessThanOrEqual(width);
     // y sus botones quedan a la vista y se pueden tocar
-    for (const button of ['[data-save-btn]', '[data-cancel-btn]', '[data-format="b"]']) {
+    for (const button of ['[data-save-btn]', '[data-cancel-btn]', '[data-format-menu-btn]', '[data-lyrics-width-btn]']) {
       const b = await box(page.locator(button));
       expect(b.y).toBeGreaterThanOrEqual(0);
       expect(b.y + b.height).toBeLessThanOrEqual(height);

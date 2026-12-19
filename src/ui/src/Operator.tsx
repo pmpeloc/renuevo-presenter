@@ -21,8 +21,12 @@ import {
   bibleGridSize,
   gridColumns,
   gridSize,
+  htmlGroupOpen,
   leftList,
   leftWidth,
+  pptxGroupOpen,
+  setHtmlGroupOpen,
+  setPptxGroupOpen,
   rightWidth,
   serviceOpen,
   setBibleGridSize,
@@ -372,7 +376,11 @@ export function Operator() {
   });
   const smallButton = { ...button, height: '40px', padding: '0 10px', 'font-size': '13px', 'flex-shrink': '0' };
   const smallButtonMuted = { ...smallButton, color: '#A39B90' };
-  const addButton = { ...button, flex: '1', height: '38px', padding: '0 8px', border: '1px dashed #4A443D', background: 'transparent', color: '#A39B90', 'font-size': '13px' };
+  const addButton = { ...button, flex: '1', height: '38px', padding: '0 8px', border: '1px solid #FF6A1A', background: '#FF6A1A', color: '#131110', 'font-size': '13px' };
+  // grupos POWERPOINT / HTML contraíbles, como las secciones de Ajustes (se recuerda por compu)
+  const groupOpen = (kind: 'pptx' | 'html') => (kind === 'pptx' ? pptxGroupOpen() : htmlGroupOpen()) === 1;
+  const toggleGroup = (kind: 'pptx' | 'html') =>
+    kind === 'pptx' ? setPptxGroupOpen(pptxGroupOpen() ? 0 : 1) : setHtmlGroupOpen(htmlGroupOpen() ? 0 : 1);
   const serviceBase = { ...button, height: '38px', margin: '12px 10px 0 10px', 'font-size': '14px', 'font-weight': '700' };
   const serviceActive = { ...serviceBase, background: '#FF6A1A', border: '1px solid #FF6A1A', color: '#131110' };
   const serviceButton = () => (serviceOpen() ? serviceActive : serviceBase);
@@ -603,8 +611,18 @@ export function Operator() {
               <For each={[['pptx', 'POWERPOINT'], ['html', 'HTML']] as const}>
                 {([kind, label]) => (
                   <Show when={(presentations() ?? []).some((p) => p.kind === kind)}>
-                    <span data-presentation-group={kind} style={{ 'font-size': '11px', 'font-weight': '700', 'letter-spacing': '1.5px', color: '#A39B90', padding: '8px 6px 4px 6px', 'flex-shrink': '0' }}>{label}</span>
-                    <For each={(presentations() ?? []).filter((p) => p.kind === kind)}>
+                    <button
+                      data-presentation-toggle={kind}
+                      aria-expanded={groupOpen(kind)}
+                      title={groupOpen(kind) ? 'Contraer la lista' : 'Expandir la lista'}
+                      onClick={() => toggleGroup(kind)}
+                      style={{ display: 'flex', 'align-items': 'center', gap: '6px', background: 'none', border: 'none', cursor: 'pointer', 'font-family': 'inherit', padding: '8px 6px 4px 6px', 'flex-shrink': '0', 'text-align': 'left' }}
+                    >
+                      <span style={{ width: '12px', color: '#A39B90', 'font-size': '11px' }}>{groupOpen(kind) ? '▾' : '▸'}</span>
+                      <span data-presentation-group={kind} style={{ 'font-size': '11px', 'font-weight': '700', 'letter-spacing': '1.5px', color: '#A39B90' }}>{label}</span>
+                      <span style={{ 'font-size': '11px', color: '#6E675E' }}>{(presentations() ?? []).filter((p) => p.kind === kind).length}</span>
+                    </button>
+                    <For each={groupOpen(kind) ? (presentations() ?? []).filter((p) => p.kind === kind) : []}>
                       {(item) => (
                         <div
                           data-presentation={item.kind}

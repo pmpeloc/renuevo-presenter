@@ -1030,3 +1030,5 @@ Igualdad / Juana Manso).
 - Siguen después de esta: Entrega 2 (Opciones de medios: orden, alcance,
   etiquetas, Aplicar cambios; clic derecho → mover a carpeta) y Entrega 3
   (fondo predeterminado de canciones con vista previa; fondo fijo de la Biblia).
+- Publicada como **v0.1.47** (release.ps1 + GitHub con gh, verificado como latest).
+  Lo que falta de estos pedidos y las decisiones tomadas: `docs/pendientes-2026-12-20.md`.

@@ -4,6 +4,7 @@ import { SlideView } from './SlideView';
 import { Swap, TRANSITION_CSS } from './Swap';
 import { post } from './lib/api';
 import { mediaFit } from './lib/fit';
+import { loopRestartDue, videoDrift } from './lib/loop';
 import { MEDIA_TRANSITION_MS, TEXT_TRANSITION_MS } from './lib/look';
 import { presentationShown, projectionState, videoPosition, videoSeekRequest } from './lib/state';
 
@@ -50,7 +51,6 @@ export function PublicOutput(props: { obs?: boolean; withBackground?: boolean })
   });
   let videoElement: HTMLVideoElement | undefined;
   let lastReport = 0;
-  const [loopFade, setLoopFade] = createSignal(false);
   // fondo vertical (video tipo TikTok): entero, en vez de recortado
   const [fit, setFit] = createSignal<'contain' | 'cover'>('cover');
 
@@ -74,7 +74,10 @@ export function PublicOutput(props: { obs?: boolean; withBackground?: boolean })
   };
   const followVideo = (video: HTMLVideoElement) => {
     videoElement = video;
+    video.playbackRate = rate();
     const frame = () => {
+      // el corte del loop se decide por cuadro (timeupdate dispara solo ~4 veces por segundo)
+      if (loopRestartDue(video.currentTime, video.duration, loop())) video.currentTime = 0;
       paintFill(video, video.videoWidth, video.videoHeight);
       video.requestVideoFrameCallback(frame); // deja de llamarse sola cuando el video se quita
     };
@@ -92,6 +95,12 @@ export function PublicOutput(props: { obs?: boolean; withBackground?: boolean })
   // El video de fondo se repite salvo que el operador apague "Loop": entonces llega al final y
   // se queda en el último cuadro. Al volver a prenderlo, uno que ya había terminado arranca de nuevo.
   const loop = () => state()?.display.videoLoop ?? true;
+  const paused = () => state()?.display.videoPaused ?? false;
+  const rate = () => state()?.display.videoRate ?? 1;
+  createEffect(() => {
+    const value = rate();
+    if (videoElement?.isConnected) videoElement.playbackRate = value;
+  });
   createEffect(() => {
     if (loop() && videoElement?.ended) void videoElement.play();
   });
@@ -102,7 +111,7 @@ export function PublicOutput(props: { obs?: boolean; withBackground?: boolean })
   createEffect(() => {
     const video = videoElement;
     if (!video?.isConnected) return;
-    if (covered()) video.pause();
+    if (covered() || paused()) video.pause();
     else if (!video.ended || loop()) void video.play().catch(() => {});
   });
 
@@ -111,14 +120,12 @@ export function PublicOutput(props: { obs?: boolean; withBackground?: boolean })
     const position = videoPosition();
     const video = videoElement;
     if (!props.obs || !position || !video?.isConnected || !Number.isFinite(position.time)) return;
-    const drift = Math.abs(video.currentTime - position.time);
-    if (drift > 0.5 && drift < video.duration - 0.5) video.currentTime = position.time;
+    const drift = videoDrift(video.currentTime, position.time, video.duration, loop());
+    if (drift > 0.5 && position.time < video.duration) video.currentTime = position.time;
   });
 
   const onTimeUpdate = (event: Event) => {
     const video = event.currentTarget as HTMLVideoElement;
-    // fade corto antes del empalme del loop para disimular el corte del clip
-    setLoopFade(loop() && video.duration > 2 && video.duration - video.currentTime < 0.4);
     if (props.obs) return;
     const now = Date.now();
     if (now - lastReport > 500 && video.duration > 0) {
@@ -145,8 +152,7 @@ export function PublicOutput(props: { obs?: boolean; withBackground?: boolean })
                   height: '100%',
                   'object-fit': 'cover',
                   display: fit() === 'contain' ? 'block' : 'none',
-                  opacity: loopFade() ? '0' : '0.5',
-                  transition: 'opacity 0.35s ease',
+                  opacity: '0.5',
                 }}
               ></canvas>
             </Show>
@@ -182,7 +188,7 @@ export function PublicOutput(props: { obs?: boolean; withBackground?: boolean })
                     ref={followVideo}
                     data-background
                     src={background().url}
-                    autoplay={!covered()}
+                    autoplay={!covered() && !paused()}
                     loop={loop()}
                     muted={props.obs || (s().display.videoMuted ?? false)}
                     onTimeUpdate={onTimeUpdate}
@@ -193,8 +199,6 @@ export function PublicOutput(props: { obs?: boolean; withBackground?: boolean })
                       width: '100%',
                       height: '100%',
                       'object-fit': fit(),
-                      opacity: loopFade() ? '0' : '1',
-                      transition: 'opacity 0.35s ease',
                     }}
                   ></video>
                 </Show>
@@ -204,7 +208,7 @@ export function PublicOutput(props: { obs?: boolean; withBackground?: boolean })
             </Show>
             <Swap
               name="still"
-              item={!s().clear && s().slides[s().slideIndex]?.image}
+              item={showBackground() && !s().clear && s().slides[s().slideIndex]?.image}
               id={(image) => image}
               effect={s().display.mediaTransition}
               ms={MEDIA_TRANSITION_MS}
@@ -218,7 +222,7 @@ export function PublicOutput(props: { obs?: boolean; withBackground?: boolean })
                 />
               )}
             </Swap>
-            <Show when={s().itemKind === 'html' && s().itemUrl && !s().clear}>
+            <Show when={showBackground() && s().itemKind === 'html' && s().itemUrl && !s().clear}>
               <DeckFrame url={s().itemUrl!} index={s().slideIndex} />
             </Show>
             <Swap

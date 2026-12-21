@@ -373,3 +373,42 @@ test('al arrastrar archivos sobre los medios, se ocultan y el aviso queda en el 
   await expect(hint).toHaveCount(0);
   await expect(grid).toHaveCSS('visibility', 'visible');
 });
+
+// Pedido del dueño (2026-12-20): Esc cierra Ajustes y las ventanas de letras sin bajar hasta Cerrar.
+test('Esc cierra Ajustes; con Atajos encima, el primer Esc cierra solo Atajos', async ({ page }) => {
+  await page.goto('/operator');
+  await page.locator('[data-settings-btn]').click();
+  await expect(page.locator('[data-settings-panel]')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('[data-settings-panel]')).toHaveCount(0);
+
+  await page.locator('[data-settings-btn]').click();
+  await page.locator('[data-shortcuts-btn]').click();
+  await expect(page.locator('[data-shortcuts-panel]')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('[data-shortcuts-panel]')).toHaveCount(0);
+  await expect(page.locator('[data-settings-panel]')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('[data-settings-panel]')).toHaveCount(0);
+});
+
+test('Esc cierra el editor de canciones, pero con cambios sin guardar no los tira', async ({ page }) => {
+  await page.goto('/operator');
+  await page.locator('[data-new-song]').click();
+  await expect(page.locator('[data-song-editor]')).toBeVisible();
+  // el menú Formato usa Esc primero: lo cierra y el editor sigue
+  await page.locator('[data-format-menu-btn]').click();
+  await expect(page.locator('[data-format-bar]')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('[data-format-bar]')).toHaveCount(0);
+  await expect(page.locator('[data-song-editor]')).toBeVisible();
+  // con cambios sin guardar, Esc no cierra
+  await page.locator('[data-title-input]').fill('Cancion de prueba Esc');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('[data-song-editor]')).toBeVisible();
+  // sin cambios, Esc cierra
+  await page.locator('[data-title-input]').fill('');
+  await page.locator('[data-lyrics-input]').fill('');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('[data-song-editor]')).toHaveCount(0);
+});

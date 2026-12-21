@@ -132,24 +132,42 @@ internal static class Program
             })
             .GetAwaiter().GetResult();
 
-        var displays = Screen.AllScreens
-            .Select(s => new DisplayInfo(s.DeviceName, s.Bounds, s.Primary))
-            .ToList();
-        var plan = MonitorAssignment.Plan(displays, config.PublicDevice, config.StageDevice);
+        var operatorWindow = WebWindow.Operator(new Uri(uiBase, "/operator"), environment);
+        // Las salidas siguen a los monitores en caliente (conectar/desconectar); el título del operador avisa
+        // cuando falta uno. Con el monitor ausente la ventana pasa a ser chica y cerrable (ver OutputWindows).
+        const string operatorTitle = "Renuevo Presenter";
+        var outputs = new OutputWindows(
+            new Uri(uiBase, "/"),
+            environment,
+            () => (config.PublicDevice, config.StageDevice),
+            missing => operatorWindow.Text = missing.Count > 0
+                ? $"{operatorTitle} — sin monitor para: {string.Join(", ", missing)}"
+                : operatorTitle,
+            // mostrar una ventana le roba el teclado al operador: se lo devolvemos
+            () =>
+            {
+                if (operatorWindow.IsHandleCreated && operatorWindow.Visible)
+                {
+                    operatorWindow.BeginInvoke(() => operatorWindow.Activate());
+                }
+            });
+        outputs.Start();
 
         // PPTX en vivo: el slideshow real de PowerPoint se posiciona sobre el monitor público
-        // y sigue al estado (avance desde operador/remoto). Pantalla negra y Limpiar lo cierran
+        // ACTUAL y sigue al estado (avance desde operador/remoto). Pantalla negra y Limpiar lo cierran
         // (con Limpiar queda a la vista la salida pública con el fondo que estaba).
-        var publicPlacement = plan.Open.FirstOrDefault(p => p.Role == OutputRole.Public);
-        if (pptxController is not null && publicPlacement is not null)
+        // Sin monitor público no se abre el slideshow: caería sobre el monitor principal y taparía
+        // al operador; se cierra el que hubiera y la proyección sigue en la ventana chica.
+        if (pptxController is not null)
         {
             projection.Changed += state =>
             {
-                if (state.ItemKind == "pptx" && state.ItemId is { } id && !state.Black && !state.Clear && state.OutputsOn)
+                if (state.ItemKind == "pptx" && state.ItemId is { } id && !state.Black && !state.Clear && state.OutputsOn
+                    && outputs.PublicBounds is { } publicBounds)
                 {
                     var hash = id["pptx:".Length..];
                     _ = pptxController.ShowSlideAsync(
-                        Path.Combine(pptxDir, $"{hash}.pptx"), state.SlideIndex + 1, publicPlacement.Display.Bounds,
+                        Path.Combine(pptxDir, $"{hash}.pptx"), state.SlideIndex + 1, publicBounds,
                         state.Display.MediaTransition);
                 }
                 else
@@ -157,25 +175,6 @@ internal static class Program
                     _ = pptxController.EndShowAsync();
                 }
             };
-        }
-
-        var operatorWindow = WebWindow.Operator(new Uri(uiBase, "/operator"), environment);
-        WebWindow? publicWindow = null;
-        WebWindow? stageWindow = null;
-        foreach (var placement in plan.Open)
-        {
-            var route = placement.Role == OutputRole.Public ? "/output/public" : "/output/stage";
-            var output = WebWindow.Output(new Uri(uiBase, route), environment, placement.Display.Bounds,
-                title: $"Renuevo Presenter — {placement.Role}");
-            output.Show();
-            if (placement.Role == OutputRole.Public)
-            {
-                publicWindow = output;
-            }
-            else
-            {
-                stageWindow = output;
-            }
         }
 
         // APAGADO libera los monitores (ventanas ocultas → Windows recupera la
@@ -186,21 +185,14 @@ internal static class Program
         {
             var reappear = state.OutputsOn && !outputsShown;
             outputsShown = state.OutputsOn;
-            // PlaceOutput y no `TopMost = …`: esto corre con cada cambio y no debe sacarle el teclado al operador
-            publicWindow?.BeginInvoke(() => WebWindow.PlaceOutput(
-                publicWindow, state.OutputsOn, topMost: state.OutputsOn && (state.ItemKind != "pptx" || state.Clear)));
-            stageWindow?.BeginInvoke(() => WebWindow.PlaceOutput(stageWindow, state.OutputsOn, topMost: state.OutputsOn));
+            outputs.Apply(state.OutputsOn, publicTopMost: state.ItemKind != "pptx" || state.Clear);
             // Una ventana que vuelve a mostrarse se queda con el teclado: se lo devolvemos al
             // operador, si no los atajos dejan de responder después de restablecer la salida.
-            if (reappear && (publicWindow ?? stageWindow) is not null && operatorWindow.IsHandleCreated)
+            if (reappear && operatorWindow.IsHandleCreated)
             {
                 operatorWindow.BeginInvoke(() => operatorWindow.Activate());
             }
         };
-        if (plan.Missing.Count > 0)
-        {
-            operatorWindow.Text = $"Renuevo Presenter — sin monitor para: {string.Join(", ", plan.Missing)}";
-        }
 
         // Splash: mínimo 2 s, y además espera (acotado) el chequeo de actualización
         // de arranque — si hay versión nueva, el proceso se reinicia ya actualizado.
@@ -227,8 +219,7 @@ internal static class Program
 
         Application.Run(new ApplicationContext(operatorWindow));
         // cerrar rápido: las salidas desaparecen ya y nada queda corriendo (FFmpeg incluido)
-        publicWindow?.Dispose();
-        stageWindow?.Dispose();
+        outputs.CloseAll();
         mediaOptions.Queue.Dispose();
         Ffmpeg.KillAll();
         sync?.Dispose();

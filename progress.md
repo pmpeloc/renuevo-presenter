@@ -989,3 +989,44 @@ Igualdad / Juana Manso).
   IP. La página se recarga sola cuando cambia la versión de la app.
 - Suite: dotnet 163/163, vitest 47/47, Playwright 108/108 y `git diff --check`
   limpio.
+
+## Entrega 1 de los pedidos del 2026-12-20: video, Esc, OBS y HDMI (2026-12-20)
+
+- **Loop sin corte negro**: el fundido a negro de los últimos 0,4 s se quitó. Con
+  Loop prendido el video vuelve a 0 un segundo antes del final, decidido por
+  cuadro (`requestVideoFrameCallback`, `lib/loop.ts`); en el proyector, OBS y la
+  vista previa del operador. Videos de 2 s o menos quedan con el loop nativo.
+  OBS mide el desfase en el ciclo (`videoDrift`) para no saltar en el empalme.
+- **Pausa y velocidad** al lado de Loop y Silenciar: «Pausa»/«Reproducir» y
+  «1×» → «0,75×» → «0,5×». `VideoPaused` y `VideoRate` en DisplaySettings
+  (el host solo acepta 0.5, 0.75 y 1). Un fondo nuevo arranca reproduciendo.
+- **OBS sin fondo no muestra PowerPoint ni HTML** (`/output/obs?fondo=no`); con
+  fondo, igual que antes.
+- **Esc cierra la ventana de arriba** (Ajustes, editor de letras, Servicio,
+  Importar, Conflictos; con Atajos encima, primero Atajos). `lib/escape.ts`:
+  pila con un solo listener en burbuja; lo que ya usaba Esc por dentro (menú
+  Formato, captura de atajos) manda. El editor con cambios sin guardar no se
+  cierra con Esc (Cancelar descarta sin preguntar; Esc no tira trabajo).
+- **HDMI en caliente** (`Windows/OutputWindows.cs`, decisión pura en
+  `Displays/OutputLayout.cs`): se escucha `SystemEvents.DisplaySettingsChanged`
+  con 1 s de espera para agrupar. Al aparecer el monitor la salida abre en
+  pantalla completa; si se desconecta, pasa a una ventana chica normal (480x270,
+  con borde, en la barra de tareas, sin TopMost) que se puede cerrar sin cerrar
+  la app. Entre modos se cambia de ventana en vez de transformarla (cambiar
+  ShowInTaskbar recrea el handle y puede dejar el WebView2 en negro). El título
+  del operador se actualiza solo; PowerPoint usa el monitor público actual y sin
+  monitor no abre el slideshow encima del operador. Pendiente probar con
+  proyector real.
+- **Tirones**: medido con Playwright, CPU frenada 4x y 6x, video 1080p de fondo,
+  operador abierto y 60 cambios de diapositiva: 0 cuadros perdidos y una sola
+  tarea larga (~200 ms) al cargar la página, que no se repite. No se reproduce
+  fuera de la compu real; sospechas: doble decodificación (vista previa animada
+  del operador + proyector) o GPU. Pendiente medir en la compu donde pasa.
+- `WebWindowTests.PlaceOutput_NeverTakesTheKeyboardFromTheOperator` falla
+  también en el commit anterior (foco de Windows en esta sesión): no es de estos
+  cambios.
+- Suite: dotnet 173/174 (el de foco de arriba), vitest 58/58, Playwright
+  111/111 y `git diff --check` limpio.
+- Siguen después de esta: Entrega 2 (Opciones de medios: orden, alcance,
+  etiquetas, Aplicar cambios; clic derecho → mover a carpeta) y Entrega 3
+  (fondo predeterminado de canciones con vista previa; fondo fijo de la Biblia).

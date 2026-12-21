@@ -1,5 +1,6 @@
 import { Show, createSignal } from 'solid-js';
 import { post } from './lib/api';
+import { useEscape } from './lib/escape';
 
 const field = {
   height: '42px',
@@ -14,6 +15,7 @@ const field = {
 const label = { 'font-size': '13px', 'font-weight': '700', 'letter-spacing': '1.5px', color: '#A39B90' };
 
 export function ImportPanel(props: { onClose: () => void }) {
+  useEscape(() => props.onClose());
   const [showDir, setShowDir] = createSignal('');
   const [showResult, setShowResult] = createSignal('');
   const [biblePath, setBiblePath] = createSignal('');

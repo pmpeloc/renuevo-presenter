@@ -15,6 +15,7 @@ import { StageText, stagePlain } from './StageOutput';
 import { post } from './lib/api';
 import { formatClock } from './lib/clock';
 import { mediaFit } from './lib/fit';
+import { formatVideoRate, loopRestartDue, nextVideoRate, videoDrift } from './lib/loop';
 import { dragHandle } from './lib/drag';
 import {
   animatedPreview,
@@ -122,9 +123,31 @@ export function Operator() {
   // va a la par de la salida real, que informa por dónde va el video dos veces por segundo
   createEffect(() => {
     const position = videoPosition();
-    if (position && previewVideo?.isConnected && Math.abs(previewVideo.currentTime - position.time) > 0.6) {
+    if (position && previewVideo?.isConnected && videoDrift(previewVideo.currentTime, position.time, previewVideo.duration, display()?.videoLoop ?? true) > 0.6) {
       previewVideo.currentTime = position.time;
     }
+  });
+  // la vista previa sigue la pausa y la velocidad de la salida, y corta el loop 1 s antes igual que ella
+  const previewPaused = () => display()?.videoPaused ?? false;
+  const previewRate = () => display()?.videoRate ?? 1;
+  const followPreview = (video: HTMLVideoElement) => {
+    previewVideo = video;
+    video.playbackRate = previewRate();
+    const frame = () => {
+      if (loopRestartDue(video.currentTime, video.duration, display()?.videoLoop ?? true)) video.currentTime = 0;
+      video.requestVideoFrameCallback(frame);
+    };
+    video.requestVideoFrameCallback(frame);
+  };
+  createEffect(() => {
+    const rate = previewRate();
+    if (previewVideo?.isConnected) previewVideo.playbackRate = rate;
+  });
+  createEffect(() => {
+    const paused = previewPaused();
+    if (!previewVideo?.isConnected) return;
+    if (paused) previewVideo.pause();
+    else void previewVideo.play().catch(() => {});
   });
   // el escenario y su miniatura muestran la letra sin marcas de formato
   const stageText = (text: string | null | undefined) => stagePlain(state()?.itemKind, text);
@@ -859,13 +882,13 @@ export function Operator() {
                   }
                 >
                   <video
-                    ref={previewVideo}
+                    ref={followPreview}
                     data-preview-background
                     data-preview-video
                     src={previewVideoUrl()!}
                     muted
                     loop={display()!.videoLoop ?? true}
-                    autoplay
+                    autoplay={!previewPaused()}
                     playsinline
                     onLoadedMetadata={(e) => setPreviewFit(mediaFit(e.currentTarget.videoWidth, e.currentTarget.videoHeight))}
                     onError={() => setPreviewMissing(state()?.backgroundUrl ?? null)}
@@ -927,6 +950,22 @@ export function Operator() {
                   onClick={() => setDisplay({ videoLoop: !(display()!.videoLoop ?? true) })}
                 >
                   Loop
+                </button>
+                <button
+                  data-video-pause
+                  title="Pausa el video en la salida pública y en OBS."
+                  style={optionButton(display()!.videoPaused ?? false)}
+                  onClick={() => setDisplay({ videoPaused: !(display()!.videoPaused ?? false) })}
+                >
+                  {display()!.videoPaused ? 'Reproducir' : 'Pausa'}
+                </button>
+                <button
+                  data-video-rate
+                  title="Velocidad del video: 1×, 0,75× o 0,5×."
+                  style={optionButton((display()!.videoRate ?? 1) !== 1)}
+                  onClick={() => setDisplay({ videoRate: nextVideoRate(display()!.videoRate) })}
+                >
+                  {formatVideoRate(display()!.videoRate)}
                 </button>
                 <button
                   data-video-mute

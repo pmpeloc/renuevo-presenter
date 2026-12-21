@@ -49,6 +49,38 @@ public class ProjectionServiceTests
     }
 
     [Fact]
+    public void SetDisplay_KeepsVideoPausedAndOnlyKnownVideoRates()
+    {
+        var service = new ProjectionService();
+
+        service.SetDisplay(service.State.Display with { VideoPaused = true, VideoRate = 0.75 });
+        Assert.True(service.State.Display.VideoPaused);
+        Assert.Equal(0.75, service.State.Display.VideoRate);
+
+        service.SetDisplay(service.State.Display with { VideoRate = 0.5 });
+        Assert.Equal(0.5, service.State.Display.VideoRate);
+
+        service.SetDisplay(service.State.Display with { VideoRate = 3 });
+        Assert.Equal(1, service.State.Display.VideoRate);
+        service.SetDisplay(service.State.Display with { VideoRate = double.NaN });
+        Assert.Equal(1, service.State.Display.VideoRate);
+    }
+
+    [Fact]
+    public void SetBackground_ANewBackgroundStartsPlaying_ButTheSameOneKeepsThePause()
+    {
+        var service = new ProjectionService();
+        service.SetBackground("/media/a.mp4", "video");
+        service.SetDisplay(service.State.Display with { VideoPaused = true });
+
+        service.SetBackground("/media/a.mp4", "video");
+        Assert.True(service.State.Display.VideoPaused);
+
+        service.SetBackground("/media/b.mp4", "video");
+        Assert.True(service.State.Display.VideoPaused != true);
+    }
+
+    [Fact]
     public void SetDisplay_KeepsBoxColorAndKnownTransitions_AndDropsAnythingElse()
     {
         var service = new ProjectionService();

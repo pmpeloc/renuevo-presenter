@@ -2,6 +2,7 @@ import { For, Show, createMemo, createResource, createSignal, onCleanup, onMount
 import { SlideView } from './SlideView';
 import { post } from './lib/api';
 import { dragHandle } from './lib/drag';
+import { useEscape } from './lib/escape';
 import { editorLyricsWidth, setEditorLyricsWidth } from './lib/prefs';
 import { TEXT_COLORS, applyTag, clearFormat, type Edit } from './lib/richText';
 import { splitSlides } from './lib/slides';
@@ -99,6 +100,14 @@ export function SongEditor(props: { songId?: string; onClose: (saved: boolean) =
     textarea.setSelectionRange(result.start, result.end);
   };
   const canSave = () => currentTitle().trim().length > 0 && !saving();
+  // Esc cierra igual que Cancelar (que descarta sin preguntar), así que con cambios sin guardar no
+  // cierra: no hay pedido de confirmación y tirar lo escrito en silencio con una tecla suelta es peor
+  // que un clic. Sin cambios, cierra.
+  const dirty = () =>
+    (title() !== null && title() !== (song()?.title ?? '')) || (lyrics() !== null && lyrics() !== (song()?.lyrics ?? ''));
+  useEscape(() => {
+    if (!dirty()) props.onClose(false);
+  });
 
   const save = async () => {
     if (!canSave()) return;

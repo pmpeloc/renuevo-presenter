@@ -18,12 +18,15 @@ public sealed record DisplaySettings(
     // TextTransition: cómo entra la letra de canciones y versículos; MediaTransition: cómo cambian
     // fondos y diapositivas. null = sin transición (como siempre).
     // VideoLoop (null = sí) y VideoMuted (null = con sonido): el video de fondo.
+    // VideoPaused (null = reproduciendo) y VideoRate (null = 1; solo 0.5, 0.75 o 1).
     string? BoxColor = null, string? TextTransition = null, string? MediaTransition = null,
-    bool? VideoLoop = null, bool? VideoMuted = null)
+    bool? VideoLoop = null, bool? VideoMuted = null,
+    bool? VideoPaused = null, double? VideoRate = null)
 {
     public static DisplaySettings Default => new("middle", true, "Outfit", 10);
 
     private static readonly string[] TextTransitions = ["fade", "slide", "zoom", "blur"];
+    private static readonly double[] VideoRates = [0.5, 0.75, 1.0];
     private static readonly string[] MediaTransitions = ["fade", "slide", "zoom"];
 
     /// <summary>Borde de confianza (operador, remoto LAN o la nube): un color es #RRGGBB o no es
@@ -35,6 +38,7 @@ public sealed record DisplaySettings(
         BoxColor = Hex(BoxColor),
         TextTransition = TextTransitions.Contains(TextTransition) ? TextTransition : null,
         MediaTransition = MediaTransitions.Contains(MediaTransition) ? MediaTransition : null,
+        VideoRate = VideoRate is null ? null : VideoRates.Contains(VideoRate.Value) ? VideoRate : 1.0,
     };
 
     private static string? Hex(string? color) =>
@@ -120,6 +124,8 @@ public sealed class ProjectionService
         {
             BackgroundUrl = url,
             BackgroundKind = kind,
+            // un fondo nuevo arranca reproduciendo, aunque el anterior se hubiera dejado en pausa
+            Display = url != state.BackgroundUrl ? state.Display with { VideoPaused = null } : state.Display,
             Clear = state.Clear || (url is not null && state.ItemKind is "pptx" or "html"),
         });
 

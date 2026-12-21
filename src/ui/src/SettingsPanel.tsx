@@ -1,6 +1,7 @@
 import { toDataURL } from 'qrcode';
 import { For, Show, createResource, createSignal } from 'solid-js';
 import { post } from './lib/api';
+import { useEscape } from './lib/escape';
 import {
   animatedPreview,
   setAnimatedPreview,
@@ -386,6 +387,7 @@ function PantallasSection(props: { onNeedsRestart: () => void; open: boolean; on
 }
 
 export function SettingsPanel(props: { onClose: () => void }) {
+  useEscape(() => props.onClose());
   const [info, { refetch }] = createResource(
     async () => (await (await fetch('/api/system/info')).json()) as SystemInfo,
   );

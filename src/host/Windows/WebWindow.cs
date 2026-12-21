@@ -51,6 +51,25 @@ public sealed class WebWindow : Form
         return window;
     }
 
+    /// <summary>Salida chica y normal (borde, botón de cerrar, en la barra de tareas, sin TopMost) para cuando
+    /// su monitor ya no está: así Windows no la deja sin borde y siempre arriba tapando el monitor principal.
+    /// Es una ventana nueva y no la de pantalla completa transformada: cambiar ShowInTaskbar de una ventana ya
+    /// abierta recrea su handle, y eso puede dejar el WebView2 en negro.</summary>
+    public static WebWindow SmallOutput(Uri url, CoreWebView2Environment environment, Rectangle bounds, string title)
+    {
+        var window = new WebWindow
+        {
+            Text = title,
+            FormBorderStyle = FormBorderStyle.Sizable,
+            StartPosition = FormStartPosition.Manual,
+            Bounds = bounds,
+            ShowInTaskbar = true,
+            TopMost = false,
+        };
+        window.Load += async (_, _) => await window.NavigateAsync(url, environment);
+        return window;
+    }
+
     [DllImport("user32.dll")]
     private static extern bool SetWindowPos(IntPtr hwnd, IntPtr insertAfter, int x, int y, int width, int height, uint flags);
 

@@ -1,6 +1,7 @@
 import { For, Show, createSignal, onCleanup } from 'solid-js';
 import { post } from './lib/api';
 import { dragMove } from './lib/drag';
+import { useEscape } from './lib/escape';
 import { leftWidth, serviceHeight, serviceWidth, serviceX, serviceY, setServiceHeight, setServiceWidth, setServiceX, setServiceY } from './lib/prefs';
 import { projectionState } from './lib/state';
 import { uiZoom } from './lib/zoom';
@@ -29,6 +30,7 @@ const small = {
 // operando todo lo demás con ella abierta). Se mueve desde su barra de título y se estira
 // desde su esquina inferior derecha; posición y tamaño se recuerdan en cada compu.
 export function ServiceWindow(props: { items: ServiceItem[]; onPick: (item: ServiceItem) => void; onClose: () => void }) {
+  useEscape(() => props.onClose());
   const state = projectionState;
   let box!: HTMLDivElement;
 

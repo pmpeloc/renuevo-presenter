@@ -1,5 +1,6 @@
 import { For, createResource } from 'solid-js';
 import { post } from './lib/api';
+import { useEscape } from './lib/escape';
 
 interface Conflict {
   id: string;
@@ -32,6 +33,7 @@ const lyricsBox = {
 // La misma canción fue editada en dos lugares: el operador decide, nunca se
 // sobrescribe en silencio.
 export function ConflictsPanel(props: { onClose: () => void }) {
+  useEscape(() => props.onClose());
   const [conflicts, { refetch }] = createResource(
     async () => (await (await fetch('/api/sync/conflicts')).json()) as Conflict[],
   );

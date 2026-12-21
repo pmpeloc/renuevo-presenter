@@ -26,6 +26,9 @@ export interface DisplaySettings {
   // video de fondo: en loop salvo que se apague, con sonido salvo que se silencie
   videoLoop?: boolean | null;
   videoMuted?: boolean | null;
+  // pausa y velocidad (null/ausente = reproduciendo a 1×; el host solo admite 0.5, 0.75 y 1)
+  videoPaused?: boolean | null;
+  videoRate?: number | null;
 }
 
 export interface SlideData {

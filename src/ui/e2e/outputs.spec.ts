@@ -1,4 +1,7 @@
 import { expect, test } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 
 const base = 'http://127.0.0.1:7788';
 
@@ -121,6 +124,28 @@ test('salida OBS sin fondo: transparente, solo la letra; pantalla negra no deja 
   await api('black', { on: true });
   await expect(page.getByText('Sublime gracia del Señor')).toBeHidden();
   await expect(page.locator('[data-black]')).toHaveCount(0);
+});
+
+// Pedido del dueño: OBS «sin fondo» solo lleva la letra; el PowerPoint (imágenes o HTML) no se superpone.
+test('salida OBS sin fondo no muestra el PowerPoint; con fondo sí', async ({ page }) => {
+  const fixture = resolve('test-results/e2e-deck.pptx');
+  mkdirSync('test-results', { recursive: true });
+  if (!existsSync(fixture)) {
+    execFileSync('powershell', ['-ExecutionPolicy', 'Bypass', '-File', resolve('e2e/make-pptx.ps1'), '-Path', fixture, '-Slides', '3'], { timeout: 120_000 });
+  }
+  const form = new FormData();
+  form.append('files', new File([readFileSync(fixture)], 'Anuncios E2E.pptx'));
+  const upload = await fetch(`${base}/api/pptx/upload`, { method: 'POST', body: form });
+  if (!upload.ok) throw new Error(`upload pptx: ${upload.status}`);
+  const stored = (await (await fetch(`${base}/api/pptx`)).json()) as { hash: string; title: string }[];
+  await api('pptx', { hash: stored[0].hash, title: stored[0].title, index: 0 });
+
+  await page.goto('/output/obs');
+  await expect(page.locator('[data-pptx-still]')).toBeVisible();
+  await page.goto('/output/obs?fondo=no');
+  await expect(page.locator('[data-page="obs"]')).toBeVisible();
+  await expect(page.locator('[data-pptx-still]')).toHaveCount(0);
+  await expect(page.locator('iframe')).toHaveCount(0);
 });
 
 test('salida OBS con fondo: igual que la pública', async ({ page }) => {

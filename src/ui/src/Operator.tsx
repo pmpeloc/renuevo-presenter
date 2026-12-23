@@ -4,8 +4,10 @@ import { ImportPanel } from './ImportPanel';
 import { MediaPanel } from './MediaPanel';
 import { DeckFrame } from './DeckFrame';
 import { DeckTab } from './DeckTab';
+import { DeliveryNotices } from './DeliveryNotices';
 import { PptxTab } from './PptxTab';
 import { uploadDeck } from './lib/deck';
+import type { DeliveriesState } from './lib/deliveries';
 import { ConflictsPanel } from './ConflictsPanel';
 import { SettingsPanel } from './SettingsPanel';
 import { shortcutsPanelOpen } from './ShortcutsPanel';
@@ -337,6 +339,15 @@ export function Operator() {
   createEffect(() => {
     void catalogServiceRev(); // lo que se sube (acá o desde otra ventana) entra al servicio: refrescar
     void refetchPresentations();
+  });
+  // Llegó una versión corregida de la presentación que está abierta y la vieja ya se borró: se abre la nueva.
+  // Mientras la vieja siga guardada (está al aire) no se cambia nada.
+  const [replaced, setReplaced] = createSignal<DeliveriesState['replaced']>({});
+  createEffect(() => {
+    const open = selectedPptx();
+    const next = open && replaced()[open.hash];
+    if (!next || !presentations() || presentations()!.some((p) => p.id === open.hash)) return;
+    setSelectedPptx({ hash: next.refId, title: next.title, kind: next.kind });
   });
   const uploadPptx = async (file: File) => {
     const form = new FormData();
@@ -1019,6 +1030,13 @@ export function Operator() {
       </div>
 
       <MediaPanel />
+
+      <DeliveryNotices
+        onState={(state) => {
+          setReplaced(state.replaced);
+          void refetchPresentations();
+        }}
+      />
 
       <Show when={serviceOpen()}>
         <ServiceWindow items={service() ?? []} onPick={pickServiceItem} onClose={() => setServiceOpen(0)} />

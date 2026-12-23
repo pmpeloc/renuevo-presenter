@@ -17,3 +17,4 @@ src/ui/e2e-decks/
 src/ui/e2e-config.json
 publish/
 releases/
+src/ui/e2e-deliveries/

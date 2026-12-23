@@ -141,8 +141,12 @@ export function parseDeck(html: string): ParsedDeck | null {
 }
 
 // Sube la carpeta elegida con <input webkitdirectory>; el entry es el primer .html con diapositivas.
-// Nunca falla en silencio: toda falla vuelve como mensaje para el operador.
-export async function uploadDeck(files: File[]): Promise<{ id: string; title: string } | { error: string }> {
+// Nunca falla en silencio: toda falla vuelve como mensaje para el operador. `invalid`: volver a probar no sirve.
+// `delivery`: viene del sitio de la iglesia, con su propio título; el host decide cuándo entra al servicio.
+export async function uploadDeck(
+  files: File[],
+  delivery?: { id: string; version: number; title: string },
+): Promise<{ id: string; title: string } | { error: string; invalid?: true }> {
   for (const file of files.filter((f) => f.name.toLowerCase().endsWith('.html'))) {
     let html: string;
     try {
@@ -155,10 +159,14 @@ export async function uploadDeck(files: File[]): Promise<{ id: string; title: st
     const form = new FormData();
     for (const f of files) form.append('files', f, f.webkitRelativePath || f.name);
     const entry = file.webkitRelativePath || file.name;
-    const title = parsed.title || entry.split('/')[0]!;
+    const title = delivery?.title || parsed.title || entry.split('/')[0]!;
     form.append('entry', entry);
     form.append('title', title);
     form.append('notes', JSON.stringify(parsed.notes));
+    if (delivery) {
+      form.append('delivery', delivery.id);
+      form.append('deliveryVersion', String(delivery.version));
+    }
     try {
       const response = await fetch('/api/decks/upload', { method: 'POST', body: form });
       if (response.ok) return { id: ((await response.json()) as { id: string }).id, title };
@@ -167,5 +175,5 @@ export async function uploadDeck(files: File[]): Promise<{ id: string; title: st
       return { error: `No se pudo subir la presentación: ${error instanceof Error ? error.message : String(error)}` };
     }
   }
-  return { error: 'La carpeta no tiene un .html con diapositivas (class="slide")' };
+  return { error: 'La carpeta no tiene un .html con diapositivas (class="slide")', invalid: true };
 }

@@ -261,3 +261,25 @@ primero `docs/plan.md` por etapas con criterios de verificación.
    puede tener letras).
 5. La ventana principal de PowerPoint se minimiza durante el slideshow y
    nunca pregunta por guardar cambios.
+
+## Presentaciones enviadas desde elrenuevo.ar (pedido del dueño, 2026-12-22)
+
+Cambia las decisiones 2.7, 3.4 y 3.6: el servicio y los PPTX dejan de ser solo
+locales. Lo que se sube al panel del sitio llega solo a cada compu. Plan y
+contrato: `docs/superpowers/plans/2026-12-22-envio-al-presenter.md` del repo
+`elrenuevo_app`.
+
+1. **Nunca se proyecta sola**: solo aparece en Servicio, el día de su fecha. Lo
+   que está al aire no se cambia, no se borra y no se reemplaza.
+2. El host pregunta al sitio al abrir y cada 60 s, con el código de iglesia ya
+   guardado. No hay nada que configurar. Baja también lo de los 7 días
+   siguientes, así el día de la reunión no hace falta internet.
+3. Una **corrección** ocupa el lugar de la anterior y la vieja se borra del disco
+   recién cuando no está al aire. Si la nueva no se puede abrir, queda la vieja.
+4. Lo que el operador saca de Servicio no vuelve, salvo que llegue otra versión.
+5. Si la quitan en el panel antes de su día, no entra. Si ya entró a Servicio,
+   la saca el operador: una respuesta rara del sitio no puede vaciar la lista.
+6. Los .zip los importa la ventana del operador (los apuntes salen del HTML con
+   el mismo código que una carpeta a mano); los .pptx, el host, y esperan si hay
+   un PowerPoint en vivo.
+7. El código de iglesia viaja solo al sitio, nunca a la dirección del archivo.

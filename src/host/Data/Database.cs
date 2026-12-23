@@ -78,6 +78,22 @@ public sealed class Database : IDisposable
                 folder_id TEXT NULL,
                 updated_at TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS deliveries (
+                id TEXT PRIMARY KEY,
+                version INTEGER NOT NULL,
+                date TEXT NOT NULL,
+                kind TEXT NOT NULL,
+                title TEXT NOT NULL,
+                state TEXT NOT NULL,
+                ref_kind TEXT NULL,
+                ref_id TEXT NULL,
+                service_item_id TEXT NULL,
+                placed_version INTEGER NOT NULL DEFAULT 0,
+                slides INTEGER NULL,
+                message TEXT NOT NULL DEFAULT '',
+                receipt_sent INTEGER NOT NULL DEFAULT 0,
+                stale TEXT NOT NULL DEFAULT ''
+            );
             """);
         // dirty=1 por defecto: lo ya existente (catálogo importado antes de la
         // sync) se considera pendiente de subir en la primera sincronización.

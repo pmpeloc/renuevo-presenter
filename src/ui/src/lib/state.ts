@@ -66,6 +66,7 @@ const [songsRev, setSongsRev] = createSignal(0);
 const [changedSongId, setChangedSongId] = createSignal<string | null>(null);
 const [serviceRev, setServiceRev] = createSignal(0);
 const [mediaRev, setMediaRev] = createSignal(0);
+const [deliveriesRev, setDeliveriesRev] = createSignal(0);
 const [mediaProgress, setMediaProgress] = createSignal<Record<string, number>>({});
 
 export interface SyncStatus {
@@ -96,6 +97,7 @@ export const catalogSongsRev = songsRev;
 export const lastChangedSongId = changedSongId;
 export const catalogServiceRev = serviceRev;
 export const catalogMediaRev = mediaRev;
+export const catalogDeliveriesRev = deliveriesRev;
 export const mediaProgressMap = mediaProgress;
 
 export function connectProjection(): void {
@@ -111,6 +113,8 @@ export function connectProjection(): void {
         setSongsRev((r) => r + 1);
       } else if (envelope.type === 'service') {
         setServiceRev((r) => r + 1);
+      } else if (envelope.type === 'deliveries') {
+        setDeliveriesRev((r) => r + 1);
       } else if (envelope.type === 'media') {
         setMediaRev((r) => r + 1);
       } else if (envelope.type === 'mediaProgress') {

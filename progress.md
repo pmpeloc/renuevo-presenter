@@ -1033,7 +1033,7 @@ Igualdad / Juana Manso).
 - Publicada como **v0.1.47** (release.ps1 + GitHub con gh, verificado como latest).
   Lo que falta de estos pedidos y las decisiones tomadas: `docs/pendientes-2026-12-20.md`.
 
-## Presentaciones desde elrenuevo.ar (2026-12-22, rama `entregas`, SIN PUBLICAR)
+## Presentaciones desde elrenuevo.ar (2026-12-22, publicado en v0.1.48)
 
 - `src/host/Deliveries/`: cliente, tabla local `deliveries`, ciclo cada 60 s,
   descompresión segura, reemplazo y recibos. `PptxLibrary` junta la importación
@@ -1046,10 +1046,11 @@ Igualdad / Juana Manso).
 - Verificación: dotnet 197/197, vitest 62/62, Playwright 113 (108 en la corrida completa; 5
   de cola de videos y tamaño de letra fallaron con la compu al 100 % y pasaron solas).
 
-### Prueba real con elrenuevo.ar (2026-12-23), SIN PUBLICAR
+### Prueba real con elrenuevo.ar (2026-12-23)
 
 - Con el sitio y Supabase de verdad, en esta compu y con una biblioteca aparte: .zip recibido (14 placas), proyectado,
   corregido con la vieja al aire (no la tocó), .pptx agregado aparte (3 placas) y las dos quitadas desde el panel.
 - Arreglado: el aviso «Hay una versión nueva…» quedaba en pantalla después de pasar a la nueva y tapaba a los
   siguientes. Ahora se va solo cuando la vieja sale del aire.
-- Falta: publicar la versión y probar en la compu del templo.
+- Publicada como **v0.1.48** (release.ps1 + GitHub con gh, huellas comparadas, verificada como latest).
+- Falta: probar en la compu del templo.

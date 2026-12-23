@@ -27,6 +27,22 @@ public sealed class ServiceStore(Database db)
         return item;
     }
 
+    /// <summary>Cambia el contenido de un ítem sin moverlo de su lugar en la lista.</summary>
+    public void Replace(string itemId, string kind, string refId, string title)
+    {
+        lock (db.WriteLock)
+        {
+            using var command = db.Command(
+                "UPDATE service_items SET kind = $kind, ref_id = $refId, title = $title WHERE id = $id");
+            command.Parameters.AddWithValue("$id", itemId);
+            command.Parameters.AddWithValue("$kind", kind);
+            command.Parameters.AddWithValue("$refId", refId);
+            command.Parameters.AddWithValue("$title", title);
+            command.ExecuteNonQuery();
+        }
+        Changed?.Invoke();
+    }
+
     public void Remove(string id)
     {
         lock (db.WriteLock)

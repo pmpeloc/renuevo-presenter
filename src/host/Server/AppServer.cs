@@ -47,7 +47,8 @@ public sealed class AppServer : IAsyncDisposable
         string wwwroot, int port,
         ProjectionService? projection = null, SongStore? songs = null, ServiceStore? service = null,
         BibleStore? bibles = null, Database? db = null, MediaOptions? media = null, PptxOptions? pptx = null,
-        AuthOptions? auth = null, Sync.SyncEngine? sync = null, string? decksDir = null)
+        AuthOptions? auth = null, Sync.SyncEngine? sync = null, string? decksDir = null,
+        Deliveries.DeliveryService? deliveries = null)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { WebRootPath = wwwroot });
         builder.Logging.ClearProviders();
@@ -96,7 +97,11 @@ public sealed class AppServer : IAsyncDisposable
         }
         if (decksDir is not null && projection is not null && service is not null)
         {
-            MapDecks(app, decksDir, projection, service);
+            MapDecks(app, decksDir, projection, service, deliveries);
+        }
+        if (deliveries is not null)
+        {
+            MapDeliveries(app, deliveries, hub);
         }
         if (sync is not null)
         {
@@ -436,7 +441,7 @@ public sealed class AppServer : IAsyncDisposable
     private sealed record BackgroundRequest(string? MediaId);
     private sealed record HevcRequest(bool Supported);
     private sealed record PptxLiveRequest(string Hash, string Title, int? Index);
-    private const string TitleFile = "title.txt";
+    private const string TitleFile = Pptx.PptxLibrary.TitleFile;
 
     // Los ids de pptx y decks son hashes: solo hex, así un id nunca sale de su carpeta.
     private static bool IsHex(string value) => value.Length > 0 && value.All(char.IsAsciiHexDigit);
@@ -472,26 +477,9 @@ public sealed class AppServer : IAsyncDisposable
             {
                 await file.CopyToAsync(target);
             }
-            string hash;
-            await using (var source = File.OpenRead(temp))
-            {
-                hash = Convert.ToHexStringLower(await System.Security.Cryptography.SHA256.HashDataAsync(source));
-            }
-            var finalPath = Path.Combine(pptx.PptxDir, $"{hash}.pptx");
-            if (File.Exists(finalPath))
-            {
-                File.Delete(temp);
-            }
-            else
-            {
-                File.Move(temp, finalPath);
-            }
-            var stillsDir = Path.Combine(pptx.PptxDir, hash);
-            var count = Directory.Exists(stillsDir)
-                ? Directory.GetFiles(stillsDir, "*.png").Length
-                : await pptx.Controller.ExportStillsAsync(finalPath, stillsDir);
             var title = Path.GetFileName(file.FileName);
-            File.WriteAllText(Path.Combine(stillsDir, TitleFile), title); // el nombre para la lista de diapositivas
+            var (hash, count) = await Pptx.PptxLibrary.ImportAsync(pptx.PptxDir, temp, title,
+                (path, stillsDir) => pptx.Controller.ExportStillsAsync(path, stillsDir));
             service.Add("pptx", hash, title);
             return Results.Ok(new { hash, count });
         });
@@ -530,12 +518,7 @@ public sealed class AppServer : IAsyncDisposable
             }
             try
             {
-                File.Delete(file);
-                var stillsDir = Path.Combine(pptx.PptxDir, hash);
-                if (Directory.Exists(stillsDir))
-                {
-                    Directory.Delete(stillsDir, recursive: true);
-                }
+                Pptx.PptxLibrary.Delete(pptx.PptxDir, hash);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
@@ -588,7 +571,8 @@ public sealed class AppServer : IAsyncDisposable
 
     // Presentaciones HTML (carpeta autocontenida). Se copian por contenido (snapshot):
     // reimportar una versión editada crea otro deck y no muta lo que está en vivo.
-    private static void MapDecks(WebApplication app, string decksDir, ProjectionService projection, ServiceStore service)
+    private static void MapDecks(WebApplication app, string decksDir, ProjectionService projection, ServiceStore service,
+        Deliveries.DeliveryService? deliveries)
     {
         Directory.CreateDirectory(decksDir);
         app.UseStaticFiles(new StaticFileOptions
@@ -620,6 +604,13 @@ public sealed class AppServer : IAsyncDisposable
                 return Results.BadRequest("la presentación no tiene diapositivas");
             }
             var title = form["title"].ToString() is { Length: > 0 } t ? t : Path.GetFileNameWithoutExtension(entry);
+            // viene de una entrega del sitio: entra al servicio según su fecha, no ahora
+            var delivery = form["delivery"].ToString();
+            var deliveryVersion = int.TryParse(form["deliveryVersion"].ToString(), out var v) ? v : 0;
+            if (delivery != "" && deliveries?.IsPending(delivery, deliveryVersion) != true)
+            {
+                return Results.Conflict("esa presentación ya cambió");
+            }
 
             using var hash = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
             foreach (var (path, file) in files)
@@ -653,7 +644,14 @@ public sealed class AppServer : IAsyncDisposable
                     JsonSerializer.Serialize(new DeckMeta(title, entry, notes), JsonSerializerOptions.Web));
                 File.Move(temp, Path.Combine(deckDir, "deck.json"), overwrite: true);
             }
-            service.Add("html", id, title);
+            if (delivery != "")
+            {
+                deliveries!.Imported(delivery, deliveryVersion, "html", id, notes.Count);
+            }
+            else
+            {
+                service.Add("html", id, title);
+            }
             return Results.Ok(new { id, count = notes.Count });
         });
 
@@ -694,6 +692,33 @@ public sealed class AppServer : IAsyncDisposable
             var meta = JsonSerializer.Deserialize<DeckMeta>(await File.ReadAllTextAsync(metaPath), JsonSerializerOptions.Web)!;
             projection.SetLive(new LiveItem(meta.Title, "html", meta.Notes.Select(n => new SlideData(n)).ToList(),
                 $"deck:{request.Id}", $"/decks/{request.Id}/{meta.Entry}"), request.Index ?? 0);
+            return Results.Ok();
+        });
+    }
+
+    private sealed record DeliveryFailedRequest(string Message);
+
+    // Presentaciones enviadas desde elrenuevo.ar: la ventana del operador importa los .zip y muestra los avisos.
+    private static void MapDeliveries(WebApplication app, Deliveries.DeliveryService deliveries, Hub hub)
+    {
+        deliveries.Changed += () => hub.Broadcast(new { type = "deliveries" });
+
+        app.MapGet("/api/deliveries", () => new
+        {
+            pending = deliveries.Pending(),
+            notices = deliveries.Notices(),
+            replaced = deliveries.Replaced(),
+        });
+        app.MapPost("/api/deliveries/check", () => { deliveries.Poke(); return Results.Ok(); });
+        app.MapPost("/api/deliveries/notices/{id}/dismiss", (string id) => { deliveries.Dismiss(id); return Results.Ok(); });
+        // siempre como descarga: es HTML ajeno y acá solo se lee para importarlo
+        app.MapGet("/api/deliveries/{id}/{version:int}/files/{**path}", (string id, int version, string path) =>
+            deliveries.PendingFile(id, version, path) is { } file
+                ? Results.File(file, "application/octet-stream", Path.GetFileName(file))
+                : Results.NotFound());
+        app.MapPost("/api/deliveries/{id}/{version:int}/failed", (string id, int version, DeliveryFailedRequest request) =>
+        {
+            deliveries.Failed(id, version, request.Message);
             return Results.Ok();
         });
     }

@@ -1,5 +1,6 @@
 using RenuevoPresenter.Host.Config;
 using RenuevoPresenter.Host.Data;
+using RenuevoPresenter.Host.Deliveries;
 using RenuevoPresenter.Host.Displays;
 using RenuevoPresenter.Host.Media;
 using RenuevoPresenter.Host.Pptx;
@@ -104,8 +105,20 @@ internal static class Program
                 config.Save();
             },
             updater.Restart);
-        var server = StartServer(ResolveWwwroot(), projection, songs, service, bibles, db, mediaOptions, pptxOptions, auth, sync, decksDir);
+        // Presentaciones enviadas desde el sitio de la iglesia. RENUEVO_SITE_URL: los E2E usan un sitio de mentira.
+        var siteUrl = Environment.GetEnvironmentVariable("RENUEVO_SITE_URL");
+        DeliveryService? deliveries = null;
+        if (siteUrl is not null || Environment.GetEnvironmentVariable("RENUEVO_NO_SYNC") is null)
+        {
+            var workDir = Path.GetFullPath(Environment.GetEnvironmentVariable("RENUEVO_DELIVERIES") ?? Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RenuevoPresenter", "deliveries"));
+            deliveries = new DeliveryService(new DeliveryStore(db), new DeliveryClient(siteUrl ?? DeliveryClient.DefaultSite),
+                service, projection, () => config.ChurchCode, workDir, decksDir, pptxDir,
+                pptxController is null ? null : (path, stillsDir) => pptxController.ExportStillsAsync(path, stillsDir));
+        }
+        var server = StartServer(ResolveWwwroot(), projection, songs, service, bibles, db, mediaOptions, pptxOptions, auth, sync, decksDir, deliveries);
         mediaOptions.Queue.Start();
+        deliveries?.Start();
         if (sync is not null)
         {
             sync.Start();
@@ -223,6 +236,7 @@ internal static class Program
         mediaOptions.Queue.Dispose();
         Ffmpeg.KillAll();
         sync?.Dispose();
+        deliveries?.Dispose();
         pptxController?.Dispose();
         server.DisposeAsync().AsTask().GetAwaiter().GetResult();
     }
@@ -310,18 +324,18 @@ internal static class Program
     private static AppServer StartServer(
         string wwwroot, ProjectionService projection, SongStore songs, ServiceStore service,
         BibleStore bibles, Database db, AppServer.MediaOptions media, AppServer.PptxOptions? pptx,
-        AppServer.AuthOptions auth, SyncEngine? sync, string decksDir)
+        AppServer.AuthOptions auth, SyncEngine? sync, string decksDir, DeliveryService? deliveries)
     {
         var port = int.TryParse(Environment.GetEnvironmentVariable("RENUEVO_PORT"), out var configured)
             ? configured
             : DefaultPort;
         try
         {
-            return AppServer.StartAsync(wwwroot, port, projection, songs, service, bibles, db, media, pptx, auth, sync, decksDir).GetAwaiter().GetResult();
+            return AppServer.StartAsync(wwwroot, port, projection, songs, service, bibles, db, media, pptx, auth, sync, decksDir, deliveries).GetAwaiter().GetResult();
         }
         catch (IOException)
         {
-            return AppServer.StartAsync(wwwroot, port: 0, projection, songs, service, bibles, db, media, pptx, auth, sync, decksDir).GetAwaiter().GetResult();
+            return AppServer.StartAsync(wwwroot, port: 0, projection, songs, service, bibles, db, media, pptx, auth, sync, decksDir, deliveries).GetAwaiter().GetResult();
         }
     }
 

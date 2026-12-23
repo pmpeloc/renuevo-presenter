@@ -129,8 +129,7 @@ test('lo que se sube al sitio aparece en el servicio, y una corrección no toca 
   await expect(page.locator('[data-service-item]')).toHaveCount(1);
   await expect(page.locator('[data-service-item]')).toContainText('Prédica corregida');
   await expect(page.locator('[data-live-pill]')).toContainText('Prédica del sitio · 1/2');
-  await notice.getByRole('button').click();
-  await expect(notice).toHaveCount(0);
+  await expect(notice).toBeVisible();
 
   // el operador pasa a la nueva cuando quiere
   await page.locator('[data-service-item]').click();
@@ -138,6 +137,7 @@ test('lo que se sube al sitio aparece en el servicio, y una corrección no toca 
   await page.locator('[data-service-close]').click();
   await page.locator('[data-deck-card]').first().click();
   await expect(page.locator('[data-live-pill]')).toContainText('Prédica corregida · 1/2');
+  await expect(notice).toHaveCount(0); // ya cumplió: se va solo
 });
 
 test('un .zip sin diapositivas no entra al servicio y el sitio se entera', async ({ page }) => {

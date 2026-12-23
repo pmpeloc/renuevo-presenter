@@ -1045,3 +1045,11 @@ Igualdad / Juana Manso).
   Vercel, la prueba completa con el dueño y recién ahí publicar la versión.
 - Verificación: dotnet 197/197, vitest 62/62, Playwright 113 (108 en la corrida completa; 5
   de cola de videos y tamaño de letra fallaron con la compu al 100 % y pasaron solas).
+
+### Prueba real con elrenuevo.ar (2026-12-23), SIN PUBLICAR
+
+- Con el sitio y Supabase de verdad, en esta compu y con una biblioteca aparte: .zip recibido (14 placas), proyectado,
+  corregido con la vieja al aire (no la tocó), .pptx agregado aparte (3 placas) y las dos quitadas desde el panel.
+- Arreglado: el aviso «Hay una versión nueva…» quedaba en pantalla después de pasar a la nueva y tapaba a los
+  siguientes. Ahora se va solo cuando la vieja sale del aire.
+- Falta: publicar la versión y probar en la compu del templo.

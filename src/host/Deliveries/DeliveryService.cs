@@ -4,7 +4,7 @@ using RenuevoPresenter.Host.Pptx;
 
 namespace RenuevoPresenter.Host.Deliveries;
 
-/// <summary>Aviso para el operador. Sticky: queda hasta que lo cierra.</summary>
+/// <summary>Aviso para el operador. Sticky: queda hasta que lo cierra o hasta que la versión vieja sale del aire.</summary>
 public sealed record DeliveryNotice(string Id, string Text, bool Sticky);
 
 /// <summary>Un .zip bajado y descomprimido que la ventana del operador tiene que importar.</summary>
@@ -36,6 +36,7 @@ public sealed class DeliveryService : IDisposable
     private readonly CancellationTokenSource _stop = new();
     private readonly Dictionary<string, int> _attempts = [];
     private readonly List<DeliveryNotice> _notices = [];
+    private volatile string? _oldOnAir; // la versión vieja que sigue al aire: mientras esté, el aviso sticky vale
     private readonly Dictionary<string, PendingReplacement> _replaced = [];
     private DateOnly _today = DateOnly.FromDateTime(DateTime.Now);
 
@@ -58,6 +59,7 @@ public sealed class DeliveryService : IDisposable
         _pptxDir = pptxDir;
         _exportStills = exportStills;
         Directory.CreateDirectory(workDir);
+        _projection.Changed += OnProjection;
     }
 
     public void Start() => _ = Task.Run(async () =>
@@ -370,6 +372,10 @@ public sealed class DeliveryService : IDisposable
         {
             var onAir = item.RefId != row.RefId && OnAir(item.Kind, item.RefId);
             _service.Replace(item.Id, row.RefKind!, row.RefId!, row.Title);
+            if (onAir)
+            {
+                _oldOnAir = LiveId(item.Kind, item.RefId);
+            }
             Notify(onAir
                 ? $"Hay una versión nueva de «{row.Title}». Tocala en Servicio cuando quieras pasarla."
                 : $"Llegó la versión nueva de «{row.Title}» · {slides}", sticky: onAir);
@@ -378,7 +384,19 @@ public sealed class DeliveryService : IDisposable
     }
 
     private bool OnAir(string? kind, string? refId) =>
-        _projection.State.ItemId == (kind == "pptx" ? $"pptx:{refId}" : $"deck:{refId}");
+        _projection.State.ItemId == LiveId(kind, refId);
+
+    private static string LiveId(string? kind, string? refId) => kind == "pptx" ? $"pptx:{refId}" : $"deck:{refId}";
+
+    // Corre dentro del candado de la proyección: acá no se espera nada, el resto va por fuera.
+    private void OnProjection(ProjectionState state)
+    {
+        if (_oldOnAir is { } old && state.ItemId != old)
+        {
+            _oldOnAir = null;
+            _ = Task.Run(() => Changed?.Invoke());
+        }
+    }
 
     // Las versiones viejas se borran del disco recién cuando no están al aire ni en el servicio.
     private void CleanStale()
@@ -444,6 +462,10 @@ public sealed class DeliveryService : IDisposable
     {
         lock (_lock)
         {
+            if (_oldOnAir is null)
+            {
+                _notices.RemoveAll(n => n.Sticky); // ya se pasó a otra cosa: el aviso taparía a los que siguen
+            }
             return [.. _notices];
         }
     }
@@ -542,6 +564,7 @@ public sealed class DeliveryService : IDisposable
 
     public void Dispose()
     {
+        _projection.Changed -= OnProjection;
         _stop.Cancel();
         _client.Dispose();
     }

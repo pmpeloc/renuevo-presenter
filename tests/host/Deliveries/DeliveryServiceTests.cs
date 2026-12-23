@@ -196,8 +196,12 @@ public class DeliveryServiceTests : IAsyncLifetime
         Assert.True(notice.Sticky);
         Assert.Contains("Hay una versión nueva de «Prédica»", notice.Text);
 
-        // al pasar a otra cosa, la vieja se borra
+        // al pasar a otra cosa, el aviso se va solo y la vieja se borra
+        var changed = new TaskCompletionSource();
+        _deliveries.Changed += () => changed.TrySetResult();
         PutLive(_service.List()[0].RefId!);
+        await changed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.DoesNotContain(_deliveries.Notices(), n => n.Sticky);
         await _deliveries.RunOnceAsync(Today);
         Assert.False(Directory.Exists(Path.Combine(Decks, old)));
     }

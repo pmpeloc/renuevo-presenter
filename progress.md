@@ -1070,4 +1070,11 @@ Igualdad / Juana Manso).
 - Verificación: dotnet 223/223, vitest 62/62, Playwright 112/113 (la vista previa
   de video falló en la corrida completa y pasó 2 de 2 sola; no es de este cambio).
 - Publicada como **v0.1.49** (release.ps1 + GitHub con gh, huellas comparadas, verificada como latest).
-- Falta: probar en la compu del templo.
+- **Falta**: probar en la compu del templo (sábado 2026-12-26):
+  1. Abrir Presenter con internet, esperar que baje la versión, cerrar y abrir.
+     En Ajustes tiene que decir 0.1.49.
+  2. Al minuto o dos, en Servicio: dos o tres, Digno eres tú, Abba Padre, ya no
+     soy esclavo y la prédica al final, si la mandaron.
+  3. Lo de reuniones anteriores se saca con la ×. «Vaciar» con la lista ya adentro
+     también saca las canciones nuevas, y no vuelven solas.
+- A confirmar con el dueño: si la reunión de niños sigue sin entrar.

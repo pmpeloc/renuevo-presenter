@@ -25,18 +25,23 @@ La fuente de actualizaciones es, en este orden:
 
 ## Publicar en GitHub Releases (para actualizar otras máquinas)
 
-Cuando haya una segunda computadora, publicá el release para que se
-actualice por internet:
+Con `gh` (usado de la v0.1.47 en adelante). Primero como borrador, para que nadie
+baje una versión a medias:
 
-```powershell
-vpk upload github --repoUrl https://github.com/pmpeloc/renuevo-presenter `
-    --publish --releaseName "v0.1.2" --tag v0.1.2 --token <TOKEN_GITHUB> `
-    --outputDir releases
-```
+1. Preparar aparte `releases.win.json` y `RELEASES` **solo con la versión nueva**:
+   en el primero, las entradas Full y Delta; en el segundo, la línea del `-full`,
+   en UTF-8 con BOM. Los de `releases\` traen todo el historial.
+2. Crear el borrador con esos dos y el `-delta`:
+   `gh release create vX.Y.Z --target main --draft --title vX.Y.Z --notes "…" <archivos>`
+3. Subir con `gh release upload vX.Y.Z <archivo>` el `-full.nupkg`,
+   `RenuevoPresenter-win-Setup.exe` y `RenuevoPresenter-win-Portable.zip`.
+   Son unos 145 MB cada uno: el `-full` de la v0.1.49 tardó 8,6 min.
+4. Comparar las huellas de los 6 archivos: `gh release view vX.Y.Z --json assets`
+   (campo `digest`) contra `sha256sum` de los locales.
+5. Recién ahí: `gh release edit vX.Y.Z --draft=false --latest`.
 
-(o crear el release a mano en GitHub y adjuntar TODOS los archivos de
-`releases\`). En las otras máquinas, borrar `UpdateUrl` del config para que
-usen GitHub. Requiere que el repositorio esté pusheado y sea accesible.
+No correr `release.ps1` durante una subida: reescribe `releases\`. En las otras
+máquinas, `UpdateUrl` vacío en el config para que usen GitHub.
 
 ## Instalar en una máquina nueva
 

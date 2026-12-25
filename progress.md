@@ -1055,7 +1055,7 @@ Igualdad / Juana Manso).
 - Publicada como **v0.1.48** (release.ps1 + GitHub con gh, huellas comparadas, verificada como latest).
 - Falta: probar en la compu del templo.
 
-## Lista de canciones desde Renuevo Music (2026-12-25, sin publicar)
+## Lista de canciones desde Renuevo Music (2026-12-25, publicado en v0.1.49)
 
 - `src/host/Setlists/`: cliente, búsqueda en la biblioteca (`SongMatcher`) y
   ubicación en Servicio; tabla local `setlist_songs`. Reglas en `docs/decisions.md`.
@@ -1069,4 +1069,5 @@ Igualdad / Juana Manso).
   todavía no las había bajado de la base compartida.
 - Verificación: dotnet 223/223, vitest 62/62, Playwright 112/113 (la vista previa
   de video falló en la corrida completa y pasó 2 de 2 sola; no es de este cambio).
-- **Falta**: publicar la v0.1.49 (con el OK del dueño) y probar en el templo.
+- Publicada como **v0.1.49** (release.ps1 + GitHub con gh, huellas comparadas, verificada como latest).
+- Falta: probar en la compu del templo.

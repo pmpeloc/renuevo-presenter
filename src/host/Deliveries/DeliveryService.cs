@@ -487,6 +487,15 @@ public sealed class DeliveryService : IDisposable
         }
     }
 
+    /// <summary>Aviso de otra parte del programa que comparte el mismo cartel.</summary>
+    public void Announce(string text)
+    {
+        lock (_lock)
+        {
+            Notify(text, sticky: false);
+        }
+    }
+
     private void Notify(string text, bool sticky)
     {
         _notices.Add(new DeliveryNotice(Guid.NewGuid().ToString("N"), text, sticky));

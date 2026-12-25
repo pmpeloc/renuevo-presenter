@@ -6,13 +6,22 @@ public sealed class ServiceStore(Database db)
 {
     public event Action? Changed;
 
-    public ServiceItem Add(string kind, string? refId, string title)
+    /// <param name="beforeId">Ítem delante del cual entra; null (o uno que ya no está) = al final.</param>
+    public ServiceItem Add(string kind, string? refId, string title, string? beforeId = null)
     {
         ServiceItem item;
         lock (db.WriteLock)
         {
-            using var max = db.Command("SELECT COALESCE(MAX(position), -1) + 1 FROM service_items");
-            var position = Convert.ToInt32(max.ExecuteScalar());
+            using var place = db.Command(
+                """
+                SELECT COALESCE((SELECT position FROM service_items WHERE id = $before),
+                    (SELECT MAX(position) + 1 FROM service_items), 0)
+                """);
+            place.Parameters.AddWithValue("$before", (object?)beforeId ?? DBNull.Value);
+            var position = Convert.ToInt32(place.ExecuteScalar());
+            using var shift = db.Command("UPDATE service_items SET position = position + 1 WHERE position >= $position");
+            shift.Parameters.AddWithValue("$position", position);
+            shift.ExecuteNonQuery();
             item = new ServiceItem(Guid.NewGuid().ToString("N"), kind, refId, title, position);
             using var command = db.Command(
                 "INSERT INTO service_items (id, kind, ref_id, title, position) VALUES ($id, $kind, $refId, $title, $position)");

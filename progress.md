@@ -1054,3 +1054,19 @@ Igualdad / Juana Manso).
   siguientes. Ahora se va solo cuando la vieja sale del aire.
 - Publicada como **v0.1.48** (release.ps1 + GitHub con gh, huellas comparadas, verificada como latest).
 - Falta: probar en la compu del templo.
+
+## Lista de canciones desde Renuevo Music (2026-12-25, sin publicar)
+
+- `src/host/Setlists/`: cliente, búsqueda en la biblioteca (`SongMatcher`) y
+  ubicación en Servicio; tabla local `setlist_songs`. Reglas en `docs/decisions.md`.
+- `SongStore.CreateWithId`: la sync mira qué hay en la nube antes de subir una
+  canción con id de Music. Si las dos compus crearon lo mismo, no hay conflicto.
+- Variable para pruebas: `RENUEVO_MUSIC_URL`.
+- Prueba de punta a punta con el programa real, una copia de la biblioteca y la
+  lista real del sábado 26 (con la fecha pasada a hoy): las 4 canciones en orden,
+  la prédica al final, ninguna canción nueva ni letra cambiada; igual sin internet.
+  En la copia, «Digno eres tú» y «Abba Padre» se agregaron a mano: la compu
+  todavía no las había bajado de la base compartida.
+- Verificación: dotnet 223/223, vitest 62/62, Playwright 112/113 (la vista previa
+  de video falló en la corrida completa y pasó 2 de 2 sola; no es de este cambio).
+- **Falta**: publicar la v0.1.49 (con el OK del dueño) y probar en el templo.

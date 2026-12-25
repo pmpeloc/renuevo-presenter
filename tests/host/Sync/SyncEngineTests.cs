@@ -286,6 +286,24 @@ public class SyncEngineTests : IDisposable
     }
 
     [Fact]
+    public async Task SongCreatedWithAKnownId_NeverStompsTheSharedOne()
+    {
+        _remote.Songs["igual"] = new RemoteSong("igual", "Uno", "letra", _remote.Tick(), null);
+        _remote.Songs["editada"] = new RemoteSong("editada", "Dos", "corregida por otro", _remote.Tick(), null);
+        _songs.CreateWithId("igual", "Uno", "letra");
+        _songs.CreateWithId("editada", "Dos", "original");
+        _songs.CreateWithId("nueva", "Tres", "c");
+
+        await _engine.SyncOnceAsync();
+
+        Assert.Equal("corregida por otro", _remote.Songs["editada"].Lyrics);
+        Assert.Equal("editada", Assert.Single(_engine.Conflicts()).Id);
+        Assert.Equal("c", _remote.Songs["nueva"].Lyrics);
+        Assert.False(_songs.GetSyncRow("igual")!.Dirty);
+        Assert.True(_engine.SongsPulled);
+    }
+
+    [Fact]
     public async Task Offline_KeepsPendingChanges_AndRecovers()
     {
         var song = _songs.Create("Sin red", "letra");

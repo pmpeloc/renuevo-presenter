@@ -283,3 +283,30 @@ contrato: `docs/superpowers/plans/2026-12-22-envio-al-presenter.md` del repo
    el mismo código que una carpeta a mano); los .pptx, el host, y esperan si hay
    un PowerPoint en vivo.
 7. El código de iglesia viaja solo al sitio, nunca a la dirección del archivo.
+
+## Lista de canciones desde Renuevo Music (pedido del dueño, 2026-12-25)
+
+Lo mismo que las presentaciones de elrenuevo.ar, para las canciones: la lista
+armada en Renuevo Music aparece sola en Servicio el día de la reunión.
+Contrato: `GET https://renuevo-music.vercel.app/api/presenter/servicios`, sin
+código de iglesia ni otra credencial. Código: `src/host/Setlists/`.
+
+1. **Nunca se proyecta sola** y lo que está al aire no se toca. Se consulta al
+   abrir y cada 60 s; los próximos 7 días quedan guardados y el día de la
+   reunión no hace falta internet.
+2. Las canciones entran en su orden y **antes de la prédica**, llegue cuando
+   llegue. Lo que ya estaba en Servicio queda donde estaba.
+3. Cada canción se busca en la biblioteca por id, después por título (sin
+   mayúsculas, acentos ni signos) y después por letra casi igual (80 % de pares
+   de palabras en común). Si no está, se crea con el id de Music. **La letra de
+   una canción que ya existe no se cambia nunca.**
+4. No se crea nada hasta que baje la biblioteca compartida (o pasen 2 minutos
+   sin lograrlo): si no, una canción recién cargada en otra compu se duplicaría.
+5. Sin letra y sin estar en la biblioteca: aviso al operador, no se crea vacía.
+6. Lo que saca el operador no vuelve y lo que reordena queda así. Si cambian la
+   lista en Music, entra lo nuevo y sale lo quitado, pero solo si lo puso este
+   mecanismo y no está al aire. Una respuesta vacía o rara no saca nada.
+7. Cambiar solo el **orden** en Music después de que la lista entró no reordena
+   Servicio: podría pisar lo que acomodó el operador.
+8. La reunión de niños (`domingo_ninos`) no entra: es a la misma hora que la
+   general. A confirmar con el dueño.

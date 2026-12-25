@@ -33,6 +33,44 @@ public sealed class SongStore(Database db)
         return song;
     }
 
+    // Base que no coincide con ninguna versión real: al subirla, la sync mira primero qué hay en la nube.
+    private const string NeverSynced = "1970-01-01T00:00:00+00:00";
+
+    /// <summary>Crea una canción con un id que otra compu también puede haber usado (o recupera la borrada).
+    /// Si ya existe no cambia nada.</summary>
+    public SongRecord CreateWithId(string id, string title, string lyrics)
+    {
+        lock (db.WriteLock)
+        {
+            using var command = db.Command(
+                """
+                INSERT INTO songs (id, title, lyrics, title_norm, lyrics_norm, updated_at, remote_updated_at)
+                VALUES ($id, $title, $lyrics, $titleNorm, $lyricsNorm, $updatedAt, $never)
+                ON CONFLICT(id) DO UPDATE SET
+                    title = $title, lyrics = $lyrics, title_norm = $titleNorm, lyrics_norm = $lyricsNorm,
+                    updated_at = $updatedAt, deleted_at = NULL, dirty = 1
+                WHERE deleted_at IS NOT NULL
+                """);
+            Bind(command, new SongRecord(id, title, lyrics, Now()));
+            command.Parameters.AddWithValue("$never", NeverSynced);
+            command.ExecuteNonQuery();
+        }
+        Changed?.Invoke(id);
+        return Get(id)!;
+    }
+
+    public IReadOnlyList<SongRecord> All()
+    {
+        using var command = db.Command("SELECT id, title, lyrics, updated_at FROM songs WHERE deleted_at IS NULL");
+        using var reader = command.ExecuteReader();
+        var all = new List<SongRecord>();
+        while (reader.Read())
+        {
+            all.Add(new SongRecord(reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3)));
+        }
+        return all;
+    }
+
     /// <summary>Aviso único al final de una importación masiva.</summary>
     public void NotifyBulkChange() => Changed?.Invoke("");
 

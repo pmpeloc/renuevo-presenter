@@ -94,6 +94,14 @@ public sealed class Database : IDisposable
                 receipt_sent INTEGER NOT NULL DEFAULT 0,
                 stale TEXT NOT NULL DEFAULT ''
             );
+            CREATE TABLE IF NOT EXISTS setlist_songs (
+                list_id TEXT NOT NULL,
+                date TEXT NOT NULL,
+                song_id TEXT NOT NULL,
+                ref_id TEXT NOT NULL,
+                item_id TEXT NULL,
+                PRIMARY KEY (list_id, date, song_id)
+            );
             """);
         // dirty=1 por defecto: lo ya existente (catálogo importado antes de la
         // sync) se considera pendiente de subir en la primera sincronización.

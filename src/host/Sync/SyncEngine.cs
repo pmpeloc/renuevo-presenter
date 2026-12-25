@@ -30,6 +30,9 @@ public sealed class SyncEngine(
 
     public SyncStatus Status { get; private set; } = new(false, null, 0, 0, 0, storageLimitBytes);
 
+    /// <summary>true cuando ya bajaron las canciones compartidas al menos una vez desde que abrió la app.</summary>
+    public bool SongsPulled { get; private set; }
+
     public event Action<SyncStatus>? StatusChanged;
 
     public void Start()
@@ -66,6 +69,11 @@ public sealed class SyncEngine(
             {
                 await PushSongsAsync();
                 await PullSongsAsync();
+                if (!SongsPulled)
+                {
+                    SongsPulled = true;
+                    RefreshCounts(); // hay quien espera este momento; los medios pueden tardar mucho más
+                }
                 var mediaPushed = await PushMediaAsync();
                 await PullMediaAsync();
                 await SyncFoldersAsync();
@@ -112,7 +120,14 @@ public sealed class SyncEngine(
             }
             else if (await transport.GetSongAsync(row.Id) is { } remote)
             {
-                RecordConflict(row, remote);
+                if (remote.Title == row.Title && remote.Lyrics == row.Lyrics && remote.DeletedAt == row.DeletedAt)
+                {
+                    songs.MarkSynced(row.Id, remote.UpdatedAt); // las dos compus llegaron a lo mismo
+                }
+                else
+                {
+                    RecordConflict(row, remote);
+                }
             }
             else
             {

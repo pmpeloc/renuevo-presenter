@@ -7,6 +7,7 @@ using RenuevoPresenter.Host.Pptx;
 using RenuevoPresenter.Host.Sync;
 using RenuevoPresenter.Host.Projection;
 using RenuevoPresenter.Host.Server;
+using RenuevoPresenter.Host.Setlists;
 using RenuevoPresenter.Host.Windows;
 using Microsoft.Web.WebView2.Core;
 
@@ -116,9 +117,26 @@ internal static class Program
                 service, projection, () => config.ChurchCode, workDir, decksDir, pptxDir,
                 pptxController is null ? null : (path, stillsDir) => pptxController.ExportStillsAsync(path, stillsDir));
         }
+        // Lista de canciones de la reunión, armada en Renuevo Music. RENUEVO_MUSIC_URL: las pruebas usan uno de mentira.
+        var musicUrl = Environment.GetEnvironmentVariable("RENUEVO_MUSIC_URL");
+        SetlistService? setlists = null;
+        if (musicUrl is not null || Environment.GetEnvironmentVariable("RENUEVO_NO_SYNC") is null)
+        {
+            // Sin internet o con Supabase pausado no se espera para siempre a la biblioteca compartida.
+            var opened = Environment.TickCount64;
+            setlists = new SetlistService(db, new SetlistClient(musicUrl ?? SetlistClient.DefaultSite), songs, service,
+                new DeliveryStore(db), projection,
+                canCreate: () => sync is null || sync.SongsPulled || Environment.TickCount64 - opened > 120_000,
+                notify: text => deliveries?.Announce(text));
+            if (sync is not null)
+            {
+                sync.StatusChanged += _ => setlists.LibraryChanged();
+            }
+        }
         var server = StartServer(ResolveWwwroot(), projection, songs, service, bibles, db, mediaOptions, pptxOptions, auth, sync, decksDir, deliveries);
         mediaOptions.Queue.Start();
         deliveries?.Start();
+        setlists?.Start();
         if (sync is not null)
         {
             sync.Start();
@@ -237,6 +255,7 @@ internal static class Program
         Ffmpeg.KillAll();
         sync?.Dispose();
         deliveries?.Dispose();
+        setlists?.Dispose();
         pptxController?.Dispose();
         server.DisposeAsync().AsTask().GetAwaiter().GetResult();
     }

@@ -1100,15 +1100,31 @@ Igualdad / Juana Manso).
 - Publicar antes de la reunión del 26/12: decisión del dueño.
 - **Falta**: verla en la compu del templo.
 
-## Videos en loop desde Renuevo Media (2026-12-26, sin publicar)
+## Videos en loop desde Renuevo Media (2026-12-26, v0.1.52)
 
 - `src/host/Videos/`: cliente y servicio; conectado en `Program.cs`. Reglas en
   `docs/decisions.md`. Variable para pruebas: `RENUEVO_VIDEOS_URL`. Sin
-  dependencias, tablas ni pantallas nuevas.
-- Hecho en Claude Duet, en la nube y sin Windows. Verificación parcial: los 13
-  casos de `VideoServiceTests` pasan compilados en Linux con dobles mínimos de
-  Microsoft.Data.Sqlite y xunit sobre la SQLite del sistema, y el cliente real
-  bajó un video de 11 MB desde un servidor local con tamaño y huella correctos.
-- **Falta, en Windows**: `dotnet build` (el cambio de `Program.cs` no se compiló),
-  `dotnet test`, vitest y Playwright completos; ver el aviso y la miniatura en la
-  app; publicar la versión con el sí del dueño; probar en la compu del templo.
+  dependencias, tablas ni pantallas nuevas. Hecho en Claude Duet y probado acá, en Windows.
+- Verificación: build sin errores, dotnet 235/235, vitest 62/62, Playwright 113/113 (en dos
+  partes con bases nuevas; el test de OBS sin sonido se salteó por no haber un video
+  previo y pasó al repetirlo).
+- A la vista, con datos aparte y un sitio local, en el build de prueba y en el programa
+  empaquetado: salen los avisos «Para hoy…» y «Llegó el video…», los dos videos quedan en
+  Videos con miniatura, nada se proyecta solo, al tocarlo sale al aire en loop, y al
+  borrarlo y reabrir no vuelve ni se baja de nuevo. Se miró en Chromium, no en la ventana del programa.
+- Web (rama `claude/videos-presenter` de renuevo-media, 3949cad): lint, tsc y build bien;
+  tests 312/313. El que falla (`routes.test.ts`, «ninguna ruta queda abierta») es anterior
+  y falla solo en Windows, por las barras de las rutas; con las barras normalizadas pasa.
+  El dueño lo supo y aprobó publicar igual.
+- Publicada como **v0.1.52** (release.ps1 + GitHub con gh, 6 huellas comparadas, verificada como latest).
+- **Falta**: que la web publique la lista (hoy da 404) con un video aprobado, y probar en la compu del templo.
+
+### Cómo volver a la 0.1.51
+
+Las canciones, los medios y los ajustes no se tocan: la 0.1.52 no cambió la base. No se ensayó.
+
+1. En GitHub, para que ninguna compu vuelva a tomar la 0.1.52:
+   `gh release edit v0.1.52 --draft=true` y `gh release edit v0.1.51 --latest`.
+2. En esta compu, copiar los archivos de `releases\indices-0.1.51\` a `releases\`.
+3. En cada compu: cerrar Presenter, bajar `RenuevoPresenter-win-Setup.exe` de la v0.1.51 en
+   GitHub, ejecutarlo y comprobar en Ajustes que diga 0.1.51.

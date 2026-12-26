@@ -1090,3 +1090,12 @@ Igualdad / Juana Manso).
 - Con autorización expresa del dueño se subieron a GitHub los commits que estaban solo en la compu.
 - **Falta**: ver el ícono en la compu del templo. Windows puede mostrar el viejo un rato en los
   accesos directos.
+
+## Pantalla de arranque con la silueta nueva (2026-12-26, v0.1.51)
+
+- `PresenterMark` dibuja `icon-512.png` (embebido en el programa) con esquinas redondeadas; ya no
+  dibuja el sello con líneas. Test nuevo en `PresenterMarkTests` (lugar, esquinas y colores).
+- Verificación: dotnet 222/222 (un test reemplaza a los dos del sello), foto de la pantalla
+  revisada y el programa armado abre con datos de prueba. La UI no cambió.
+- Publicar antes de la reunión del 26/12: decisión del dueño.
+- **Falta**: verla en la compu del templo.

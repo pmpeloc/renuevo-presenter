@@ -1,33 +1,33 @@
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using RenuevoPresenter.Host.Windows;
 
 namespace RenuevoPresenter.Host.Tests.Windows;
 
 public class PresenterMarkTests
 {
-    // Identidad de la familia Renuevo (dirección E «Síntesis»): el sello es un cuadrado
-    // redondeado con la esquina superior derecha en punta. El splash lo dibuja con GDI+.
+    // La pantalla de arranque muestra el mismo ícono que Windows y el celular: silueta blanca
+    // sobre naranja, con las esquinas redondeadas y en el lugar que se le pide.
     [Fact]
-    public void Seal_HasOnlyTheTopRightCornerSharp()
+    public void Draw_PaintsTheIconInsideItsBounds()
     {
-        using var seal = PresenterMark.CreateSeal(new RectangleF(0, 0, 120, 120));
+        using var canvas = new Bitmap(120, 130);
+        using (var g = Graphics.FromImage(canvas))
+        {
+            g.Clear(Color.Black);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            PresenterMark.Draw(g, new RectangleF(10, 20, 96, 96));
+        }
 
-        Assert.True(seal.IsVisible(118.5f, 1.5f), "arriba a la derecha va en punta");
-        Assert.False(seal.IsVisible(1.5f, 1.5f), "arriba a la izquierda va redondeada");
-        Assert.False(seal.IsVisible(1.5f, 118.5f), "abajo a la izquierda va redondeada");
-        Assert.False(seal.IsVisible(118.5f, 118.5f), "abajo a la derecha va redondeada");
-        Assert.True(seal.IsVisible(60f, 60f));
-    }
+        var black = Color.Black.ToArgb();
+        Assert.Equal(black, canvas.GetPixel(5, 60).ToArgb());
+        Assert.Equal(black, canvas.GetPixel(110, 60).ToArgb());
+        foreach (var (x, y) in new[] { (11, 21), (104, 21), (11, 114), (104, 114) })
+            Assert.Equal(black, canvas.GetPixel(x, y).ToArgb());
 
-    [Fact]
-    public void Seal_ScalesToTheGivenBounds()
-    {
-        using var seal = PresenterMark.CreateSeal(new RectangleF(10, 20, 96, 96));
-
-        var bounds = seal.GetBounds();
-        Assert.Equal(10f, bounds.X, 0.5f);
-        Assert.Equal(20f, bounds.Y, 0.5f);
-        Assert.Equal(96f, bounds.Width, 0.5f);
-        Assert.Equal(96f, bounds.Height, 0.5f);
+        // arriba a la derecha es fondo naranja; el cuerpo, abajo a la izquierda, es blanco
+        Assert.Equal(PresenterMark.Orange.ToArgb(), canvas.GetPixel(90, 40).ToArgb());
+        var pixels = from x in Enumerable.Range(10, 96) from y in Enumerable.Range(20, 96) select canvas.GetPixel(x, y).ToArgb();
+        Assert.InRange(pixels.Count(p => p == Color.White.ToArgb()), 1000, 5000);
     }
 }

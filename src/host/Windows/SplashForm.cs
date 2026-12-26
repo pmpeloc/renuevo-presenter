@@ -26,7 +26,7 @@ public sealed class SplashForm : Form
         var g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
 
-        // logo: el sello de Presenter (familia Renuevo)
+        // logo: el ícono de Presenter, la silueta con la netbook
         var size = 96;
         var x = (Width - size) / 2;
         var y = 52;

@@ -1128,3 +1128,10 @@ Las canciones, los medios y los ajustes no se tocan: la 0.1.52 no cambió la bas
 2. En esta compu, copiar los archivos de `releases\indices-0.1.51\` a `releases\`.
 3. En cada compu: cerrar Presenter, bajar `RenuevoPresenter-win-Setup.exe` de la v0.1.51 en
    GitHub, ejecutarlo y comprobar en Ajustes que diga 0.1.51.
+
+## Dirección nueva de Renuevo Music (2026-12-26, sin publicar: va en la próxima versión)
+
+- `SetlistClient.DefaultSite` pasa a `https://music.elrenuevo.ar`. Presenter no sigue redirecciones.
+- La anterior (`renuevo-music.vercel.app`) tiene que seguir respondiendo en `/api` mientras haya
+  compus con la 0.1.52 o anterior. Hoy las dos dan la misma respuesta.
+- **Falta**: publicarla con la próxima versión y avisarle a Misael cuando esté instalada en el templo.

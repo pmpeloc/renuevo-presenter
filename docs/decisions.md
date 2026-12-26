@@ -288,7 +288,7 @@ contrato: `docs/superpowers/plans/2026-12-22-envio-al-presenter.md` del repo
 
 Lo mismo que las presentaciones de elrenuevo.ar, para las canciones: la lista
 armada en Renuevo Music aparece sola en Servicio el día de la reunión.
-Contrato: `GET https://renuevo-music.vercel.app/api/presenter/servicios`, sin
+Contrato: `GET https://music.elrenuevo.ar/api/presenter/servicios`, sin
 código de iglesia ni otra credencial. Código: `src/host/Setlists/`.
 
 1. **Nunca se proyecta sola** y lo que está al aire no se toca. Se consulta al

@@ -14,7 +14,7 @@ public sealed record Setlist(
 /// <summary>La ruta pública de Renuevo Music. No lleva código de iglesia ni otra credencial.</summary>
 public sealed class SetlistClient(string siteUrl, TimeSpan? timeout = null) : IDisposable
 {
-    public const string DefaultSite = "https://renuevo-music.vercel.app";
+    public const string DefaultSite = "https://music.elrenuevo.ar";
 
     private readonly HttpClient _http = new(new SocketsHttpHandler { AllowAutoRedirect = false })
     {

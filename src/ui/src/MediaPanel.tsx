@@ -16,6 +16,7 @@ import {
   setMediaPanelHeight,
   setMediaThumbWidth,
 } from './lib/prefs';
+import { searchByName } from './lib/search';
 import { catalogMediaRev, currentSyncStatus, mediaProgressMap, presentationShown, projectionState } from './lib/state';
 import { uiZoom } from './lib/zoom';
 
@@ -106,14 +107,25 @@ export function MediaPanel() {
     const list = folders();
     if (list && folderId() !== null && !list.some((f) => f.id === folderId())) setFolderId(null);
   });
-  const visible = () => (items() ?? []).filter((m) => folderId() === null || m.folderId === folderId());
+  // buscar por nombre mira en todas las carpetas: quien busca no tiene por qué saber dónde está guardado
+  const [query, setQuery] = createSignal('');
+  const searching = () => query().trim() !== '';
+  const shownFolder = () => (searching() ? null : folderId());
+  const openFolder = (id: string | null) => {
+    setQuery('');
+    setFolderId(id);
+  };
+  const visible = () =>
+    searching()
+      ? searchByName(items() ?? [], query(), (m) => m.originalName)
+      : (items() ?? []).filter((m) => folderId() === null || m.folderId === folderId());
 
   const addFolder = async () => {
     const response = await send('POST', 'folders', { name: 'Nueva carpeta' });
     if (!response.ok) return;
     const folder = (await response.json()) as MediaFolder;
     await refetchFolders();
-    setFolderId(folder.id);
+    openFolder(folder.id);
     setRenaming(folder.id); // queda lista para escribirle el nombre
   };
   const commitRename = (folder: MediaFolder, value: string) => {
@@ -154,6 +166,7 @@ export function MediaPanel() {
   };
 
   const upload = async (files: FileList | File[]) => {
+    setQuery(''); // lo que se agrega se tiene que ver
     const form = new FormData();
     for (const file of files) form.append('files', file);
     if (folderId()) form.append('folderId', folderId()!); // lo subido va a la carpeta abierta
@@ -303,6 +316,26 @@ export function MediaPanel() {
           />
         </div>
         <div style={{ flex: '1' }}></div>
+        <div style={{ position: 'relative', flex: '0 1 260px', 'min-width': '110px', 'margin-right': '8px' }}>
+          <input
+            data-media-search
+            type="text"
+            aria-label="Buscar por nombre"
+            placeholder={kind() === 'video' ? 'Buscar video…' : 'Buscar imagen…'}
+            value={query()}
+            onInput={(e) => setQuery(e.currentTarget.value)}
+            onKeyDown={(e) => {
+              if (e.key !== 'Escape') return;
+              e.stopPropagation(); // acá Escape solo limpia la búsqueda
+              setQuery('');
+              e.currentTarget.blur();
+            }}
+            style={{ width: '100%', 'box-sizing': 'border-box', height: '34px', padding: '0 32px 0 12px', 'border-radius': '8px', background: '#1B1917', border: `1px solid ${searching() ? '#FF6A1A' : '#38332E'}`, color: '#F4F1EC', 'font-size': '14px', 'font-family': 'inherit' }}
+          />
+          <Show when={query()}>
+            <button data-media-search-clear title="Borrar la búsqueda" onClick={() => setQuery('')} style={{ ...iconButton, position: 'absolute', right: '4px', top: '0', height: '34px', padding: '0 8px' }}>✕</button>
+          </Show>
+        </div>
         <button
           data-media-add
           onClick={() => fileInput.click()}
@@ -340,15 +373,15 @@ export function MediaPanel() {
             <span style={sideLabel}>CARPETAS</span>
             <button data-folders-toggle title="Contraer las carpetas" style={collapseButton} onClick={() => setFoldersOpen(0)}>◂</button>
           </div>
-          <div data-folder-all onClick={() => setFolderId(null)} {...folderDrop(null)} style={folderRow(folderId() === null, dropTarget() === 'all')}>
-            <span>{folderId() === null ? '📂' : '📁'}</span>
+          <div data-folder-all onClick={() => openFolder(null)} {...folderDrop(null)} style={folderRow(shownFolder() === null, dropTarget() === 'all')}>
+            <span>{shownFolder() === null ? '📂' : '📁'}</span>
             <span style={{ flex: '1' }}>Todos</span>
           </div>
           <For each={folders() ?? []}>
             {(folder) => {
-              const selected = () => folderId() === folder.id;
+              const selected = () => shownFolder() === folder.id;
               return (
-                <div data-folder={folder.id} onClick={() => setFolderId(folder.id)} {...folderDrop(folder.id)} style={folderRow(selected(), dropTarget() === folder.id)}>
+                <div data-folder={folder.id} onClick={() => openFolder(folder.id)} {...folderDrop(folder.id)} style={folderRow(selected(), dropTarget() === folder.id)}>
                   <span>{selected() ? '📂' : '📁'}</span>
                   <Show
                     when={renaming() === folder.id}
@@ -427,7 +460,7 @@ export function MediaPanel() {
         <div data-media-grid style={{ flex: '1', 'min-width': '0', display: 'flex', 'flex-wrap': 'wrap', 'align-content': 'flex-start', gap: '12px', padding: '4px 16px 14px 16px', 'overflow-y': 'auto', 'overflow-x': 'hidden', visibility: dragging() ? 'hidden' : 'visible' }}>
           <Show when={items() && visible().length === 0}>
             <span style={{ 'font-size': '13px', color: '#6E675E', padding: '10px 0' }}>
-              {folderId() === null ? 'Todavía no hay nada acá. Arrastrá archivos acá o tocá + Agregar.' : 'Carpeta vacía: arrastrá acá un archivo, o una miniatura desde "Todos".'}
+              {searching() ? `No hay ${kind() === 'video' ? 'videos' : 'imágenes'} con ese nombre.` : folderId() === null ? 'Todavía no hay nada acá. Arrastrá archivos acá o tocá + Agregar.' : 'Carpeta vacía: arrastrá acá un archivo, o una miniatura desde "Todos".'}
             </span>
           </Show>
           <For each={visible()}>

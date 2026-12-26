@@ -306,6 +306,47 @@ test('eliminar un medio pide confirmación y lo saca del panel', async ({ page }
   await expect(thumb).toHaveCount(0);
 });
 
+test('buscar por nombre encuentra en todas las carpetas, primero el exacto, y se limpia', async ({ page }) => {
+  const word = `busq${Date.now()}`;
+  const upload = async (name: string) => {
+    await uploadFile(name, 'image/png', makePng());
+    await page.waitForTimeout(20); // el color de makePng sale del reloj
+  };
+  await upload(`${word} de Navidad.png`);
+  await upload(`Canción ${word}.png`);
+  await upload(`${word}.png`);
+  const images = (await (await fetch(`${base}/api/media?kind=image`)).json()) as { id: string; originalName: string }[];
+  const folder = await api('media/folders', { name: `Carpeta ${word}` });
+  const inside = images.find((m) => m.originalName === `Canción ${word}.png`)!;
+  await fetch(`${base}/api/media/${inside.id}/folder`, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ folderId: folder.id }),
+  });
+
+  await page.goto('/operator');
+  await page.locator('[data-media-tab="image"]').click();
+  const thumbs = page.locator('[data-media-thumb]');
+  const search = page.locator('[data-media-search]');
+  await search.fill(word.toUpperCase());
+  await expect(thumbs).toHaveCount(3);
+  await expect(thumbs.first()).toHaveAttribute('title', `${word}.png`);
+  await search.fill(`${word} cancion`); // sin tilde, en otro orden y guardada en una carpeta
+  await expect(thumbs).toHaveCount(1);
+  await search.fill(`${word} nada`);
+  await expect(thumbs).toHaveCount(0);
+  await expect(page.locator('[data-media-grid]')).toContainText('No hay imágenes con ese nombre.');
+
+  await search.press('Escape');
+  await expect(search).toHaveValue('');
+  await expect.poll(() => thumbs.count()).toBeGreaterThanOrEqual(3);
+
+  // tocar una carpeta sale de la búsqueda y la abre
+  await search.fill('navidad');
+  await page.locator(`[data-folder="${folder.id}"]`).click();
+  await expect(search).toHaveValue('');
+  await expect(thumbs).toHaveCount(1);
+  await fetch(`${base}/api/media/folders/${folder.id}`, { method: 'DELETE' });
+});
+
 test('carpetas: crear, renombrar, mover un medio adentro, reordenar y borrar', async ({ page }) => {
   const name = `encarpetar-${Date.now()}.png`;
   await uploadFile(name, 'image/png', makePng());

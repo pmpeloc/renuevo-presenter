@@ -1135,3 +1135,12 @@ Las canciones, los medios y los ajustes no se tocan: la 0.1.52 no cambió la bas
 - La anterior (`renuevo-music.vercel.app`) tiene que seguir respondiendo en `/api` mientras haya
   compus con la 0.1.52 o anterior. Hoy las dos dan la misma respuesta.
 - **Falta**: publicarla con la próxima versión y avisarle a Misael cuando esté instalada en el templo.
+
+## Buscador de videos e imágenes por nombre (2026-12-26, sin publicar)
+
+- Pedido del dueño: con muchas miniaturas cuesta encontrar un video. `lib/search.ts` y el campo en
+  `MediaPanel.tsx`. Busca en todas las carpetas, sin importar tildes, mayúsculas ni el orden de las
+  palabras; primero el nombre exacto. Escape o la ✕ lo limpian; tocar una carpeta sale de la búsqueda.
+- Verificación: vitest 68/68, Playwright 114/114, dotnet 235/235 (con el cambio de dirección de Music;
+  el buscador no toca el host). Capturas revisadas en 1920, 1366 y 1024 px de ancho.
+- **Falta**: el sí del dueño para publicarlo (0.1.53, junto con la dirección nueva de Music).

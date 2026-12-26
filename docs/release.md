@@ -35,10 +35,15 @@ baje una versión a medias:
    `gh release create vX.Y.Z --target main --draft --title vX.Y.Z --notes "…" <archivos>`
 3. Subir con `gh release upload vX.Y.Z <archivo>` el `-full.nupkg`,
    `RenuevoPresenter-win-Setup.exe` y `RenuevoPresenter-win-Portable.zip`.
-   Son unos 145 MB cada uno: el `-full` de la v0.1.49 tardó 8,6 min.
+   Son unos 145 MB cada uno: el `-full` de la v0.1.49 tardó 8,6 min. Se pueden subir los
+   tres a la vez: en la v0.1.52 y la v0.1.53 tardaron unos 4 min en total.
 4. Comparar las huellas de los 6 archivos: `gh release view vX.Y.Z --json assets`
    (campo `digest`) contra `sha256sum` de los locales.
 5. Recién ahí: `gh release edit vX.Y.Z --draft=false --latest`.
+
+Antes de `release.ps1`, copiar `releases.win.json`, `RELEASES` y `assets.win.json` a
+`releases\indices-<versión anterior>\`: hacen falta para volver atrás en esta compu
+(pasos en `progress.md`, «Cómo volver a la 0.1.51»).
 
 No correr `release.ps1` durante una subida: reescribe `releases\`. En las otras
 máquinas, `UpdateUrl` vacío en el config para que usen GitHub.

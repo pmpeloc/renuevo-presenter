@@ -1148,4 +1148,13 @@ Las canciones, los medios y los ajustes no se tocan: la 0.1.52 no cambió la bas
 - Publicada como **v0.1.53** con el sí del dueño (release.ps1 + GitHub con gh, 6 huellas comparadas,
   verificada como latest). Para volver a la 0.1.52: los pasos de «Cómo volver a la 0.1.51», con
   esos números y `releases\indices-0.1.52\`.
-- **Falta**: probarlo en la compu del templo.
+- El dueño lo probó y anda bien (2026-12-26).
+- **Falta**: verlo en la compu del templo, con Ajustes en 0.1.53.
+
+## Letra de «Tu Nombre es Cristo» (2026-12-26)
+
+- Con el sí del dueño, «Confiesen» pasó a «Confiese» en «Todo ser creado…». Se guardó por la API del
+  programa abierto, con respaldo previo; comparada con él, no cambió ninguna otra canción. Sincronizada,
+  sin conflictos. Una corrección hecha en Renuevo Music no llega a la letra que Presenter ya tiene.
+- El respaldo está fuera del repo: `C:\Users\pmpel\renuevo-presenter-letras\`.
+- **Falta**: ver que le haya llegado a la compu del templo antes del domingo 27/12.

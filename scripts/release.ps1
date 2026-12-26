@@ -6,6 +6,16 @@ param([Parameter(Mandatory = $true)][string]$Version)
 $ErrorActionPreference = 'Stop'
 Set-Location (Join-Path $PSScriptRoot '..')
 
+# Conexión a la nube para el instalador (decisión 8): sale de los ajustes de esta compu y va por variable
+# de entorno, así no queda en el repositorio ni en pantalla. Sin ella, una compu nueva no sincronizaría.
+$config = [IO.File]::ReadAllText("$env:APPDATA\RenuevoPresenter\config.json") | ConvertFrom-Json
+if (-not $config.SupabaseUrl -or -not $config.SupabaseAnonKey) { throw "faltan la direccion y la clave de Supabase en los ajustes de esta compu" }
+$payload = $config.SupabaseAnonKey.Split('.')[1].Replace('-', '+').Replace('_', '/')
+$role = ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($payload.PadRight([Math]::Ceiling($payload.Length / 4) * 4, '='))) | ConvertFrom-Json).role
+if ($role -ne 'anon') { throw "la clave guardada no es la publica (anon): no puede ir en el instalador" }
+$env:RENUEVO_SUPABASE_URL = $config.SupabaseUrl
+$env:RENUEVO_SUPABASE_ANON_KEY = $config.SupabaseAnonKey
+
 Write-Host "== UI =="
 npm --prefix src/ui run build
 if ($LASTEXITCODE -ne 0) { throw "fallo el build de la UI" }

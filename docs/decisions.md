@@ -55,6 +55,8 @@ salvo pedido expreso del dueño del producto.
    desde variables de entorno / secrets de CI; nunca en el repositorio.
    `.env.example` sin valores y chequeo en CI que falla si aparece una
    clave en el código.
+   Desde la 0.1.55 las pone `release.ps1`: en una compu nueva alcanza con el código de
+   iglesia (pedido del dueño, 2026-12-26). Lo escrito en Ajustes tiene prioridad.
 9. **Biblias**: importador del formato Beblia XML
    (`<bible><testament><book number><chapter number><verse number>`),
    con tabla propia de nombres y abreviaturas en español (los libros van

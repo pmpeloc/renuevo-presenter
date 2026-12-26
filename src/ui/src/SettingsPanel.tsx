@@ -505,7 +505,7 @@ export function SettingsPanel(props: { onClose: () => void }) {
           <span style={{ 'font-size': '14px', color: '#A39B90' }}>
             {info()?.churchCodeSet
               ? 'Ya hay un código configurado. Escribí uno nuevo para reemplazarlo (los dispositivos deberán volver a ingresarlo).'
-              : 'Sin código no se puede entrar desde otros dispositivos (remoto y editor).'}
+              : 'Escribí el código de tu iglesia: esta compu comparte canciones, videos e imágenes con las demás que tengan el mismo.'}
           </span>
           <div style={{ display: 'flex', gap: '8px' }}>
             <input

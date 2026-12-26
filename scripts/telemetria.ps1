@@ -31,6 +31,7 @@ foreach ($row in $rows) {
         '   procesador: promedio {0:0} %, pico {1:0} % | memoria libre mínima: {2} MB | cuadros perdidos: {3}' -f `
             ($m | Measure-Object cpu -Average).Average, ($m | Measure-Object cpuMax -Maximum).Maximum,
             ($m | Where-Object freeMbMin -gt 0 | Measure-Object freeMbMin -Minimum).Minimum, $lost
+        if ($s.sync) { "   sincronización: $($s.sync)" }
         "   frenos: $($s.stallCount)"
         @($s.stalls) | Where-Object { $_ } | Group-Object kind | ForEach-Object {
             '     {0}: {1} veces, el peor {2:0.0} s' -f $_.Name, $_.Count, (($_.Group | Measure-Object ms -Maximum).Maximum / 1000)

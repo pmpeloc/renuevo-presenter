@@ -30,4 +30,15 @@ public class LocalConfigTests
 
         Assert.EndsWith(Path.Combine("RenuevoPresenter", "config.json"), LocalConfig.DefaultPath);
     }
+
+    [Fact]
+    public void Cloud_ComesWithTheInstaller_UnlessSettingsHaveTheirOwn()
+    {
+        string? builtIn(string name) => name == "SupabaseUrl" ? "https://de-fabrica" : "clave-de-fabrica";
+
+        Assert.Equal(("https://de-fabrica", "clave-de-fabrica"), new LocalConfig().Cloud(builtIn));
+        Assert.Equal(("https://propia", "k"), new LocalConfig { SupabaseUrl = "https://propia", SupabaseAnonKey = "k" }.Cloud(builtIn));
+        Assert.Null(new LocalConfig().Cloud(_ => null));
+        Assert.Null(new LocalConfig().Cloud()); // compilado desde el repositorio: sin nube
+    }
 }

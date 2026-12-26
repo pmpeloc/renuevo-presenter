@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Text.Json;
 using RenuevoPresenter.Host.Projection;
 
@@ -18,6 +19,20 @@ public sealed class LocalConfig
     // Credenciales de Supabase (nunca en el repo): sin ellas la sync queda apagada.
     public string? SupabaseUrl { get; set; }
     public string? SupabaseAnonKey { get; set; }
+
+    /// <summary>La nube a usar: la escrita en Ajustes o, si no hay, la que trae el instalador. Así en una
+    /// compu nueva alcanza con el código de iglesia (que es lo que de verdad da permiso).</summary>
+    public (string Url, string AnonKey)? Cloud(Func<string, string?>? builtIn = null)
+    {
+        builtIn ??= BuiltIn;
+        var own = !string.IsNullOrEmpty(SupabaseUrl) && !string.IsNullOrEmpty(SupabaseAnonKey);
+        var url = own ? SupabaseUrl : builtIn("SupabaseUrl");
+        var key = own ? SupabaseAnonKey : builtIn("SupabaseAnonKey");
+        return string.IsNullOrEmpty(url) || string.IsNullOrEmpty(key) ? null : (url, key);
+    }
+
+    private static string? BuiltIn(string name) => typeof(LocalConfig).Assembly
+        .GetCustomAttributes<AssemblyMetadataAttribute>().FirstOrDefault(a => a.Key == name)?.Value;
 
     // Fuente de actualizaciones alternativa (carpeta o URL); vacío = GitHub Releases.
     public string? UpdateUrl { get; set; }

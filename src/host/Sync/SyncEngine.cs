@@ -27,6 +27,8 @@ public sealed class SyncEngine(
     private readonly CancellationTokenSource _cts = new();
     private long _storageBytes;
     private DateTime _lastStorageCheck = DateTime.MinValue;
+    private DateTime _lastFullSongs = DateTime.MinValue;
+    private DateTime _lastFullMedia = DateTime.MinValue;
 
     public SyncStatus Status { get; private set; } = new(false, null, 0, 0, 0, storageLimitBytes);
 
@@ -34,6 +36,9 @@ public sealed class SyncEngine(
     public bool SongsPulled { get; private set; }
 
     public event Action<SyncStatus>? StatusChanged;
+
+    /// <summary>El último archivo que no pudo subir o bajar, y por qué (para el monitor de recursos).</summary>
+    public string? MediaProblem { get; private set; }
 
     public void Start()
     {
@@ -59,6 +64,13 @@ public sealed class SyncEngine(
     }
 
     public void Poke() => _signal.Release();
+
+    /// <summary>Compara todo en la próxima vuelta, no solo lo nuevo (al abrir, o al cambiar el código).</summary>
+    public void PullEverything()
+    {
+        _lastFullSongs = _lastFullMedia = DateTime.MinValue;
+        Poke();
+    }
 
     public async Task SyncOnceAsync()
     {
@@ -98,6 +110,20 @@ public sealed class SyncEngine(
         }
     }
 
+    // "Lo posterior a lo último que vi" no alcanza: lo que otra compu subió tarde (estuvo sin
+    // internet, o con el reloj atrasado) lleva fecha vieja y no bajaba nunca. Al abrir, y cada
+    // 10 minutos, se compara la lista entera; entre medio, solo lo nuevo.
+    private string? PullFrom(string key, DateTime lastFull) =>
+        DateTime.UtcNow - lastFull > TimeSpan.FromMinutes(10) ? null : GetState(key);
+
+    // la fecha que viaja es la del envío, no la de la edición: así las demás la ven como nueva
+    private static string SentNow() => DateTime.UtcNow.ToString("O");
+
+    // el servidor contestó que ese archivo no: se saltea y siguen los demás. Sin red, sin
+    // permiso o con el servidor caído no se saltea nada: se corta y se reintenta entero.
+    private static bool IsOnlyThisFile(HttpRequestException ex) =>
+        (int?)ex.StatusCode is >= 400 and < 500 and not (401 or 403 or 408 or 429);
+
     // --- canciones ---
 
     private async Task PushSongsAsync()
@@ -108,7 +134,7 @@ public sealed class SyncEngine(
             {
                 continue; // esperando decisión del operador; jamás sobrescribir solo
             }
-            var remoteSong = new RemoteSong(row.Id, row.Title, row.Lyrics, row.UpdatedAt, row.DeletedAt);
+            var remoteSong = new RemoteSong(row.Id, row.Title, row.Lyrics, SentNow(), row.DeletedAt);
             if (row.RemoteUpdatedAt is null)
             {
                 songs.MarkSynced(row.Id, await transport.ForceUpsertSongAsync(remoteSong));
@@ -139,7 +165,8 @@ public sealed class SyncEngine(
 
     private async Task PullSongsAsync()
     {
-        var since = GetState("songs_since");
+        var since = PullFrom("songs_since", _lastFullSongs);
+        var full = since is null;
         foreach (var remote in await transport.GetSongsSinceAsync(since))
         {
             var local = songs.GetSyncRow(remote.Id);
@@ -161,6 +188,10 @@ public sealed class SyncEngine(
             since = remote.UpdatedAt;
         }
         SetState("songs_since", since);
+        if (full)
+        {
+            _lastFullSongs = DateTime.UtcNow;
+        }
     }
 
     // --- conflictos ---
@@ -196,7 +227,7 @@ public sealed class SyncEngine(
             if (local is not null)
             {
                 var stamp = await transport.ForceUpsertSongAsync(
-                    new RemoteSong(id, local.Title, local.Lyrics, local.UpdatedAt, local.DeletedAt));
+                    new RemoteSong(id, local.Title, local.Lyrics, SentNow(), local.DeletedAt));
                 songs.MarkSynced(id, stamp);
             }
         }
@@ -256,6 +287,11 @@ public sealed class SyncEngine(
         foreach (var record in media.ListDirtyReady())
         {
             var filePath = Path.Combine(mediaDir, record.File!);
+            if (!File.Exists(filePath))
+            {
+                MediaProblem = $"{record.OriginalName}: falta el archivo en esta compu";
+                continue;
+            }
             // el plan Free rechaza archivos grandes: quedan marcados "solo local"
             // en vez de trabar la cola de subida reintentando para siempre
             if (new FileInfo(filePath).Length > maxUploadBytes)
@@ -263,14 +299,22 @@ public sealed class SyncEngine(
                 media.MarkLocalOnly(record.Id);
                 continue;
             }
-            await transport.UploadFileAsync("media", record.File!, filePath);
-            var thumbnail = Path.Combine(mediaDir, $"{record.Hash}.jpg");
-            if (record.Kind == "video" && File.Exists(thumbnail))
+            try
             {
-                await transport.UploadFileAsync("media", $"{record.Hash}.jpg", thumbnail);
+                await transport.UploadFileAsync("media", record.File!, filePath);
+                var thumbnail = Path.Combine(mediaDir, $"{record.Hash}.jpg");
+                if (record.Kind == "video" && File.Exists(thumbnail))
+                {
+                    await transport.UploadFileAsync("media", $"{record.Hash}.jpg", thumbnail);
+                }
+                await transport.ForceUpsertMediaAsync(new RemoteMedia(
+                    record.Id, record.Hash, record.Kind, record.OriginalName, record.File, SentNow(), null));
             }
-            await transport.ForceUpsertMediaAsync(new RemoteMedia(
-                record.Id, record.Hash, record.Kind, record.OriginalName, record.File, record.UpdatedAt, null));
+            catch (HttpRequestException ex) when (IsOnlyThisFile(ex))
+            {
+                MediaProblem = $"{record.OriginalName}: no se pudo subir ({(int)ex.StatusCode!})";
+                continue;
+            }
             media.MarkSynced(record.Id);
             pushed++;
         }
@@ -280,7 +324,8 @@ public sealed class SyncEngine(
     private async Task PullMediaAsync()
     {
         Directory.CreateDirectory(mediaDir);
-        var since = GetState("media_since");
+        var since = PullFrom("media_since", _lastFullMedia);
+        var full = since is null;
         foreach (var remote in await transport.GetMediaSinceAsync(since))
         {
             since = remote.UpdatedAt;
@@ -288,7 +333,15 @@ public sealed class SyncEngine(
             {
                 continue;
             }
-            await transport.DownloadFileAsync("media", remote.File, Path.Combine(mediaDir, remote.File));
+            try
+            {
+                await transport.DownloadFileAsync("media", remote.File, Path.Combine(mediaDir, remote.File));
+            }
+            catch (HttpRequestException ex) when (IsOnlyThisFile(ex))
+            {
+                MediaProblem = $"{remote.OriginalName}: no se pudo bajar ({(int)ex.StatusCode!})";
+                continue; // se vuelve a intentar en la próxima comparación entera
+            }
             if (remote.Kind == "video")
             {
                 try
@@ -304,6 +357,10 @@ public sealed class SyncEngine(
             media.ApplyRemote(remote.Id, remote.Hash, remote.Kind, remote.OriginalName, remote.File);
         }
         SetState("media_since", since);
+        if (full)
+        {
+            _lastFullMedia = DateTime.UtcNow;
+        }
     }
 
     // --- carpetas de medios ---

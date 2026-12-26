@@ -67,10 +67,9 @@ internal static class Program
         // Sync Supabase: solo con credenciales configuradas; sin ellas, todo sigue local.
         SyncEngine? sync = null;
         Func<string, string, Task>? sendTelemetry = null;
-        if (!string.IsNullOrEmpty(config.SupabaseUrl) && !string.IsNullOrEmpty(config.SupabaseAnonKey)
-            && Environment.GetEnvironmentVariable("RENUEVO_NO_SYNC") is null)
+        if (config.Cloud() is { } cloud && Environment.GetEnvironmentVariable("RENUEVO_NO_SYNC") is null)
         {
-            var transport = new SupabaseTransport(config.SupabaseUrl, config.SupabaseAnonKey, () => config.ChurchCode);
+            var transport = new SupabaseTransport(cloud.Url, cloud.AnonKey, () => config.ChurchCode);
             sendTelemetry = transport.SetSettingAsync;
             sync = new SyncEngine(db, songs, mediaOptions.Store, transport, mediaOptions.MediaDir, bibles,
                 () => projection.State.Display, display => projection.SetDisplay(display));
@@ -86,12 +85,28 @@ internal static class Program
                 }
             };
         }
+        // Sin código de iglesia no hay nada para compartir: arranca recién cuando lo escriben.
+        var syncStarted = false;
+        void StartSync()
+        {
+            if (sync is null || string.IsNullOrEmpty(config.ChurchCode))
+            {
+                return;
+            }
+            if (!syncStarted)
+            {
+                syncStarted = true;
+                sync.Start();
+            }
+            sync.PullEverything();
+        }
         var auth = new AppServer.AuthOptions(
             () => config.ChurchCode,
             code =>
             {
                 config.ChurchCode = code;
                 config.Save();
+                StartSync(); // sin reiniciar: con el código nuevo se compara todo
             },
             () => updater.CurrentVersion,
             () => updater.ReadyVersion,
@@ -102,7 +117,7 @@ internal static class Program
                 config.StageDevice = stageDevice;
                 config.Save();
             },
-            () => (config.SupabaseUrl, !string.IsNullOrEmpty(config.SupabaseAnonKey)),
+            () => (config.Cloud()?.Url, config.Cloud() is not null),
             (url, anonKey) =>
             {
                 config.SupabaseUrl = url;
@@ -152,18 +167,20 @@ internal static class Program
                     Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RenuevoPresenter", "telemetry")),
                 Environment.MachineName, sendTelemetry),
             updater.CurrentVersion,
-            () => DescribeProjection(projection.State, mediaOptions.Store));
+            () => DescribeProjection(projection.State, mediaOptions.Store))
+        {
+            DescribeSync = () => sync is null || string.IsNullOrEmpty(config.ChurchCode) ? "falta el código de iglesia o la nube"
+                : $"{(sync.Status.Offline ? "SIN CONEXIÓN" : "bien")}, última {sync.Status.LastSync ?? "nunca"}, "
+                    + $"sin subir {sync.Status.Pending}, solo en esta compu {mediaOptions.Store.CountLocalOnly()}"
+                    + (sync.MediaProblem is { } problem ? $", {problem}" : ""),
+        };
         monitor.Start();
         var server = StartServer(ResolveWwwroot(), projection, songs, service, bibles, db, mediaOptions, pptxOptions, auth, sync, decksDir, deliveries, monitor);
         mediaOptions.Queue.Start();
         deliveries?.Start();
         setlists?.Start();
         videos?.Start();
-        if (sync is not null)
-        {
-            sync.Start();
-            sync.Poke(); // pull inicial al arrancar
-        }
+        StartSync();
 
         // Modo para tests E2E: solo el servidor, sin ventanas.
         if (args.Contains("--server-only"))

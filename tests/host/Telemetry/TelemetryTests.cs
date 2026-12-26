@@ -143,7 +143,8 @@ public sealed class TelemetryTests : IDisposable
     [Fact]
     public void Tick_MeasuresThisComputer_WithValuesThatMakeSense()
     {
-        using var monitor = new ResourceMonitor(new TelemetryStore(_dir, "pc", null), "x", () => "");
+        using var monitor = new ResourceMonitor(new TelemetryStore(_dir, "pc", null), "x", () => "") { DescribeSync = () => "bien, sin subir 2" };
+        Assert.Equal("bien, sin subir 2", monitor.Snapshot().Sync);
         monitor.Tick();
         Thread.Sleep(200);
         monitor.Tick();

@@ -13,6 +13,12 @@
     <EmbeddedResource Include="..\ui\public\icons\icon-512.png" LogicalName="presenter-icon.png" />
   </ItemGroup>
 
+  <!-- Decisión 8: la conexión a la nube viaja en el instalador, nunca en el repositorio. La pone release.ps1. -->
+  <ItemGroup Condition="'$(RENUEVO_SUPABASE_URL)' != ''">
+    <AssemblyMetadata Include="SupabaseUrl" Value="$(RENUEVO_SUPABASE_URL)" />
+    <AssemblyMetadata Include="SupabaseAnonKey" Value="$(RENUEVO_SUPABASE_ANON_KEY)" />
+  </ItemGroup>
+
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.11" />

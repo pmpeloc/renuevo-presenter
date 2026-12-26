@@ -15,7 +15,11 @@ public sealed record Stall(DateTimeOffset At, string Kind, int Ms, string Contex
 
 public sealed record TelemetrySession(
     string Version, int Cores, int TotalMb, DateTimeOffset Start, DateTimeOffset End, bool Closed,
-    IReadOnlyList<UsageMinute> Minutes, int StallCount, IReadOnlyList<Stall> Stalls);
+    IReadOnlyList<UsageMinute> Minutes, int StallCount, IReadOnlyList<Stall> Stalls)
+{
+    /// <summary>Cómo venía la sincronización: sin esto, una compu que no sube nada no se entera nadie.</summary>
+    public string? Sync { get; init; }
+}
 
 /// <summary>Lo medido desde que se abrió la app, resumido para que pese poco (4 horas ≈ 50 KB).</summary>
 public sealed class TelemetryLog(string version, int cores, int totalMb, DateTimeOffset start)

@@ -30,6 +30,9 @@ public sealed class ResourceMonitor : IDisposable
 
     public UsageSample? Now { get; private set; }
 
+    /// <summary>Cómo viene la sincronización, para guardarlo con lo medido.</summary>
+    public Func<string>? DescribeSync { get; init; }
+
     /// <param name="describe">Qué hay al aire en este momento, para acompañar cada freno.</param>
     public ResourceMonitor(TelemetryStore store, string version, Func<string> describe)
     {
@@ -82,7 +85,7 @@ public sealed class ResourceMonitor : IDisposable
         if (DateTimeOffset.Now - _lastSave > TimeSpan.FromMinutes(1))
         {
             _lastSave = DateTimeOffset.Now;
-            _store.Save(_log.Snapshot(DateTimeOffset.Now, closed: false));
+            _store.Save(Snapshot());
         }
     }
 
@@ -114,7 +117,8 @@ public sealed class ResourceMonitor : IDisposable
         return true;
     }
 
-    public TelemetrySession Snapshot() => _log.Snapshot(DateTimeOffset.Now, closed: false);
+    public TelemetrySession Snapshot(bool closed = false) =>
+        _log.Snapshot(DateTimeOffset.Now, closed) with { Sync = DescribeSync?.Invoke() };
 
     /// <summary>Al cerrar la app: guarda y sube, sin demorar el cierre más que <paramref name="limit"/>.</summary>
     public void Finish(TimeSpan limit)
@@ -122,7 +126,7 @@ public sealed class ResourceMonitor : IDisposable
         Dispose();
         Safely(() =>
         {
-            _store.Save(_log.Snapshot(DateTimeOffset.Now, closed: true));
+            _store.Save(Snapshot(closed: true));
             Task.Run(() => _store.UploadAsync(limit)).GetAwaiter().GetResult();
         });
     }

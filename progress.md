@@ -1196,3 +1196,23 @@ Las canciones, los medios y los ajustes no se tocan: la 0.1.52 no cambió la bas
 - Para volver a la 0.1.53: los pasos de «Cómo volver a la 0.1.51», con esos números y
   `releases\indices-0.1.53\`. Las columnas y la tabla nuevas no molestan a la versión anterior.
 - **Falta**: ver en el templo que suba de verdad, con `scripts\telemetria.ps1`.
+
+## Sincronización entre todas las compus de la iglesia (2026-12-26, v0.1.55)
+
+Reporte del dueño: lo que se carga en una compu no aparece en las otras. Pedido: que al abrir, todas
+reciban lo de todas, solo entre las que tienen el mismo código de iglesia.
+
+- **Lo subido tarde no bajaba nunca**: cada compu pedía «lo posterior a lo último que vi», pero la fecha
+  era la de la edición y no la de la subida. Lo que una compu cargó sin internet en octubre y subió en
+  diciembre quedaba invisible para las demás: en esta faltaban 8 imágenes y 15 canciones, y 7 tenían la
+  letra vieja. Ahora viaja la fecha del envío y, al abrir y cada 10 minutos, se compara la lista entera.
+- **Un archivo con problemas frenaba a todos los que venían atrás**. Ahora se saltea y se anota.
+- **En una compu nueva el código no alcanzaba**: había que escribir también la dirección y la clave de la
+  nube. Ahora vienen en el instalador (decisión 8; las pone `release.ps1`, solo si la clave es la
+  pública) y sincroniza apenas se escribe el código, sin reiniciar. Con otro código no baja ni sube nada.
+- El monitor guarda cómo viene la sincronización de cada compu (`scripts\telemetria.ps1`).
+- Siguen sin viajar los videos de más de 50 MB (límite del plan gratis; dicen «SOLO LOCAL»). Lo eliminado
+  de los medios se elimina solo en esa compu, como estaba decidido.
+- Verificación: dotnet 259/259, vitest 73/73, Playwright 116/117 (la recarga de OBS falló una vez y pasó 2 de 2
+  al repetirla: intermitente). Con la nube real en solo lectura: la copia de esta compu quedó completa (618
+  canciones, 8 imágenes nuevas) y una compu vacía no bajó nada sin código ni con otro, y sí con el bueno.

@@ -448,6 +448,13 @@ public sealed class MediaStore(Database db)
         return Convert.ToInt32(command.ExecuteScalar());
     }
 
+    /// <summary>Los que pasan el límite de 50 MB de la nube y por eso no llegan a las demás compus.</summary>
+    public int CountLocalOnly()
+    {
+        using var command = db.Command("SELECT COUNT(*) FROM media WHERE local_only = 1 AND removed = 0");
+        return Convert.ToInt32(command.ExecuteScalar());
+    }
+
     public void MarkSynced(string id)
     {
         lock (db.WriteLock)

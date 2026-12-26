@@ -14,6 +14,8 @@ public sealed class FakeTransport : ISyncTransport
     public readonly List<RemoteBibleVersion> BibleVersions = [];
     public bool Offline;
     public bool ServerMissing;
+    public string? Rejects; // archivo que el servidor no acepta (400)
+    public RemoteMedia? LastPushed; // tal como lo mandó el motor, con su fecha
     public long StorageBytes;
     private int _clock = 1000;
 
@@ -79,6 +81,7 @@ public sealed class FakeTransport : ISyncTransport
     public Task<string> ForceUpsertMediaAsync(RemoteMedia media)
     {
         ThrowIfOffline();
+        LastPushed = media;
         var stamp = Tick();
         Media[media.Id] = media with { UpdatedAt = stamp };
         return Task.FromResult(stamp);
@@ -87,6 +90,10 @@ public sealed class FakeTransport : ISyncTransport
     public Task UploadFileAsync(string bucket, string path, string localFile)
     {
         ThrowIfOffline();
+        if (path == Rejects)
+        {
+            throw new HttpRequestException("rechazado", null, System.Net.HttpStatusCode.BadRequest);
+        }
         Uploads[$"{bucket}/{path}"] = localFile;
         return Task.CompletedTask;
     }
@@ -96,7 +103,7 @@ public sealed class FakeTransport : ISyncTransport
         ThrowIfOffline();
         if (!Uploads.ContainsKey($"{bucket}/{path}"))
         {
-            throw new HttpRequestException("404");
+            throw new HttpRequestException("404", null, System.Net.HttpStatusCode.NotFound);
         }
         File.WriteAllText(localFile, $"contenido {path}");
         return Task.CompletedTask;
@@ -426,6 +433,62 @@ public class SyncEngineTests : IDisposable
         Assert.NotNull(local);
         Assert.Equal("ready", local.Status);
         Assert.True(File.Exists(Path.Combine(_root, "media", "hx.webp")));
+    }
+
+    // Reporte del dueño (2026-12-26): 8 imágenes de octubre que otra compu subió recién en diciembre
+    // nunca bajaron: llevaban fecha vieja y se pedía solo "lo posterior a lo último que vi".
+    [Fact]
+    public async Task MediaUploadedLate_WithAnOldDate_StillArrives()
+    {
+        _remote.Uploads["media/nuevo.webp"] = "origen";
+        _remote.Media["m2"] = new RemoteMedia("m2", "h-nuevo", "image", "nuevo.png", "nuevo.webp", "2026-12-17T00:00:00+00:00", null);
+        await _engine.SyncOnceAsync();
+
+        _remote.Uploads["media/viejo.webp"] = "origen";
+        _remote.Media["m1"] = new RemoteMedia("m1", "h-viejo", "image", "viejo.png", "viejo.webp", "2026-10-11T00:00:00+00:00", null);
+        using var reopened = new SyncEngine(_db, _songs, _media, _remote, Path.Combine(_root, "media"));
+        await reopened.SyncOnceAsync();
+
+        Assert.NotNull(_media.GetByHash("h-viejo"));
+    }
+
+    [Fact]
+    public async Task Upload_CarriesTheMomentItWasSent_NotWhenItWasAdded()
+    {
+        Directory.CreateDirectory(Path.Combine(_root, "media"));
+        await File.WriteAllTextAsync(Path.Combine(_root, "media", "a.webp"), "img");
+        var media = _media.Create("ha", "image", "a.png");
+        _media.SetReady(media.Id, "a.webp");
+        await Task.Delay(30);
+        var before = DateTime.UtcNow.ToString("O");
+
+        await _engine.SyncOnceAsync();
+
+        Assert.True(string.CompareOrdinal(_remote.LastPushed!.UpdatedAt, before) >= 0);
+    }
+
+    [Fact]
+    public async Task OneBadFile_DoesNotStopTheOthers_GoingUpOrComingDown()
+    {
+        Directory.CreateDirectory(Path.Combine(_root, "media"));
+        await File.WriteAllTextAsync(Path.Combine(_root, "media", "malo.webp"), "x");
+        await File.WriteAllTextAsync(Path.Combine(_root, "media", "bueno.webp"), "x");
+        _media.SetReady(_media.Create("h0", "image", "sin archivo.png").Id, "no-existe.webp");
+        _media.SetReady(_media.Create("h1", "image", "malo.png").Id, "malo.webp");
+        var good = _media.Create("h2", "image", "bueno.png");
+        _media.SetReady(good.Id, "bueno.webp");
+        _remote.Rejects = "malo.webp";
+        _remote.Media["r1"] = new RemoteMedia("r1", "hr1", "image", "perdido.png", "perdido.webp", "2026-08-23T00:00:00.0001+00:00", null);
+        _remote.Media["r2"] = new RemoteMedia("r2", "hr2", "image", "sano.png", "sano.webp", "2026-08-23T00:00:00.0002+00:00", null);
+        _remote.Uploads["media/sano.webp"] = "origen";
+
+        await _engine.SyncOnceAsync();
+
+        Assert.True(_remote.Media.ContainsKey(good.Id));
+        Assert.NotNull(_media.GetByHash("hr2"));
+        Assert.Null(_media.GetByHash("hr1"));
+        Assert.False(_engine.Status.Offline);
+        Assert.Contains("perdido.png", _engine.MediaProblem); // queda anotado para el monitor
     }
 
     [Fact]

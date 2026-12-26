@@ -34,7 +34,7 @@ test('subir un pptx lo agrega al servicio y se proyecta por diapositivas', async
   expect(count).toBe(3);
 
   await page.goto('/operator');
-  await page.locator('[data-service-toggle]').click(); // el servicio es una ventana aparte
+  await page.locator('[data-service-toggle]').click(); // el servicio sale al costado
   const item = page.locator('[data-service-item]', { hasText: 'Anuncios E2E.pptx' });
   await expect(item).toBeVisible();
   await item.click();

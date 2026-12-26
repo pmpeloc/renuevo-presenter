@@ -110,7 +110,7 @@ test('lo que se sube al sitio aparece en el servicio, y una corrección no toca 
   await item.click();
   const cards = page.locator('[data-deck-card]');
   await expect(cards).toHaveCount(2);
-  await page.locator('[data-service-close]').click(); // la ventana tapa las diapositivas
+  await page.locator('[data-service-close]').click(); // el panel tapa las primeras diapositivas
   await cards.first().click();
   await expect(page.locator('[data-live-pill]')).toContainText('Prédica del sitio');
 

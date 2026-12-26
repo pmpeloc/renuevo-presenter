@@ -53,10 +53,6 @@ export const [leftList, setLeftList] = persisted('renuevo-left-list', 0);
 
 // Ventana flotante del SERVICIO: abierta (1) o cerrada (0), posición (-1 = todavía sin mover) y tamaño
 export const [serviceOpen, setServiceOpen] = persisted('renuevo-service-open', 0);
-export const [serviceX, setServiceX] = persisted('renuevo-service-x', -1);
-export const [serviceY, setServiceY] = persisted('renuevo-service-y', -1);
-export const [serviceWidth, setServiceWidth] = persisted('renuevo-service-width', 340);
-export const [serviceHeight, setServiceHeight] = persisted('renuevo-service-height', 320);
 
 // Vista previa de la salida con el video de fondo en movimiento (1) o con su miniatura fija (0)
 export const [animatedPreview, setAnimatedPreview] = persisted('renuevo-animated-preview', 1);

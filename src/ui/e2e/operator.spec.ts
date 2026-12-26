@@ -30,7 +30,7 @@ test('crear canción, buscarla, agregarla al servicio y proyectarla', async ({ p
   const result = page.locator('[data-result]', { hasText: title });
   await expect(result).toBeVisible();
   await result.locator('[data-add-to-service]').click();
-  await page.locator('[data-service-toggle]').click(); // el servicio es una ventana aparte
+  await page.locator('[data-service-toggle]').click(); // el servicio sale al costado
 
   const serviceItem = page.locator('[data-service-item]', { hasText: title });
   await expect(serviceItem).toBeVisible();

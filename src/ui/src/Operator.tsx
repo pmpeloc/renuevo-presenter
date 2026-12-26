@@ -41,7 +41,7 @@ import {
   setStageCollapsed,
   stageCollapsed,
 } from './lib/prefs';
-import { ServiceWindow, type ServiceItem } from './ServiceWindow';
+import { ServiceDrawer, type ServiceItem } from './ServiceWindow';
 import { BOX_COLORS, MEDIA_TRANSITIONS, TEXT_TRANSITIONS } from './lib/look';
 import { actionFor, comboOf, shortcuts, type ShortcutAction } from './lib/shortcuts';
 import { splitSlides } from './lib/slides';
@@ -514,7 +514,7 @@ export function Operator() {
         <div data-left-column style={{ width: `${leftWidth()}px`, 'flex-shrink': '0', display: 'flex', 'flex-direction': 'column', 'overflow-y': 'auto' }}>
           <button
             data-service-toggle
-            title="Abre o cierra la ventana del servicio (queda encima y se puede mover)"
+            title="Muestra o esconde el servicio"
             style={serviceButton()}
             onClick={() => setServiceOpen(serviceOpen() ? 0 : 1)}
           >
@@ -721,7 +721,8 @@ export function Operator() {
         </div>
 
         {/* Centro: pestañas + grilla */}
-        <div style={{ flex: '1', 'min-width': '0', display: 'flex', 'flex-direction': 'column' }}>
+        <div data-center-column style={{ flex: '1', 'min-width': '0', display: 'flex', 'flex-direction': 'column', position: 'relative', overflow: 'hidden' }}>
+          <ServiceDrawer open={serviceOpen() === 1} items={service() ?? []} onPick={pickServiceItem} onClose={() => setServiceOpen(0)} />
           <div style={{ display: 'flex', 'align-items': 'stretch', height: '52px', 'border-bottom': '1px solid #2B2724', padding: '0 16px', gap: '4px', 'flex-shrink': '0' }}>
             <For each={[['songs', 'Canciones'], ['bible', 'Biblias'], ['pptx', 'Presentaciones']] as const}>
               {([key, label]) => (
@@ -1037,10 +1038,6 @@ export function Operator() {
           void refetchPresentations();
         }}
       />
-
-      <Show when={serviceOpen()}>
-        <ServiceWindow items={service() ?? []} onPick={pickServiceItem} onClose={() => setServiceOpen(0)} />
-      </Show>
 
       <Show when={editor()}>
         <SongEditor

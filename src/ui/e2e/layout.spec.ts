@@ -39,7 +39,7 @@ test('las columnas del operador se estiran y achican arrastrando sus bordes, y s
   expect(Math.abs((await box(right)).x - (1920 - 600))).toBeLessThan(6);
 });
 
-test('el servicio es una ventana flotante: se mueve, no bloquea el resto y se recuerda', async ({ page }) => {
+test('el servicio sale al costado hasta la mitad, no bloquea el resto y se recuerda', async ({ page }) => {
   await fetch('http://127.0.0.1:7788/api/service/clear', { method: 'POST' });
   const title = `Flotante ${Date.now()}`;
   const song = (await (await fetch('http://127.0.0.1:7788/api/songs', {
@@ -68,15 +68,14 @@ test('el servicio es una ventana flotante: se mueve, no bloquea el resto y se re
   await expect(win).toBeVisible();
   await expect(win.locator('[data-service-item]')).toHaveText(new RegExp(title));
 
-  // se mueve desde la barra de título
-  const titleBar = await box(page.locator('[data-service-title]'));
-  await page.mouse.move(titleBar.x + 60, titleBar.y + 12);
-  await page.mouse.down();
-  await page.mouse.move(titleBar.x + 60 + 400, titleBar.y + 12 + 250, { steps: 6 });
-  await page.mouse.up();
-  const moved = await box(win);
-  expect(Math.abs(moved.x - (titleBar.x + 400))).toBeLessThan(6);
-  expect(Math.abs(moved.y - (titleBar.y + 250))).toBeLessThan(6);
+  // sale sobre la zona de las letras, debajo de las pestañas y solo hasta la mitad
+  await page.waitForTimeout(300);
+  const center = await box(page.locator('[data-center-column]'));
+  const open = await box(win);
+  expect(Math.abs(open.x - center.x)).toBeLessThan(2);
+  expect(open.y).toBeGreaterThanOrEqual((await box(page.locator('[data-tab="songs"]'))).y + 40);
+  expect(Math.abs(open.y + open.height - (center.y + center.height / 2))).toBeLessThan(3);
+  expect(open.width).toBeLessThan(center.width / 2);
 
   // con la ventana abierta se sigue operando todo lo demás, y no se cierra
   await page.locator('[data-search]').fill(title);
@@ -89,12 +88,9 @@ test('el servicio es una ventana flotante: se mueve, no bloquea el resto y se re
   await expect(page.locator('[data-slide-card]')).toHaveCount(2);
   await page.screenshot({ path: 'test-results/service-window.png' });
 
-  // abierta y en su lugar al volver a entrar; se cierra con su ✕ o con el botón
+  // sigue abierta al volver a entrar; se cierra con su ✕ o con el botón
   await page.reload();
   await expect(win).toBeVisible();
-  const again = await box(win);
-  expect(Math.abs(again.x - moved.x)).toBeLessThan(3);
-  expect(Math.abs(again.y - moved.y)).toBeLessThan(3);
   await page.locator('[data-service-close]').click();
   await expect(win).toHaveCount(0);
   await toggle.click();

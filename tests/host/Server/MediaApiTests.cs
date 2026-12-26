@@ -32,7 +32,7 @@ public class MediaApiTests : IAsyncLifetime
         // cola sin arrancar: lo subido queda 'pending' y no hace falta FFmpeg
         var queue = new IngestQueue(_store, _ => Task.FromResult("x"));
         _server = await AppServer.StartAsync(_root, port: 0, projection: _projection,
-            media: new AppServer.MediaOptions(_store, queue, _mediaDir, _ => { }));
+            media: new AppServer.MediaOptions(_store, queue, _mediaDir, _ => { }, UseAfter: TimeSpan.FromMilliseconds(100)));
     }
 
     public async Task DisposeAsync()
@@ -265,11 +265,81 @@ public class MediaApiTests : IAsyncLifetime
         var media = ReadyVideo();
 
         await _client.PostAsync(Url("/api/projection/background"), Json(new { mediaId = media.Id }));
+        await _client.PostAsync(Url("/api/projection/background"), Json(new { mediaId = (string?)null }));
+        await Task.Delay(400);
+        Assert.Equal(0, (await GetJson("/api/media?kind=video"))[0].GetProperty("uses").GetInt32()); // solo se probó
+
         await _client.PostAsync(Url("/api/projection/background"), Json(new { mediaId = media.Id }));
+        await Task.Delay(400);
 
         var listed = (await GetJson("/api/media?kind=video"))[0];
         Assert.Equal(1, listed.GetProperty("uses").GetInt32());
         Assert.NotEmpty(listed.GetProperty("createdAt").GetString()!);
+    }
+
+    [Fact]
+    public async Task Move_TakesSeveralAtOnce_WithASingleNotice()
+    {
+        var one = _store.Create("aa01", "image", "a.png");
+        var two = _store.Create("aa02", "image", "b.png");
+        var other = _store.Create("aa03", "image", "c.png");
+        var folder = _store.CreateFolder("Fondos");
+        var notices = 0;
+        _store.Changed += _ => notices++;
+
+        (await _client.PostAsync(Url("/api/media/move"), Json(new { ids = new[] { one.Id, two.Id }, folderId = folder.Id }))).EnsureSuccessStatusCode();
+
+        Assert.Equal(1, notices);
+        Assert.Equal(folder.Id, _store.Get(one.Id)!.FolderId);
+        Assert.Equal(folder.Id, _store.Get(two.Id)!.FolderId);
+        Assert.Null(_store.Get(other.Id)!.FolderId);
+        var unknown = await _client.PostAsync(Url("/api/media/move"), Json(new { ids = new[] { one.Id }, folderId = "nada" }));
+        var empty = await _client.PostAsync(Url("/api/media/move"), Json(new { }));
+        Assert.Equal(HttpStatusCode.BadRequest, unknown.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, empty.StatusCode);
+    }
+
+    private async Task GoLive(string id, bool refresh = false) =>
+        (await _client.PostAsync(Url("/api/projection/live"), Json(new
+        {
+            id, title = "t", kind = "song", slides = new[] { new { text = "a" } }, index = 0, refresh,
+        }))).EnsureSuccessStatusCode();
+
+    [Fact]
+    public async Task SongBackground_GoesOnWhenTheSongGoesLive_AndRespectsWhatTheOperatorPicksAfter()
+    {
+        ReadyVideo();
+        (await _client.PutAsync(Url("/api/songs/s1/background"), Json(new { hash = Hash }))).EnsureSuccessStatusCode();
+        Assert.Equal(Hash, (await GetJson("/api/songs/s1/background")).GetProperty("hash").GetString());
+
+        await GoLive("s1");
+        Assert.Equal($"/media/{Hash}.mp4", _projection.State.BackgroundUrl);
+        Assert.Equal("a", _projection.State.Slides[0].Text);
+
+        _projection.SetBackground("/media/otro.webp", "image"); // elegido a mano con la canción al aire
+        await GoLive("s1");
+        await GoLive("s1", refresh: true);
+        Assert.Equal("/media/otro.webp", _projection.State.BackgroundUrl);
+
+        await GoLive("s2"); // sin fondo propio: no toca lo que hay
+        Assert.Equal("/media/otro.webp", _projection.State.BackgroundUrl);
+        await GoLive("s1");
+        Assert.Equal($"/media/{Hash}.mp4", _projection.State.BackgroundUrl);
+    }
+
+    [Fact]
+    public async Task SongBackground_CanBeRemoved_AndNeverPutsADeletedVideo()
+    {
+        var media = ReadyVideo();
+        var unknown = await _client.PutAsync(Url("/api/songs/s1/background"), Json(new { hash = "nada" }));
+        Assert.Equal(HttpStatusCode.BadRequest, unknown.StatusCode);
+        (await _client.PutAsync(Url("/api/songs/s1/background"), Json(new { hash = Hash }))).EnsureSuccessStatusCode();
+        (await _client.DeleteAsync(Url($"/api/media/{media.Id}"))).EnsureSuccessStatusCode();
+        await GoLive("s1");
+        Assert.Null(_projection.State.BackgroundUrl);
+
+        (await _client.PutAsync(Url("/api/songs/s1/background"), Json(new { hash = (string?)null }))).EnsureSuccessStatusCode();
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, (await GetJson("/api/songs/s1/background")).GetProperty("hash").ValueKind);
     }
 
     [Fact]

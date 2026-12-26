@@ -83,6 +83,16 @@ public sealed class Database : IDisposable
                 tags TEXT NOT NULL,
                 updated_at TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS media_use_days (
+                hash TEXT NOT NULL,
+                day TEXT NOT NULL,
+                PRIMARY KEY (hash, day)
+            );
+            CREATE TABLE IF NOT EXISTS song_backgrounds (
+                song_id TEXT PRIMARY KEY,
+                hash TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS deliveries (
                 id TEXT PRIMARY KEY,
                 version INTEGER NOT NULL,
@@ -116,10 +126,15 @@ public sealed class Database : IDisposable
         EnsureColumn("media", "local_only", "local_only INTEGER NOT NULL DEFAULT 0");
         // eliminado solo en esta compu: la fila queda como lápida para que la sync no lo vuelva a bajar
         EnsureColumn("media", "removed", "removed INTEGER NOT NULL DEFAULT 0");
-        // para ordenar el panel de medios; los usos son de esta compu y no viajan
+        // uses: lo que contó la 0.1.54/55 (toques sueltos); pasa una vez a media_use_days, que cuenta reuniones
         EnsureColumn("media", "uses", "uses INTEGER NOT NULL DEFAULT 0");
         EnsureColumn("media", "created_at", "created_at TEXT NULL");
         Execute("UPDATE media SET created_at = updated_at WHERE created_at IS NULL"); // lo que ya estaba
+        Execute("""
+            INSERT OR IGNORE INTO media_use_days (hash, day)
+                SELECT substr(hash, 1, 12), date('now', 'localtime') FROM media WHERE uses > 0;
+            UPDATE media SET uses = 0 WHERE uses > 0;
+            """);
     }
 
     private void EnsureColumn(string table, string column, string ddl)

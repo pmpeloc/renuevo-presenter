@@ -1216,3 +1216,17 @@ reciban lo de todas, solo entre las que tienen el mismo código de iglesia.
 - Verificación: dotnet 259/259, vitest 73/73, Playwright 116/117 (la recarga de OBS falló una vez y pasó 2 de 2
   al repetirla: intermitente). Con la nube real en solo lectura: la copia de esta compu quedó completa (618
   canciones, 8 imágenes nuevas) y una compu vacía no bajó nada sin código ni con otro, y sí con el bueno.
+
+## Ordenar en carpetas, fondo por canción y «más usados» de verdad (2026-12-26, v0.1.56)
+
+- **Ordenar**: clic derecho en «Videos» o «Imágenes» (o clic en la que ya está elegida) ofrece solo
+  «Ordenar», que abre una ventana (`MediaSorter.tsx`): carpetas a la izquierda y archivos a la derecha. Con
+  el clic derecho apretado se recuadran varios y se arrastran juntos. El clic derecho sobre un archivo queda
+  solo para las etiquetas.
+- **Editor de canciones**: cuadro de la letra 1 cm más angosto. «Predeterminar fondo», al lado de Formato,
+  abre una tira de 3 cm con los videos; al estirarla los videos crecen lo mismo que la mano. El elegido se
+  pone solo cuando la canción sale en vivo; si después se elige otro a mano, queda ese. Se comparte entre las
+  compus (`song_backgrounds` en `app_settings`).
+- **Más usados**: contaba toques, por separado en cada compu y recién desde la 0.1.54. Ahora cuenta en
+  cuántos días se usó cada fondo (un minuto o más en pantalla) y suma todas las compus (`media_uses`, al abrir
+  y cada 10 minutos). Lo contado por la 0.1.54/55 pasa como un día. De antes no hay registro.

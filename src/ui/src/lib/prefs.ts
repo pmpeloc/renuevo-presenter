@@ -88,7 +88,11 @@ export const [videoOrder, setVideoOrder] = persisted('renuevo-video-order', 0);
 export const [imageOrder, setImageOrder] = persisted('renuevo-image-order', 0);
 
 // Editor de canciones: ancho en px del cuadro de la letra (se cambia con "Ancho de la letra")
-export const [editorLyricsWidth, setEditorLyricsWidth] = persisted('renuevo-editor-lyrics-width', 460);
+// Pedido del dueño (2026-12-26): 1 cm (38 px) más angosto que antes, también para quien ya lo había ajustado.
+const lyricsWidthBefore = persisted('renuevo-editor-lyrics-width', 460)[0]();
+export const [editorLyricsWidth, setEditorLyricsWidth] = persisted('renuevo-editor-lyrics-width-2', Math.max(260, lyricsWidthBefore - 38));
+// Editor de canciones: alto en px de la tira de fondos (3 cm al empezar)
+export const [editorBackgroundsHeight, setEditorBackgroundsHeight] = persisted('renuevo-editor-backgrounds-height', 113);
 
 // Lista de diapositivas: grupos POWERPOINT y HTML contraíbles (1 = abierto)
 export const [pptxGroupOpen, setPptxGroupOpen] = persisted('renuevo-pptx-group-open', 1);

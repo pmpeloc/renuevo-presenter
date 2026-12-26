@@ -543,13 +543,12 @@ test('Opciones: ocupa el lugar de la hora y ordena recién al aplicar, solo dond
   await expect(mine.first()).toContainText(names[1]);
 });
 
-test('clic derecho: mueve a una carpeta y pone etiquetas que filtran la lista', async ({ page }) => {
+test('clic derecho en un archivo: pone etiquetas que filtran la lista, sin carpetas', async ({ page }) => {
   const stamp = Date.now();
   const name = `clic-${stamp}.png`;
   const other = `otra-${stamp}.png`;
   await uploadFile(name, 'image/png', makePng());
   await uploadFile(other, 'image/png', makePng());
-  const folder = await api('media/folders', { name: `Lentos ${stamp}` });
   await page.goto('/operator');
   await page.locator('[data-media-tab="image"]').click();
   const thumb = page.locator('[data-media-thumb][data-status="ready"]', { hasText: name });
@@ -559,13 +558,12 @@ test('clic derecho: mueve a una carpeta y pone etiquetas que filtran la lista', 
   // cancelar no guarda nada
   const menu = page.locator('[data-media-menu]');
   await thumb.click({ button: 'right' });
-  await menu.getByLabel(`Lentos ${stamp}`).check();
+  await expect(menu.getByText('CARPETA')).toHaveCount(0);
+  await menu.locator('[data-media-tag-input]').fill('no se guarda');
   await page.keyboard.press('Escape');
   await expect(menu).toHaveCount(0);
 
   await thumb.click({ button: 'right' });
-  await expect(menu.getByLabel('Sin carpeta')).toBeChecked();
-  await menu.getByLabel(`Lentos ${stamp}`).check();
   await menu.locator('[data-media-tag-input]').fill(`lento ${stamp}`);
   const box = (await menu.boundingBox())!;
   expect(box.y).toBeGreaterThanOrEqual(0);
@@ -580,14 +578,108 @@ test('clic derecho: mueve a una carpeta y pone etiquetas que filtran la lista', 
   await page.screenshot({ path: 'test-results/media-tag-filter.png' });
   await page.locator(`[data-media-tags] [data-media-tag="lento ${stamp}"]`).click();
   await expect(otherThumb).toBeVisible();
-  await page.locator(`[data-folder="${folder.id}"]`).click();
-  await expect(thumb).toBeVisible();
-  await expect(otherThumb).toHaveCount(0);
 
   // sacar la etiqueta: desaparece el filtro
   await thumb.click({ button: 'right' });
   await menu.locator(`[data-media-tag="lento ${stamp}"]`).click();
   await menu.locator('[data-media-menu-accept]').click();
   await expect(thumb.locator('[data-thumb-tags]')).toHaveCount(0);
+});
+
+test('Ordenar: clic derecho en Imágenes, se recuadran varias y se arrastran juntas a una carpeta', async ({ page }) => {
+  const stamp = Date.now();
+  for (const n of [1, 2, 3]) await uploadFile(`${stamp} orden-${n}.png`, 'image/png', makePng());
+  const folder = await api('media/folders', { name: `Fondos ${stamp}` });
+  await page.goto('/operator');
+  await page.locator('[data-media-tab="image"]').click({ button: 'right' });
+  await expect(page.locator('[data-media-tab="image"]')).toHaveCSS('color', 'rgb(255, 106, 26)'); // y pasa a esa lista
+  await page.screenshot({ path: 'test-results/sort-menu.png' });
+  await page.locator('[data-sort-open]').click();
+  const sorter = page.locator('[data-sorter]');
+  const items = sorter.locator('[data-sort-item]', { hasText: `${stamp} orden-` });
+  await expect(items).toHaveCount(3);
+
+  // clic derecho apretado: recuadra las dos primeras
+  const a = (await items.nth(0).boundingBox())!;
+  const b = (await items.nth(1).boundingBox())!;
+  await page.mouse.move(a.x + 20, a.y + 20);
+  await page.mouse.down({ button: 'right' });
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 6 });
+  await page.screenshot({ path: 'test-results/sort-box.png' });
+  await page.mouse.up({ button: 'right' });
+  await expect(sorter.locator('[data-sorter-status]')).toHaveText('2 elegidos');
+
+  // y se arrastran juntas, también con el derecho
+  const target = (await sorter.locator(`[data-sort-folder="${folder.id}"]`).boundingBox())!;
+  await page.mouse.move(b.x + 30, b.y + 30);
+  await page.mouse.down({ button: 'right' });
+  await page.mouse.move(target.x + 60, target.y + 15, { steps: 8 });
+  await expect(page.locator('[data-sorter-ghost]')).toHaveText('Mover 2');
+  await page.screenshot({ path: 'test-results/sort-drag.png' });
+  await page.mouse.up({ button: 'right' });
+  await expect(sorter.locator('[data-sorter-status]')).toHaveText(`Se movieron 2 a «Fondos ${stamp}».`);
+  await sorter.locator(`[data-sort-folder="${folder.id}"]`).click();
+  await expect(sorter.locator('[data-sort-item]')).toHaveCount(2);
+
+  // de a una, con el izquierdo, y para sacarla de la carpeta
+  const one = (await sorter.locator('[data-sort-item]').first().boundingBox())!;
+  const none = (await sorter.locator('[data-sort-folder="none"]').boundingBox())!;
+  await page.mouse.move(one.x + 30, one.y + 30);
+  await page.mouse.down();
+  await page.mouse.move(none.x + 60, none.y + 15, { steps: 8 });
+  await page.mouse.up();
+  await expect(sorter.locator('[data-sort-item]')).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(sorter).toHaveCount(0);
   await fetch(`${base}/api/media/folders/${folder.id}`, { method: 'DELETE' });
+});
+
+test('Predeterminar fondo: la tira se estira pareja y la canción sale con su video', async ({ page }) => {
+  await uploadFile(`fondo-${Date.now()}.mp4`, 'video/mp4', readFileSync(resolve('test-results/e2e-video.mp4')));
+  await expect.poll(async () => (await (await fetch(`${base}/api/media?kind=video`)).json()).some((m: { status: string }) => m.status === 'ready'), { timeout: 60_000 }).toBe(true);
+  await api('projection/background', { mediaId: null });
+  const title = `Con fondo ${Date.now()}`;
+  await page.goto('/operator');
+  await page.locator('[data-new-song]').click();
+  await page.locator('[data-title-input]').fill(title);
+  await page.locator('[data-lyrics-input]').fill('Primera parte\n\nSegunda parte\n\nTercera parte');
+  await page.locator('[data-song-background-btn]').click();
+
+  const strip = page.locator('[data-song-backgrounds]');
+  const video = strip.locator('[data-song-background]').first();
+  await expect(video).toBeVisible();
+  const before = { strip: (await strip.boundingBox())!, video: (await video.boundingBox())! };
+  expect(Math.round(before.strip.height)).toBe(113); // 3 cm
+  await page.screenshot({ path: 'test-results/song-backgrounds.png' });
+
+  // estirar: cada paso de la mano agranda el video esa misma medida
+  const grip = (await page.locator('[data-song-backgrounds-resize]').boundingBox())!;
+  const x = grip.x + grip.width / 2, y = grip.y + grip.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  for (const step of [20, 50, 110]) {
+    await page.mouse.move(x, y + step);
+    await expect.poll(async () => Math.round((await video.boundingBox())!.height - before.video.height)).toBe(step);
+  }
+  await page.mouse.move(x, y + 3000); // no tapa la letra
+  await page.mouse.up();
+  await expect(page.locator('[data-song-editor] [data-slide-text]').first()).toBeInViewport();
+  await expect(video).toBeInViewport({ ratio: 0.9 });
+  await page.screenshot({ path: 'test-results/song-backgrounds-big.png' });
+
+  const hash = await video.getAttribute('data-song-background');
+  await video.click();
+  await expect(page.locator('[data-editor-preview-bg]').first()).toHaveAttribute('src', `/media/${hash}.jpg`);
+  await page.locator('[data-song-background-clear]').click();
+  await expect(video).toHaveAttribute('aria-pressed', 'false');
+  await video.click();
+  await page.locator('[data-save-btn]').click();
+  await expect(page.locator('[data-song-editor]')).toHaveCount(0);
+
+  const song = (await (await fetch(`${base}/api/songs?query=${encodeURIComponent(title)}`)).json())[0];
+  await api('projection/live', { id: song.id, title, kind: 'song', slides: [{ text: 'Primera parte' }], index: 0 });
+  await page.goto('/output/public');
+  await expect(page.locator('video[data-background]')).toHaveAttribute('src', `/media/${hash}.mp4`);
+  await api('projection/background', { mediaId: null });
+  await fetch(`${base}/api/songs/${song.id}`, { method: 'DELETE' });
 });

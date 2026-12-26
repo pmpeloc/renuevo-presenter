@@ -1,7 +1,8 @@
 import { For, Show, createEffect, createResource, createSignal, onCleanup } from 'solid-js';
 import { MediaMenu, MediaOptions, TagChip } from './MediaOptions';
 import type { MediaScope } from './MediaOptions';
-import { post } from './lib/api';
+import { MediaSorter, SortMenu } from './MediaSorter';
+import { mediaThumb, post, sendMedia as send } from './lib/api';
 import { formatClock } from './lib/clock';
 import { dragHandle } from './lib/drag';
 import { allTags, hasTag, mediaOrders, sortMedia, splitTags } from './lib/mediaOrder';
@@ -39,7 +40,7 @@ interface MediaRecord {
   localOnly: boolean;
   folderId: string | null;
   createdAt: string;
-  uses: number;
+  uses: number; // en cuántos días se usó, sumando todas las compus
   tags: string; // separadas por coma
 }
 
@@ -47,13 +48,6 @@ interface MediaFolder {
   id: string;
   name: string;
 }
-
-const send = (method: string, path: string, body?: unknown) =>
-  fetch(`/api/media/${path}`, {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
 
 const iconButton = {
   background: 'none',
@@ -130,6 +124,14 @@ export function MediaPanel() {
   // --- opciones (orden) y etiquetas ---
   const [optionsOpen, setOptionsOpen] = createSignal(false);
   const [menu, setMenu] = createSignal<{ media: MediaRecord; x: number; y: number } | null>(null);
+  // «Videos» / «Imágenes»: clic derecho (o clic en la que ya está elegida) ofrece Ordenar
+  const [sortMenu, setSortMenu] = createSignal<{ x: number; y: number } | null>(null);
+  const [sorting, setSorting] = createSignal(false);
+  const offerSort = (key: 'video' | 'image', tab: HTMLElement) => {
+    setKind(key);
+    const at = tab.getBoundingClientRect();
+    setSortMenu({ x: at.left, y: at.top });
+  };
   const order = (): MediaOrder => (mediaOrders[kind() === 'video' ? videoOrder() : imageOrder()] ?? mediaOrders[0])[0];
   const applyOptions = (chosen: MediaOrder, scope: MediaScope) => {
     const index = mediaOrders.findIndex(([key]) => key === chosen);
@@ -142,9 +144,8 @@ export function MediaPanel() {
   const [pickedTag, setPickedTag] = createSignal<string | null>(null);
   // si ya nadie tiene la etiqueta elegida se ve todo, en vez de una lista vacía sin explicación
   const tag = () => (pickedTag() !== null && hasTag(tags(), pickedTag()!) ? pickedTag() : null);
-  const acceptMenu = async (media: MediaRecord, target: string | null, chosen: string[]) => {
+  const acceptMenu = async (media: MediaRecord, chosen: string[]) => {
     setMenu(null);
-    if (target !== media.folderId) await send('PUT', `${media.id}/folder`, { folderId: target });
     if (chosen.join(',') !== media.tags) await send('PUT', `${media.id}/tags`, { tags: chosen });
   };
 
@@ -226,9 +227,6 @@ export function MediaPanel() {
       }`,
     };
   };
-
-  const thumbnail = (media: MediaRecord) =>
-    media.kind === 'image' ? `/media/${media.file}` : `/media/${media.hash}.jpg`;
 
   const folderRow = (selected: boolean, target: boolean) => ({
     display: 'flex',
@@ -320,7 +318,12 @@ export function MediaPanel() {
           {([key, label]) => (
             <button
               data-media-tab={key}
-              onClick={() => setKind(key)}
+              title="Clic derecho: ordenar en carpetas"
+              onClick={(e) => (kind() === key ? offerSort(key, e.currentTarget) : setKind(key))}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                offerSort(key, e.currentTarget);
+              }}
               style={{
                 background: 'none',
                 border: 'none',
@@ -518,7 +521,7 @@ export function MediaPanel() {
               <div
                 data-media-thumb
                 data-status={media.status}
-                title={media.error ?? media.originalName}
+                title={media.error ?? (media.uses > 0 ? `${media.originalName} · se usó ${media.uses === 1 ? '1 día' : `${media.uses} días`}` : media.originalName)}
                 draggable={true}
                 onDragStart={() => setDragMedia(media.id)}
                 onContextMenu={(e) => {
@@ -548,7 +551,7 @@ export function MediaPanel() {
                 }}
               >
                 <Show when={media.status === 'ready'}>
-                  <img src={thumbnail(media)} alt={media.originalName} draggable={false} style={{ position: 'absolute', inset: '0', width: '100%', height: '100%', 'object-fit': 'cover' }} />
+                  <img src={mediaThumb(media)} alt={media.originalName} draggable={false} style={{ position: 'absolute', inset: '0', width: '100%', height: '100%', 'object-fit': 'cover' }} />
                 </Show>
                 <Show when={media.status === 'pending'}>
                   <span style={{ 'font-size': '13px', color: '#A39B90' }}>En cola…</span>
@@ -661,17 +664,36 @@ export function MediaPanel() {
         </Show>
         </Show>
       </div>
+      <Show when={sortMenu()} keyed>
+        {(at) => (
+          <SortMenu
+            x={at.x}
+            y={at.y}
+            onSort={() => {
+              setSortMenu(null);
+              setSorting(true);
+            }}
+            onClose={() => setSortMenu(null)}
+          />
+        )}
+      </Show>
+      <Show when={sorting()}>
+        <MediaSorter
+          title={kind() === 'video' ? 'Ordenar videos' : 'Ordenar imágenes'}
+          items={sortMedia(items() ?? [], order())}
+          folders={folders() ?? []}
+          onClose={() => setSorting(false)}
+        />
+      </Show>
       <Show when={menu()} keyed>
         {(open) => (
           <MediaMenu
             x={open.x}
             y={open.y}
             name={open.media.originalName}
-            folders={folders() ?? []}
-            folderId={open.media.folderId}
             tags={splitTags(open.media.tags)}
             knownTags={tags()}
-            onAccept={(target, chosen) => void acceptMenu(open.media, target, chosen)}
+            onAccept={(chosen) => void acceptMenu(open.media, chosen)}
             onClose={() => setMenu(null)}
           />
         )}

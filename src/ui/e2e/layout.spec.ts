@@ -277,7 +277,7 @@ test('Ajustes: secciones que se contraen, QR grande con código y sync cerrados,
 // despliega hacia abajo y ancho de la letra que se ajusta solo con el botón de abajo prendido.
 test('editor de canciones: título a la mitad, formato desplegable y ancho de la letra ajustable', async ({ page }) => {
   await page.goto('/operator');
-  await page.evaluate(() => localStorage.removeItem('renuevo-editor-lyrics-width'));
+  await page.evaluate(() => localStorage.removeItem('renuevo-editor-lyrics-width-2'));
   await page.reload();
   await page.locator('[data-new-song]').click();
   const editor = await box(page.locator('[data-song-editor]'));
@@ -311,7 +311,7 @@ test('editor de canciones: título a la mitad, formato desplegable y ancho de la
   await page.locator('[data-new-song]').click();
   expect(Math.abs((await box(lyrics)).width - narrowed)).toBeLessThan(4);
   await page.locator('[data-cancel-btn]').click();
-  await page.evaluate(() => localStorage.removeItem('renuevo-editor-lyrics-width'));
+  await page.evaluate(() => localStorage.removeItem('renuevo-editor-lyrics-width-2'));
 });
 
 test('Ajustes: la sección Transmisión (OBS) da las dos direcciones para copiar', async ({ page }) => {

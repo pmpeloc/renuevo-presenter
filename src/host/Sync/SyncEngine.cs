@@ -29,6 +29,7 @@ public sealed class SyncEngine(
     private DateTime _lastStorageCheck = DateTime.MinValue;
     private DateTime _lastFullSongs = DateTime.MinValue;
     private DateTime _lastFullMedia = DateTime.MinValue;
+    private DateTime _lastUses = DateTime.MinValue;
 
     public SyncStatus Status { get; private set; } = new(false, null, 0, 0, 0, storageLimitBytes);
 
@@ -68,7 +69,7 @@ public sealed class SyncEngine(
     /// <summary>Compara todo en la próxima vuelta, no solo lo nuevo (al abrir, o al cambiar el código).</summary>
     public void PullEverything()
     {
-        _lastFullSongs = _lastFullMedia = DateTime.MinValue;
+        _lastFullSongs = _lastFullMedia = _lastUses = DateTime.MinValue;
         Poke();
     }
 
@@ -90,6 +91,8 @@ public sealed class SyncEngine(
                 await PullMediaAsync();
                 await SyncFoldersAsync();
                 await SyncTagsAsync();
+                await SyncSongBackgroundsAsync();
+                await SyncUsesAsync();
                 await SyncBiblesAsync();
                 await SyncSettingsAsync();
                 if (mediaPushed > 0 || (DateTime.UtcNow - _lastStorageCheck) > TimeSpan.FromMinutes(10))
@@ -411,34 +414,52 @@ public sealed class SyncEngine(
         return doc;
     }
 
-    // Etiquetas de los medios: mismo criterio que las carpetas, en un documento aparte.
-    private async Task SyncTagsAsync()
+    // Etiquetas de los medios y fondo de cada canción: mismo criterio que las carpetas, cada uno en su documento.
+    private Task SyncTagsAsync() =>
+        SyncEntriesAsync<TagEntry>("media_tags", media.MergeTags, e => e is { Tags: not null, UpdatedAt: not null });
+
+    private Task SyncSongBackgroundsAsync() =>
+        SyncEntriesAsync<SongBackgroundEntry>("song_backgrounds", media.MergeSongBackgrounds, e => e is { Hash: not null, UpdatedAt: not null });
+
+    // En qué días se usó cada fondo. No apura: al abrir y cada 10 minutos.
+    private async Task SyncUsesAsync()
     {
-        var remote = ParseTags(await transport.GetSettingAsync("media_tags"));
-        var merged = JsonSerializer.Serialize(media.MergeTags(remote), JsonSerializerOptions.Web);
+        if (DateTime.UtcNow - _lastUses < TimeSpan.FromMinutes(10))
+        {
+            return;
+        }
+        await SyncEntriesAsync<SortedSet<string>>("media_uses", media.MergeUses, hashes => hashes.All(h => h is not null));
+        _lastUses = DateTime.UtcNow;
+    }
+
+    private async Task SyncEntriesAsync<T>(
+        string key, Func<SortedDictionary<string, T>, SortedDictionary<string, T>> merge, Func<T, bool> valid) where T : class
+    {
+        var remote = ParseEntries(await transport.GetSettingAsync(key), valid);
+        var merged = JsonSerializer.Serialize(merge(remote), JsonSerializerOptions.Web);
         if (merged != JsonSerializer.Serialize(remote, JsonSerializerOptions.Web))
         {
-            await transport.SetSettingAsync("media_tags", merged);
+            await transport.SetSettingAsync(key, merged);
         }
     }
 
-    private static SortedDictionary<string, TagEntry> ParseTags(string? json)
+    private static SortedDictionary<string, T> ParseEntries<T>(string? json, Func<T, bool> valid) where T : class
     {
-        var tags = new SortedDictionary<string, TagEntry>();
+        var entries = new SortedDictionary<string, T>(StringComparer.Ordinal);
         try
         {
-            foreach (var (hash, entry) in json is null ? [] : JsonSerializer.Deserialize<Dictionary<string, TagEntry?>>(json, JsonSerializerOptions.Web) ?? [])
+            foreach (var (id, entry) in json is null ? [] : JsonSerializer.Deserialize<Dictionary<string, T?>>(json, JsonSerializerOptions.Web) ?? [])
             {
-                if (entry is { Tags: not null, UpdatedAt: not null })
+                if (entry is not null && valid(entry))
                 {
-                    tags[hash] = entry;
+                    entries[id] = entry;
                 }
             }
         }
         catch (JsonException)
         {
         }
-        return tags;
+        return entries;
     }
 
     // --- biblias ---

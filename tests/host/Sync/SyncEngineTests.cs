@@ -599,6 +599,54 @@ public class SyncEngineTests : IDisposable
         Assert.Equal(writes, _remote.SettingWrites);
     }
 
+    [Fact]
+    public async Task Uses_FromEveryComputer_AddUp_WithoutRewriting()
+    {
+        using var otherDb = new Database(Path.Combine(_root, "other-uses.db"));
+        var otherMedia = new MediaStore(otherDb);
+        using var other = new SyncEngine(otherDb, new SongStore(otherDb), otherMedia, _remote, Path.Combine(_root, "media-other-uses"));
+        const string hash = "0123456789abcdef0123";
+        _media.Create(hash, "video", "a.mp4");
+        _media.RecordUse(hash, new DateOnly(2026, 12, 20));
+        otherMedia.RecordUse(hash, new DateOnly(2026, 12, 20));
+        otherMedia.RecordUse(hash, new DateOnly(2026, 12, 27));
+
+        await other.SyncOnceAsync();
+        await _engine.SyncOnceAsync();
+        Assert.Equal(2, _media.GetByHash(hash)!.Uses);
+
+        var writes = _remote.SettingWrites;
+        _engine.PullEverything();
+        other.PullEverything();
+        await _engine.SyncOnceAsync();
+        await other.SyncOnceAsync();
+        Assert.Equal(writes, _remote.SettingWrites);
+    }
+
+    [Fact]
+    public async Task SongBackgrounds_SyncBetweenTwoComputers_AndRemovingAlsoTravels()
+    {
+        using var otherDb = new Database(Path.Combine(_root, "other-bg.db"));
+        var otherMedia = new MediaStore(otherDb);
+        using var other = new SyncEngine(otherDb, new SongStore(otherDb), otherMedia, _remote, Path.Combine(_root, "media-other-bg"));
+
+        _media.SetSongBackground("s1", "h1");
+        await _engine.SyncOnceAsync();
+        await other.SyncOnceAsync();
+        Assert.Equal("h1", otherMedia.SongBackground("s1"));
+
+        await Task.Delay(20);
+        otherMedia.SetSongBackground("s1", null);
+        await other.SyncOnceAsync();
+        await _engine.SyncOnceAsync();
+        Assert.Null(_media.SongBackground("s1"));
+
+        var writes = _remote.SettingWrites;
+        await _engine.SyncOnceAsync();
+        await other.SyncOnceAsync();
+        Assert.Equal(writes, _remote.SettingWrites);
+    }
+
     [Theory]
     [InlineData("7")]
     [InlineData("{\"h1\": null, \"h2\": {\"tags\": null, \"updatedAt\": \"9999\"}}")]

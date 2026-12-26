@@ -67,21 +67,18 @@ export function MediaOptions(props: { order: MediaOrder; onApply: (order: MediaO
 }
 
 const MENU_WIDTH = 320;
-const MENU_HEIGHT = 440;
+const MENU_HEIGHT = 300;
 
-/** Clic derecho en una miniatura: carpeta y etiquetas. Recién al aceptar se guarda. */
+/** Clic derecho en una miniatura: etiquetas. Recién al aceptar se guarda. Las carpetas van en «Ordenar» (MediaSorter). */
 export function MediaMenu(props: {
   x: number;
   y: number;
   name: string;
-  folders: ReadonlyArray<{ id: string; name: string }>;
-  folderId: string | null;
   tags: string[];
   knownTags: string[];
-  onAccept: (folderId: string | null, tags: string[]) => void;
+  onAccept: (tags: string[]) => void;
   onClose: () => void;
 }) {
-  const [folderId, setFolderId] = createSignal(props.folderId);
   const [tags, setTags] = createSignal(props.tags);
   const [typed, setTyped] = createSignal('');
   useEscape(() => props.onClose());
@@ -118,19 +115,10 @@ export function MediaMenu(props: {
       <div
         data-media-menu
         role="dialog"
-        aria-label={`Ordenar ${props.name}`}
+        aria-label={`Etiquetas de ${props.name}`}
         style={{ position: 'absolute', ...place(), width: `${MENU_WIDTH}px`, 'box-sizing': 'border-box', display: 'flex', 'flex-direction': 'column', gap: '10px', padding: '14px', background: '#1B1917', border: '1px solid #4A443D', 'border-radius': '12px', 'box-shadow': '0 12px 32px rgba(0,0,0,0.6)' }}
       >
         <div title={props.name} style={{ 'font-size': '14px', 'font-weight': '700', overflow: 'hidden', 'text-overflow': 'ellipsis', 'white-space': 'nowrap', 'flex-shrink': '0' }}>{props.name}</div>
-        <div style={{ 'min-height': '56px', 'overflow-y': 'auto' }}>
-          <Radios
-            name="media-folder"
-            label="MOVER A CARPETA"
-            options={[[null, 'Sin carpeta'] as const, ...props.folders.map((f) => [f.id, f.name] as const)]}
-            value={folderId()}
-            onChange={setFolderId}
-          />
-        </div>
         <div style={{ 'flex-shrink': '0' }}>
           <div style={heading}>ETIQUETAS</div>
           <Show when={known().length > 0}>
@@ -156,7 +144,7 @@ export function MediaMenu(props: {
         </div>
         <div style={{ display: 'flex', gap: '8px', 'justify-content': 'flex-end', 'flex-shrink': '0' }}>
           <button data-media-menu-cancel onClick={() => props.onClose()} style={secondary}>Cancelar</button>
-          <button data-media-menu-accept onClick={() => props.onAccept(folderId(), withTyped())} style={primary}>Aceptar</button>
+          <button data-media-menu-accept onClick={() => props.onAccept(withTyped())} style={primary}>Aceptar</button>
         </div>
       </div>
     </div>

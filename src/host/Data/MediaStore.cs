@@ -23,6 +23,9 @@ public sealed record FolderDoc(SortedDictionary<string, FolderEntry> Folders, So
 // una compu con una versión anterior reescribe el de carpetas y las perdería.
 public sealed record TagEntry(string Tags, string UpdatedAt);
 
+/// <summary>Fondo propio de una canción, tal como viaja a la nube.</summary>
+public sealed record SongBackgroundEntry(string Hash, string UpdatedAt);
+
 public sealed class MediaStore(Database db)
 {
     public event Action<string>? Changed;
@@ -107,7 +110,8 @@ public sealed class MediaStore(Database db)
         id, hash, kind, original_name, file, status, error, updated_at, local_only, removed,
         (SELECT i.folder_id FROM media_folder_items i JOIN media_folders f ON f.id = i.folder_id AND f.deleted = 0
          WHERE i.hash = media.hash),
-        created_at, uses, (SELECT t.tags FROM media_tags t WHERE t.hash = media.hash)
+        created_at, (SELECT COUNT(*) FROM media_use_days u WHERE u.hash = substr(media.hash, 1, 12)),
+        (SELECT t.tags FROM media_tags t WHERE t.hash = media.hash)
         """;
 
     private MediaRecord? QueryOne(string where, string value)
@@ -229,22 +233,25 @@ public sealed class MediaStore(Database db)
     }
 
     /// <summary>Mueve el medio a una carpeta (null = sin carpeta).</summary>
-    public void SetFolder(string id, string? folderId)
+    public void SetFolder(string id, string? folderId) => SetFolder([id], folderId);
+
+    /// <summary>Mueve varios de una sola vez, con un solo aviso.</summary>
+    public void SetFolder(IReadOnlyCollection<string> ids, string? folderId)
     {
         lock (db.WriteLock)
         {
             using var command = db.Command(
                 """
                 INSERT INTO media_folder_items (hash, folder_id, updated_at)
-                SELECT hash, $folderId, $updatedAt FROM media WHERE id = $id
+                SELECT hash, $folderId, $updatedAt FROM media WHERE id IN (SELECT value FROM json_each($ids))
                 ON CONFLICT(hash) DO UPDATE SET folder_id = excluded.folder_id, updated_at = excluded.updated_at
                 """);
-            command.Parameters.AddWithValue("$id", id);
+            command.Parameters.AddWithValue("$ids", System.Text.Json.JsonSerializer.Serialize(ids));
             command.Parameters.AddWithValue("$folderId", (object?)folderId ?? DBNull.Value);
             command.Parameters.AddWithValue("$updatedAt", Now());
             command.ExecuteNonQuery();
         }
-        Changed?.Invoke(id);
+        Changed?.Invoke("folders");
     }
 
     /// <summary>Todo lo de carpetas tal como viaja a la nube (incluye borradas y medios que esta compu no tiene).</summary>
@@ -330,17 +337,52 @@ public sealed class MediaStore(Database db)
     // --- usos y etiquetas ---
 
     /// <summary>
-    /// Suma un uso como fondo. Sin avisar: con el orden "más usados" la lista no se
-    /// reacomoda bajo el mouse justo cuando el operador toca un video.
+    /// Anota que el fondo se usó ese día (una vez por día: cuenta reuniones, no toques). Sin avisar: con
+    /// el orden "más usados" la lista no se reacomoda bajo el mouse justo cuando el operador elige.
     /// </summary>
-    public void RecordUse(string id)
+    public void RecordUse(string hash, DateOnly day)
     {
         lock (db.WriteLock)
         {
-            using var command = db.Command("UPDATE media SET uses = uses + 1 WHERE id = $id");
-            command.Parameters.AddWithValue("$id", id);
-            command.ExecuteNonQuery();
+            PutUse(hash[..Math.Min(UseKey, hash.Length)], day.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
         }
+    }
+
+    private const int UseKey = 12; // alcanza para distinguir los medios, y el documento que viaja pesa poco
+
+    private void PutUse(string hash, string day)
+    {
+        using var command = db.Command("INSERT OR IGNORE INTO media_use_days (hash, day) VALUES ($hash, $day)");
+        command.Parameters.AddWithValue("$hash", hash);
+        command.Parameters.AddWithValue("$day", day);
+        command.ExecuteNonQuery();
+    }
+
+    /// <summary>Junta los usos de todas las compus: por día, qué fondos se usaron. Nada se pisa, solo se suma.</summary>
+    public SortedDictionary<string, SortedSet<string>> MergeUses(SortedDictionary<string, SortedSet<string>> remote)
+    {
+        var merged = new SortedDictionary<string, SortedSet<string>>(StringComparer.Ordinal);
+        lock (db.WriteLock)
+        {
+            foreach (var (day, hashes) in remote)
+            {
+                foreach (var hash in hashes)
+                {
+                    PutUse(hash, day);
+                }
+            }
+            using var command = db.Command("SELECT day, hash FROM media_use_days");
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                if (!merged.TryGetValue(reader.GetString(0), out var hashes))
+                {
+                    merged[reader.GetString(0)] = hashes = new SortedSet<string>(StringComparer.Ordinal);
+                }
+                hashes.Add(reader.GetString(1));
+            }
+        }
+        return merged;
     }
 
     public void SetTags(string id, IEnumerable<string> tags)
@@ -409,6 +451,71 @@ public sealed class MediaStore(Database db)
         if (applied)
         {
             Changed?.Invoke("tags");
+        }
+        return merged;
+    }
+
+    // --- fondo propio de cada canción ---
+
+    /// <summary>Hash del fondo elegido para la canción, o null si no tiene.</summary>
+    public string? SongBackground(string songId)
+    {
+        using var command = db.Command("SELECT hash FROM song_backgrounds WHERE song_id = $id AND hash <> ''");
+        command.Parameters.AddWithValue("$id", songId);
+        return command.ExecuteScalar() as string;
+    }
+
+    public void SetSongBackground(string songId, string? hash)
+    {
+        lock (db.WriteLock)
+        {
+            PutSongBackground(songId, new SongBackgroundEntry(hash ?? "", Now()));
+        }
+        Changed?.Invoke("backgrounds");
+    }
+
+    private void PutSongBackground(string songId, SongBackgroundEntry entry)
+    {
+        using var command = db.Command(
+            """
+            INSERT INTO song_backgrounds (song_id, hash, updated_at) VALUES ($id, $hash, $updatedAt)
+            ON CONFLICT(song_id) DO UPDATE SET hash = excluded.hash, updated_at = excluded.updated_at
+            """);
+        command.Parameters.AddWithValue("$id", songId);
+        command.Parameters.AddWithValue("$hash", entry.Hash);
+        command.Parameters.AddWithValue("$updatedAt", entry.UpdatedAt);
+        command.ExecuteNonQuery();
+    }
+
+    /// <summary>Igual que las etiquetas: gana la elección más nueva, canción por canción (hash vacío = se la sacaron).</summary>
+    public SortedDictionary<string, SongBackgroundEntry> MergeSongBackgrounds(SortedDictionary<string, SongBackgroundEntry> remote)
+    {
+        var merged = new SortedDictionary<string, SongBackgroundEntry>();
+        var applied = false;
+        lock (db.WriteLock)
+        {
+            using (var command = db.Command("SELECT song_id, hash, updated_at FROM song_backgrounds"))
+            using (var reader = command.ExecuteReader())
+            {
+                while (reader.Read())
+                {
+                    merged[reader.GetString(0)] = new SongBackgroundEntry(reader.GetString(1), reader.GetString(2));
+                }
+            }
+            foreach (var (songId, entry) in remote)
+            {
+                if (merged.TryGetValue(songId, out var mine) && string.CompareOrdinal(entry.UpdatedAt, mine.UpdatedAt) <= 0)
+                {
+                    continue;
+                }
+                PutSongBackground(songId, entry);
+                merged[songId] = entry;
+                applied = true;
+            }
+        }
+        if (applied)
+        {
+            Changed?.Invoke("backgrounds");
         }
         return merged;
     }

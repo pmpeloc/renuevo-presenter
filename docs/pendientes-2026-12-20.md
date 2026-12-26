@@ -29,6 +29,7 @@ Botón Opciones, orden, alcance, etiquetas y clic derecho. Detalle en `progress.
 
 ## Entrega 3 — PENDIENTE (es lo que sigue)
 
+- **Hecho en la v0.1.56**: fondo propio de cada canción, desde el editor. Falta el general.
 - Fondo predeterminado para canciones, con ventana de vista previa para ver cómo
   queda. Decisión tomada: uno general y cada canción puede tener el suyo, que manda;
   al poner una canción en vivo se pone ese fondo.

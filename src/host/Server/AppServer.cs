@@ -30,7 +30,8 @@ public sealed class AppServer : IAsyncDisposable
         Media.IngestQueue Queue,
         string MediaDir,
         Action<bool> SetHevcSupported,
-        Media.MediaConverter? Converter = null);
+        Media.MediaConverter? Converter = null,
+        TimeSpan? UseAfter = null);
 
     public sealed record PptxOptions(Pptx.PowerPointController Controller, string PptxDir);
 
@@ -73,7 +74,7 @@ public sealed class AppServer : IAsyncDisposable
         var hub = new Hub();
         if (projection is not null)
         {
-            MapProjection(app, projection, hub);
+            MapProjection(app, projection, hub, media);
         }
         if (songs is not null)
         {
@@ -359,15 +360,23 @@ public sealed class AppServer : IAsyncDisposable
     private sealed record ServiceAddRequest(string Kind, string? RefId, string? Title);
     private sealed record ReorderRequest(List<string> Ids);
 
-    private static void MapProjection(WebApplication app, ProjectionService projection, Hub hub)
+    private static void MapProjection(WebApplication app, ProjectionService projection, Hub hub, MediaOptions? media)
     {
         projection.Changed += state => hub.Broadcast(new { type = "projection", state });
 
         app.MapPost("/api/projection/live", (LiveRequest request) =>
         {
+            // solo al entrar la canción: si después el operador elige otro fondo a mano, queda el suyo
+            var entering = request is { Kind: "song", Id: not null, Refresh: false } && projection.State.ItemId != request.Id;
             projection.SetLive(new LiveItem(request.Title, request.Kind,
                 request.Slides.Select(s => new SlideData(s.Text, s.Reference)).ToList(), request.Id),
                 request.Index ?? 0, request.Refresh);
+            if (entering && media?.Store.SongBackground(request.Id!) is { } hash
+                && media.Store.GetByHash(hash) is { Status: "ready", File: { } file } record
+                && File.Exists(Path.Combine(media.MediaDir, file))) // en esta compu lo pudieron eliminar
+            {
+                ShowBackground(media, projection, hub, record, file);
+            }
             return Results.Ok();
         });
         app.MapPost("/api/projection/next", () => { projection.Next(); return Results.Ok(); });
@@ -402,6 +411,43 @@ public sealed class AppServer : IAsyncDisposable
             using var socket = await context.WebSockets.AcceptWebSocketAsync();
             await PumpAsync(socket, hub, new { type = "projection", state = projection.State }, context.RequestAborted);
         });
+    }
+
+    private static void ShowBackground(MediaOptions media, ProjectionService projection, Hub hub, MediaRecord record, string file)
+    {
+        var url = $"/media/{file}";
+        if (projection.State.BackgroundUrl != url)
+        {
+            // "más usados": cuenta si se quedó en pantalla, no si se lo tocó para probar
+            _ = Task.Delay(media.UseAfter ?? TimeSpan.FromMinutes(1)).ContinueWith(_ =>
+            {
+                if (projection.State.BackgroundUrl == url)
+                {
+                    media.Store.RecordUse(record.Hash, DateOnly.FromDateTime(DateTime.Now));
+                }
+            }, TaskScheduler.Default);
+        }
+        projection.SetBackground(url, record.Kind);
+        // Videos de antes de que existiera la copia chica (o bajados de la otra compu): se
+        // arma la primera vez que se usan, en segundo plano; al terminar se avisa a la
+        // vista previa del operador. El hash puede venir de la nube: solo hex.
+        if (record.Kind == "video" && media.Converter is { } converter && IsHex(record.Hash))
+        {
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    if (await converter.EnsurePreviewAsync(record.Hash))
+                    {
+                        hub.Broadcast(new { type = "media", id = record.Id });
+                    }
+                }
+                catch (Exception)
+                {
+                    // sin copia chica el operador ve la miniatura fija, como siempre
+                }
+            });
+        }
     }
 
     private static void MapSongs(WebApplication app, SongStore songs, Hub hub)
@@ -767,7 +813,9 @@ public sealed class AppServer : IAsyncDisposable
 
     private sealed record FolderRequest(string? Name);
     private sealed record MediaFolderRequest(string? FolderId);
+    private sealed record MediaMoveRequest(string?[]? Ids, string? FolderId);
     private sealed record MediaTagsRequest(string?[]? Tags);
+    private sealed record SongBackgroundRequest(string? Hash);
 
     private static string? FolderName(string? name) =>
         name?.Trim() is { Length: > 0 and <= 60 } trimmed ? trimmed : null;
@@ -902,6 +950,18 @@ public sealed class AppServer : IAsyncDisposable
             return Results.Ok();
         });
 
+        // Varios juntos, desde la ventana Ordenar.
+        app.MapPost("/api/media/move", (MediaMoveRequest request) =>
+        {
+            if (request.Ids is not { Length: > 0 and <= 5000 } ids || ids.Contains(null)
+                || (request.FolderId is not null && media.Store.ListFolders().All(f => f.Id != request.FolderId)))
+            {
+                return Results.BadRequest("invalid move");
+            }
+            media.Store.SetFolder(ids!, request.FolderId);
+            return Results.Ok();
+        });
+
         // Etiquetas ("rápido", "lento"): también se sincronizan entre las compus.
         app.MapPut("/api/media/{id}/tags", (string id, MediaTagsRequest request) =>
         {
@@ -929,31 +989,19 @@ public sealed class AppServer : IAsyncDisposable
             {
                 return Results.BadRequest("media not ready");
             }
-            if (projection.State.BackgroundUrl != $"/media/{file}")
+            ShowBackground(media, projection, hub, record, file);
+            return Results.Ok();
+        });
+
+        // Fondo propio de una canción: se pone solo cuando la canción sale en vivo.
+        app.MapGet("/api/songs/{id}/background", (string id) => new { hash = media.Store.SongBackground(id) });
+        app.MapPut("/api/songs/{id}/background", (string id, SongBackgroundRequest request) =>
+        {
+            if (request.Hash is { } hash && media.Store.GetByHash(hash) is null)
             {
-                media.Store.RecordUse(record.Id);
+                return Results.BadRequest("unknown media");
             }
-            projection.SetBackground($"/media/{file}", record.Kind);
-            // Videos de antes de que existiera la copia chica (o bajados de la otra compu): se
-            // arma la primera vez que se usan, en segundo plano; al terminar se avisa a la
-            // vista previa del operador. El hash puede venir de la nube: solo hex.
-            if (record.Kind == "video" && media.Converter is { } converter && IsHex(record.Hash))
-            {
-                _ = Task.Run(async () =>
-                {
-                    try
-                    {
-                        if (await converter.EnsurePreviewAsync(record.Hash))
-                        {
-                            hub.Broadcast(new { type = "media", id = record.Id });
-                        }
-                    }
-                    catch (Exception)
-                    {
-                        // sin copia chica el operador ve la miniatura fija, como siempre
-                    }
-                });
-            }
+            media.Store.SetSongBackground(id, request.Hash);
             return Results.Ok();
         });
 

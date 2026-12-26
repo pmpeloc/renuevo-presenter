@@ -206,8 +206,9 @@ public class MediaStoreTests : IDisposable
         var notified = 0;
         store.Changed += _ => notified++;
 
-        store.RecordUse(media.Id);
-        store.RecordUse(media.Id);
+        store.RecordUse(media.Hash, new DateOnly(2026, 12, 20));
+        store.RecordUse(media.Hash, new DateOnly(2026, 12, 20)); // la misma reunión cuenta una vez
+        store.RecordUse(media.Hash, new DateOnly(2026, 12, 27));
 
         var after = store.Get(media.Id)!;
         Assert.Equal(2, after.Uses);

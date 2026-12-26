@@ -1,5 +1,6 @@
 import { For, Show, createMemo, createResource, createSignal, onCleanup, onMount } from 'solid-js';
 import { SlideView } from './SlideView';
+import { SongBackgroundPicker } from './SongBackgroundPicker';
 import { post } from './lib/api';
 import { dragHandle } from './lib/drag';
 import { useEscape } from './lib/escape';
@@ -51,6 +52,20 @@ export function SongEditor(props: { songId?: string; onClose: (saved: boolean) =
   // Ancho del cuadro de la letra: se ajusta arrastrando solo con el botón de abajo prendido
   const [resizing, setResizing] = createSignal(false);
   const lyricsResize = dragHandle({ axis: 'x', get: editorLyricsWidth, set: (v) => setEditorLyricsWidth(Math.round(Math.min(800, Math.max(260, v)))) });
+  // Fondo propio de la canción: se pone solo cuando sale en vivo. undefined = no se tocó.
+  const [savedBackground] = createResource(
+    () => props.songId,
+    async (id) => {
+      const response = await fetch(`/api/songs/${id}/background`);
+      return response.ok ? ((await response.json()) as { hash: string | null }).hash : null;
+    },
+  );
+  const [pickedBackground, setPickedBackground] = createSignal<string | null | undefined>();
+  const [backgroundsOpen, setBackgroundsOpen] = createSignal(false);
+  const songBackground = () => (pickedBackground() !== undefined ? pickedBackground()! : (savedBackground() ?? null));
+  const backgroundChanged = () => pickedBackground() !== undefined && pickedBackground() !== (savedBackground() ?? null);
+  // el propio de la canción o, si no tiene, el que está en uso
+  const shownBackground = () => (songBackground() ? `/media/${songBackground()}.jpg` : previewBackground());
   let formatMenu: HTMLDivElement | undefined;
   const closeFormatOnOutside = (event: PointerEvent) => {
     if (formatOpen() && formatMenu && !formatMenu.contains(event.target as Node)) setFormatOpen(false);
@@ -104,7 +119,7 @@ export function SongEditor(props: { songId?: string; onClose: (saved: boolean) =
   // cierra: no hay pedido de confirmación y tirar lo escrito en silencio con una tecla suelta es peor
   // que un clic. Sin cambios, cierra.
   const dirty = () =>
-    (title() !== null && title() !== (song()?.title ?? '')) || (lyrics() !== null && lyrics() !== (song()?.lyrics ?? ''));
+    backgroundChanged() || (title() !== null && title() !== (song()?.title ?? '')) || (lyrics() !== null && lyrics() !== (song()?.lyrics ?? ''));
   useEscape(() => {
     if (!dirty()) props.onClose(false);
   });
@@ -119,8 +134,14 @@ export function SongEditor(props: { songId?: string; onClose: (saved: boolean) =
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       });
-    } else {
-      await post('songs', body);
+    }
+    const id = props.songId ?? ((await (await post('songs', body)).json()) as { id: string }).id;
+    if (backgroundChanged()) {
+      await fetch(`/api/songs/${id}/background`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ hash: pickedBackground() }),
+      });
     }
     props.onClose(true);
   };
@@ -181,6 +202,15 @@ export function SongEditor(props: { songId?: string; onClose: (saved: boolean) =
             }}
           />
           <div style={{ flex: '1' }}></div>
+          <button
+            data-song-background-btn
+            aria-expanded={backgroundsOpen()}
+            title="Elegir el video que se pone solo cuando esta canción sale en vivo"
+            onClick={() => setBackgroundsOpen(!backgroundsOpen())}
+            style={{ height: '42px', padding: '0 14px', 'flex-shrink': '0', background: backgroundsOpen() ? '#FF6A1A' : '#131110', border: `1px solid ${backgroundsOpen() ? '#FF6A1A' : '#38332E'}`, 'border-radius': '10px', color: backgroundsOpen() ? '#131110' : '#F4F1EC', 'font-size': '14px', 'font-weight': '600', cursor: 'pointer', 'font-family': 'inherit' }}
+          >
+            Predeterminar fondo {backgroundsOpen() ? '▴' : '▾'}
+          </button>
           {/* los controles de formato se despliegan hacia abajo desde este botón */}
           <div ref={formatMenu} style={{ position: 'relative', 'flex-shrink': '0' }}>
             <button
@@ -310,7 +340,11 @@ export function SongEditor(props: { songId?: string; onClose: (saved: boolean) =
               </div>
             </Show>
           </div>
-          <div style={{ 'overflow-y': 'auto', display: 'grid', 'grid-template-columns': 'repeat(2, minmax(0, 1fr))', 'grid-auto-rows': 'max-content', gap: '10px', 'align-content': 'start', 'min-height': '0' }}>
+          <div style={{ display: 'flex', 'flex-direction': 'column', 'min-height': '0', 'min-width': '0' }}>
+          <Show when={backgroundsOpen()}>
+            <SongBackgroundPicker selected={songBackground()} onPick={setPickedBackground} />
+          </Show>
+          <div style={{ flex: '1', 'overflow-y': 'auto', display: 'grid', 'grid-template-columns': 'repeat(2, minmax(0, 1fr))', 'grid-auto-rows': 'max-content', gap: '10px', 'align-content': 'start', 'min-height': '0' }}>
             <For each={slides()}>
               {(slide, index) => {
                 const lines = slide.split('\n').length;
@@ -325,8 +359,8 @@ export function SongEditor(props: { songId?: string; onClose: (saved: boolean) =
                       overflow: 'hidden',
                     }}
                   >
-                    <Show when={previewBackground()}>
-                      <img data-editor-preview-bg src={previewBackground()!} alt="" draggable={false} style={{ position: 'absolute', inset: '0', width: '100%', height: '100%', 'object-fit': 'cover' }} />
+                    <Show when={shownBackground()}>
+                      <img data-editor-preview-bg src={shownBackground()!} alt="" draggable={false} style={{ position: 'absolute', inset: '0', width: '100%', height: '100%', 'object-fit': 'cover' }} />
                     </Show>
                     <SlideView text={slide} rich display={previewDisplay()} />
                     <span style={{ position: 'absolute', top: '4px', left: '8px', 'font-size': '11px', color: '#6E675E' }}>{index() + 1}</span>
@@ -339,6 +373,7 @@ export function SongEditor(props: { songId?: string; onClose: (saved: boolean) =
                 );
               }}
             </For>
+          </div>
           </div>
         </div>
 

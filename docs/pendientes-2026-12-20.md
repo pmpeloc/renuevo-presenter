@@ -17,41 +17,16 @@ de Loop; el loop no debe verse negro (cortar 1 s antes del final).
 Loop sin negro, Pausa y velocidad, OBS sin fondo sin PowerPoint/HTML, Esc, HDMI en
 caliente. Detalle en `progress.md`. Falta probar HDMI con un proyector real.
 
-## Tirones — ABIERTO
+## Tirones — ARREGLADO en la compu de desarrollo, falta confirmarlo donde pasaba
 
-Medido con Playwright (CPU 4x y 6x, video 1080p, operador abierto, 60 cambios de
-diapositiva): 0 cuadros perdidos, una sola tarea larga de ~200 ms al cargar. No se
-reproduce fuera de la compu real. Script de medición: se puede rearmar con
-`Emulation.setCPUThrottlingRate`, un rAF que registra huecos > 50 ms, un
-PerformanceObserver de `longtask` y `video.getVideoPlaybackQuality()`.
+El dueño aclaró (2026-12-26) que era la app tildada unos 2 segundos al cambiar de fondo o de
+diapositiva. Causa y medición en `progress.md`. Si vuelve a pasar, falta saber en qué compu.
 
-Preguntado al dueño (sin respuesta aún):
-1. ¿En qué compu pasa (netbook u otra)?
-2. ¿Mejora apagando la vista previa animada del operador (pref
-   `renuevo-animated-preview`, prendida por defecto)?
+## Entrega 2 — HECHA (2026-12-26, sin publicar)
 
-Sospechas: el mismo video se decodifica dos veces (vista previa animada + proyector,
-tres con OBS abierto), o la GPU. Si se confirma la primera: vista previa animada
-apagada por defecto en compus chicas, o una copia de baja resolución para la vista
-previa.
+Botón Opciones, orden, alcance, etiquetas y clic derecho. Detalle en `progress.md`.
 
-## Entrega 2 — PENDIENTE (sigue después de la 1, ~4 h)
-
-Panel de medios (`src/ui/src/MediaPanel.tsx`):
-- Botón «Opciones» al lado de «+ Agregar». Al abrirlo, el panel de Opciones ocupa la
-  columna de la HORA (derecha); la hora vuelve al tocar «Aplicar cambios» (último
-  botón). Nada se aplica hasta «Aplicar cambios».
-- Orden: más nuevos, más viejos (fecha de creación), más usados primero (contar usos
-  al poner un fondo: requiere guardar un contador por medio en el host) y nombre A-Z.
-- Alcance: videos e imágenes / solo videos / solo imágenes (a qué pestaña se aplica
-  el orden elegido).
-- Etiquetas por video/imagen (ej. «rápido», «lento»), visibles en la miniatura y
-  filtrables.
-- Clic derecho en una miniatura → «Mover a carpeta…» con la lista de carpetas; al
-  aceptar queda en esa carpeta. (Decisión tomada sin respuesta del dueño: mover a
-  carpeta, no agrupar automático por etiqueta.)
-
-## Entrega 3 — PENDIENTE (sigue después de la 2, ~3 h)
+## Entrega 3 — PENDIENTE (es lo que sigue)
 
 - Fondo predeterminado para canciones, con ventana de vista previa para ver cómo
   queda. Decisión tomada: uno general y cada canción puede tener el suyo, que manda;

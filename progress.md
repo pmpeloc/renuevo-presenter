@@ -1158,3 +1158,25 @@ Las canciones, los medios y los ajustes no se tocan: la 0.1.52 no cambió la bas
   sin conflictos. Una corrección hecha en Renuevo Music no llega a la letra que Presenter ya tiene.
 - El respaldo está fuera del repo: `C:\Users\pmpel\renuevo-presenter-letras\`.
 - **Falta**: ver que le haya llegado a la compu del templo antes del domingo 27/12.
+
+## Opciones de medios, clic derecho y etiquetas (2026-12-26, sin publicar)
+
+- Botón **Opciones** al lado de «+ Agregar»: ocupa el lugar de la hora hasta «Aplicar cambios».
+  Más nuevos, más viejos, más usados o por nombre; para videos e imágenes, solo videos o solo
+  imágenes. Tocar Opciones otra vez o Esc cierra sin aplicar. El orden se guarda en cada compu.
+- **Clic derecho** en una miniatura: carpeta y etiquetas; se guarda al tocar Aceptar. Las etiquetas
+  se ven en la miniatura y arriba de la lista filtran.
+- Host: columnas `uses` y `created_at` en `media` (locales) y tabla `media_tags`. Las etiquetas se
+  sincronizan en `app_settings.media_tags`, aparte de las carpetas: una compu con una versión
+  anterior reescribe `media_folders` y las borraría. Los usos se cuentan desde esta versión.
+
+## Freno al cambiar de fondo (2026-12-26, sin publicar)
+
+- Causa: la primera vez que se toca un video, el host arma su copia chica con FFmpeg. Salía uno por
+  video, varios a la vez, y `-threads 1` limitaba solo la escritura: al leer usaban todos los núcleos.
+- Arreglo en `MediaConverter`: de a una copia por vez y un solo núcleo también al leer. La
+  optimización de un video subido tampoco lee ya con todos.
+- Medido con 5 videos reales (20 a 136 MB), 2 vueltas, Edge, 8 núcleos: el peor cambio pasó de
+  7456 ms a 916 ms, y la CPU de 97-100 % a 27-44 %.
+- **Falta**: probarlo en la compu donde pasaba.
+- Verificación de las dos cosas: dotnet 247/247, vitest 71/71, Playwright 116/116.

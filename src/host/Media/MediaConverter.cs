@@ -85,7 +85,8 @@ public sealed partial class MediaConverter(string toolsDir, string mediaDir, Fun
         var file = $"{media.Hash}.mp4";
         var (code, stderr) = await Ffmpeg.RunAsync(FfmpegPath,
         [
-            "-y", "-i", sourcePath,
+            // también al leer: sin esto FFmpeg usa todos los núcleos aunque la escritura esté limitada
+            "-y", "-threads", Math.Max(1, Environment.ProcessorCount / 2).ToString(CultureInfo.InvariantCulture), "-i", sourcePath,
             "-vf", @"scale=w=min(1920\,iw):h=min(1080\,ih):force_original_aspect_ratio=decrease:force_divisible_by=2",
             "-r", "30",
             .. VideoEncoderArgs(hevcSupported(), Environment.ProcessorCount),
@@ -139,6 +140,23 @@ public sealed partial class MediaConverter(string toolsDir, string mediaDir, Fun
     }
 
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> _makingPreview = new();
+    // de a una: la primera vez que se tocan varios videos seguidos no se junta un FFmpeg por cada uno
+    private readonly SemaphoreSlim _previewTurn = new(1);
+
+    /// <summary>
+    /// Un solo núcleo también para leer el video (<c>-threads</c> antes de <c>-i</c>): sin eso FFmpeg los
+    /// usa todos, y esto corre justo cuando el operador acaba de cambiar de fondo.
+    /// </summary>
+    public static string[] PreviewArgs(string source, string target) =>
+    [
+        "-y", "-threads", "1", "-i", source,
+        "-an",
+        "-filter_threads", "1", "-vf", "scale=-2:180",
+        "-r", "15", "-g", "15", // un cuadro clave por segundo: saltar a cualquier punto es inmediato
+        "-c:v", "libx264", "-preset", "veryfast", "-crf", "32", "-pix_fmt", "yuv420p", "-threads", "1",
+        "-movflags", "+faststart",
+        target,
+    ];
 
     /// <summary>
     /// Copia chica del video (180p, 15 fps, sin audio, siempre H.264) para que el operador
@@ -155,18 +173,13 @@ public sealed partial class MediaConverter(string toolsDir, string mediaDir, Fun
         }
         // a un archivo temporal: la vista previa nunca levanta una copia a medio escribir
         var temp = Path.Combine(mediaDir, $"{hash}.preview.tmp.mp4");
+        var waited = false;
         try
         {
+            await _previewTurn.WaitAsync();
+            waited = true;
             var (code, _) = await Ffmpeg.RunAsync(FfmpegPath,
-            [
-                "-y", "-i", source,
-                "-an",
-                "-vf", "scale=-2:180",
-                "-r", "15", "-g", "15", // un cuadro clave por segundo: saltar a cualquier punto es inmediato
-                "-c:v", "libx264", "-preset", "veryfast", "-crf", "32", "-pix_fmt", "yuv420p", "-threads", "1",
-                "-movflags", "+faststart",
-                temp,
-            ]);
+                PreviewArgs(source, temp));
             if (code != 0)
             {
                 return false;
@@ -178,6 +191,10 @@ public sealed partial class MediaConverter(string toolsDir, string mediaDir, Fun
         {
             File.Delete(temp); // no falla si no existe
             _makingPreview.TryRemove(hash, out _);
+            if (waited)
+            {
+                _previewTurn.Release();
+            }
         }
     }
 

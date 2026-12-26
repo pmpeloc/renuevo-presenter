@@ -162,4 +162,41 @@ public class MediaConverterRealFfmpegTests : IAsyncLifetime
 
     private Task<string> Probe(string file, string stream, string entry) => Ffmpeg.RunFfprobeAsync(Path.Combine(_tools, "ffprobe.exe"),
         ["-v", "error", "-select_streams", stream, "-show_entries", entry, "-of", "default=nw=1:nk=1", Path.Combine(_root, file)]);
+
+    // Reporte del dueño (2026-12-26): al cambiar de fondo la app se tildaba unos 2 segundos. Cada
+    // video tocado por primera vez lanzaba su FFmpeg, varios a la vez y con todos los núcleos.
+    [Fact]
+    public async Task EnsurePreview_OfSeveralVideos_MakesThemOneAtATime()
+    {
+        var converter = new MediaConverter(_tools, _root, hevcSupported: () => false);
+        string[] names = ["p1", "p2", "p3"];
+        foreach (var name in names)
+        {
+            await Ffmpeg.RunAsync(Path.Combine(_tools, "ffmpeg.exe"),
+                ["-y", "-f", "lavfi", "-i", "testsrc=duration=8:size=1280x720:rate=30", "-c:v", "libx264", "-preset", "ultrafast", Path.Combine(_root, $"{name}.mp4")]);
+        }
+
+        var all = Task.WhenAll(names.Select(converter.EnsurePreviewAsync));
+        var atOnce = 0;
+        while (!all.IsCompleted)
+        {
+            atOnce = Math.Max(atOnce, Directory.GetFiles(_root, "*.preview.tmp.mp4").Length);
+            await Task.Delay(5);
+        }
+
+        Assert.All(await all, Assert.True);
+        Assert.Equal(1, atOnce);
+    }
+
+    [Fact]
+    public void PreviewArgs_LimitReadingToo_NotJustWriting()
+    {
+        var args = MediaConverter.PreviewArgs("a.mp4", "b.mp4").ToList();
+        var input = args.IndexOf("-i");
+
+        // antes de -i vale para leer el video; después, solo para escribir la copia
+        Assert.Equal("1", args[args.IndexOf("-threads") + 1]);
+        Assert.True(args.IndexOf("-threads") < input);
+        Assert.True(args.LastIndexOf("-threads") > input);
+    }
 }

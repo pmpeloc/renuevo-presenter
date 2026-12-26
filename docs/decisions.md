@@ -118,7 +118,8 @@ salvo pedido expreso del dueño del producto.
    monitores, código de acceso, cola de push, cola FFmpeg, estado de caché.
    Agregado por el dueño (2026-11-17): las **carpetas de medios** también
    se sincronizan (documento `media_folders` en `app_settings`, combinado
-   entrada por entrada); **eliminar un medio es local** a la compu donde
+   entrada por entrada) y, desde 2026-12-26, sus **etiquetas** (documento
+   `media_tags`); **eliminar un medio es local** a la compu donde
    se pide, no toca la nube ni la otra compu.
 8. **Flujo de sincronización**: pull delta por `updated_at` al arrancar,
    Realtime después; sin internet la app opera 100 % con SQLite + caché.

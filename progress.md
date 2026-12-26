@@ -1240,7 +1240,7 @@ reciban lo de todas, solo entre las que tienen el mismo código de iglesia.
   también después de un corte de internet. Velopack comprueba la huella del archivo terminado.
 - Ordenar mueve el grupo en un solo pedido (`/api/media/move`): de a uno en paralelo, a veces fallaba alguno.
 
-## El servicio sale al costado (2026-12-26, sin publicar todavía)
+## El servicio sale al costado (2026-12-26, v0.1.57)
 
 - Pedido del dueño: ya no es una ventana suelta. «Servicio» lo despliega de izquierda a derecha sobre la zona
   de las letras, desde las pestañas hasta la mitad, y lo esconde al tocar de nuevo (`ServiceDrawer`).

@@ -513,4 +513,41 @@ public class SyncEngineTests : IDisposable
         Assert.Single(_engine.Conflicts());
         return song.Id;
     }
+
+    [Fact]
+    public async Task Tags_SyncBetweenTwoComputers_WithoutRewritingEveryCycle()
+    {
+        using var otherDb = new Database(Path.Combine(_root, "other-tags.db"));
+        var otherMedia = new MediaStore(otherDb);
+        using var other = new SyncEngine(otherDb, new SongStore(otherDb), otherMedia, _remote, Path.Combine(_root, "media-other-tags"));
+        await _engine.SyncOnceAsync();
+        Assert.False(_remote.Settings.ContainsKey("media_tags")); // nada que publicar
+
+        var media = _media.Create("h1", "video", "a.mp4");
+        _media.SetTags(media.Id, ["rápido"]);
+        await _engine.SyncOnceAsync();
+        await other.SyncOnceAsync();
+        otherMedia.ApplyRemote(media.Id, "h1", "video", "a.mp4", "h1.mp4");
+        Assert.Equal("rápido", otherMedia.List("video")[0].Tags);
+
+        var writes = _remote.SettingWrites;
+        await _engine.SyncOnceAsync();
+        await other.SyncOnceAsync();
+        Assert.Equal(writes, _remote.SettingWrites);
+    }
+
+    [Theory]
+    [InlineData("7")]
+    [InlineData("{\"h1\": null, \"h2\": {\"tags\": null, \"updatedAt\": \"9999\"}}")]
+    public async Task Tags_UnreadableRemoteDocument_DoesNotBreakSync(string broken)
+    {
+        _remote.Settings["media_tags"] = broken;
+        var media = _media.Create("h1", "video", "a.mp4");
+        _media.SetTags(media.Id, ["lento"]);
+
+        await _engine.SyncOnceAsync();
+
+        Assert.False(_engine.Status.Offline);
+        Assert.Contains("lento", System.Text.RegularExpressions.Regex.Unescape(_remote.Settings["media_tags"]));
+    }
 }

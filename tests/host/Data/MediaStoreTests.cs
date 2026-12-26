@@ -197,4 +197,81 @@ public class MediaStoreTests : IDisposable
         Assert.Equal("remota", merged.Items["hash-de-otra-compu"].FolderId);
         Assert.Equal("Local", merged.Folders[folder.Id].Name);
     }
+
+    [Fact]
+    public void RecordUse_Counts_WithoutTouchingTheRestNorNotifying()
+    {
+        var store = Store;
+        var media = store.Create("h1", "video", "a.mp4");
+        var notified = 0;
+        store.Changed += _ => notified++;
+
+        store.RecordUse(media.Id);
+        store.RecordUse(media.Id);
+
+        var after = store.Get(media.Id)!;
+        Assert.Equal(2, after.Uses);
+        Assert.Equal(media.UpdatedAt, after.UpdatedAt);
+        Assert.Equal(0, notified); // la lista no se reacomoda bajo el mouse justo al tocar un fondo
+    }
+
+    [Fact]
+    public void CreatedAt_DoesNotMoveWhenTheMediaChanges()
+    {
+        var media = Store.Create("h1", "video", "a.mp4");
+        var created = Store.Get(media.Id)!.CreatedAt;
+        Assert.NotEmpty(created);
+
+        Store.SetReady(media.Id, "h1.mp4");
+        Assert.Equal(created, Store.Get(media.Id)!.CreatedAt);
+
+        Store.ApplyRemote("r1", "h2", "video", "b.mp4", "h2.mp4");
+        Assert.NotEmpty(Store.Get("r1")!.CreatedAt);
+    }
+
+    [Fact]
+    public void CreatedAt_OfALibraryFromAnEarlierVersion_TakesTheDateItHad()
+    {
+        var media = Store.Create("h1", "video", "a.mp4");
+        using (var old = _db.Command("ALTER TABLE media DROP COLUMN created_at"))
+        {
+            old.ExecuteNonQuery();
+        }
+        using var upgraded = new Database(_dbPath);
+
+        Assert.Equal(media.UpdatedAt, new MediaStore(upgraded).Get(media.Id)!.CreatedAt);
+    }
+
+    [Fact]
+    public void SetTags_CleansDuplicatesAndBlanks_AndCanBeEmptied()
+    {
+        var media = Store.Create("h1", "video", "a.mp4");
+        Assert.Equal("", Store.Get(media.Id)!.Tags);
+
+        Store.SetTags(media.Id, [" rápido ", "Rápido", "", "con,coma", "lento"]);
+        Assert.Equal("rápido,con coma,lento", Store.Get(media.Id)!.Tags);
+
+        Store.SetTags(media.Id, []);
+        Assert.Equal("", Store.Get(media.Id)!.Tags);
+    }
+
+    [Fact]
+    public void MergeTags_NewerEntryWins_AndUnknownHashesAreKept()
+    {
+        var a = Store.Create("h1", "video", "a.mp4");
+        var b = Store.Create("h2", "video", "b.mp4");
+        Store.SetTags(a.Id, ["local"]);
+        Store.SetTags(b.Id, ["local"]);
+
+        var merged = Store.MergeTags(new()
+        {
+            ["h1"] = new TagEntry("viejo", "2000-01-01T00:00:00.0000000Z"),
+            ["h2"] = new TagEntry("nuevo", "9999-01-01T00:00:00.0000000Z"),
+            ["otra"] = new TagEntry("lento", "2026-01-01T00:00:00.0000000Z"),
+        });
+
+        Assert.Equal("local", Store.Get(a.Id)!.Tags);
+        Assert.Equal("nuevo", Store.Get(b.Id)!.Tags);
+        Assert.Equal("lento", merged["otra"].Tags);
+    }
 }

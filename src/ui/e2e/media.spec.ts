@@ -500,3 +500,94 @@ test('Transición medios: el fondo nuevo entra con el efecto elegido y el anteri
   await output.close();
   await api('projection/background', { mediaId: null });
 });
+
+test('Opciones: ocupa el lugar de la hora y ordena recién al aplicar, solo donde se eligió', async ({ page }) => {
+  const stamp = Date.now();
+  const names = [`${stamp} b.png`, `${stamp} a.png`];
+  for (const name of names) await uploadFile(name, 'image/png', makePng());
+  await page.goto('/operator');
+  await page.locator('[data-media-tab="image"]').click();
+  const mine = page.locator('[data-media-thumb][data-status="ready"]', { hasText: String(stamp) });
+  await expect(mine).toHaveCount(2, { timeout: 20_000 });
+  await expect(mine.first()).toContainText(names[1]); // lo último que se subió
+
+  await page.locator('[data-media-options-toggle]').click();
+  await expect(page.locator('[data-operator-clock]')).toHaveCount(0);
+  await page.getByLabel('Por nombre (A-Z)').check();
+  await page.getByLabel('Más viejos primero').check();
+  await page.getByLabel('Solo imágenes').check();
+  await expect(mine.first()).toContainText(names[1]); // todavía nada cambió
+  await page.screenshot({ path: 'test-results/media-options.png' });
+  await page.locator('[data-media-options-apply]').click();
+  await expect(mine.first()).toContainText(names[0]);
+  await expect(page.locator('[data-operator-clock]')).toBeVisible();
+  expect(await page.evaluate(() => [localStorage.getItem('renuevo-video-order'), localStorage.getItem('renuevo-image-order')])).toEqual([null, '1']);
+
+  // Esc cierra sin aplicar, y lo aplicado se recuerda
+  await page.locator('[data-media-options-toggle]').click();
+  await page.getByLabel('Más nuevos primero').check();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('[data-operator-clock]')).toBeVisible();
+  await page.reload();
+  await page.locator('[data-media-tab="image"]').click();
+  await expect(mine.first()).toContainText(names[0]);
+
+  // más usados: el que se puso de fondo pasa adelante
+  const listed = (await (await fetch(`${base}/api/media?kind=image`)).json()) as { id: string; originalName: string }[];
+  const used = listed.find((m) => m.originalName === names[1])!;
+  await api('projection/background', { mediaId: used.id });
+  await api('projection/background', { mediaId: null });
+  await page.locator('[data-media-options-toggle]').click();
+  await page.getByLabel('Más usados primero').check();
+  await page.locator('[data-media-options-apply]').click();
+  await expect(mine.first()).toContainText(names[1]);
+});
+
+test('clic derecho: mueve a una carpeta y pone etiquetas que filtran la lista', async ({ page }) => {
+  const stamp = Date.now();
+  const name = `clic-${stamp}.png`;
+  const other = `otra-${stamp}.png`;
+  await uploadFile(name, 'image/png', makePng());
+  await uploadFile(other, 'image/png', makePng());
+  const folder = await api('media/folders', { name: `Lentos ${stamp}` });
+  await page.goto('/operator');
+  await page.locator('[data-media-tab="image"]').click();
+  const thumb = page.locator('[data-media-thumb][data-status="ready"]', { hasText: name });
+  const otherThumb = page.locator('[data-media-thumb]', { hasText: other });
+  await expect(thumb).toBeVisible({ timeout: 20_000 });
+
+  // cancelar no guarda nada
+  const menu = page.locator('[data-media-menu]');
+  await thumb.click({ button: 'right' });
+  await menu.getByLabel(`Lentos ${stamp}`).check();
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+
+  await thumb.click({ button: 'right' });
+  await expect(menu.getByLabel('Sin carpeta')).toBeChecked();
+  await menu.getByLabel(`Lentos ${stamp}`).check();
+  await menu.locator('[data-media-tag-input]').fill(`lento ${stamp}`);
+  const box = (await menu.boundingBox())!;
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.y + box.height).toBeLessThanOrEqual(1080);
+  await page.screenshot({ path: 'test-results/media-menu.png' });
+  await menu.locator('[data-media-menu-accept]').click(); // lo escrito cuenta aunque no se tocó Agregar
+
+  await expect(thumb.locator('[data-thumb-tags]')).toHaveText(`lento ${stamp}`);
+  await page.locator(`[data-media-tags] [data-media-tag="lento ${stamp}"]`).click();
+  await expect(otherThumb).toHaveCount(0);
+  await expect(thumb).toBeVisible();
+  await page.screenshot({ path: 'test-results/media-tag-filter.png' });
+  await page.locator(`[data-media-tags] [data-media-tag="lento ${stamp}"]`).click();
+  await expect(otherThumb).toBeVisible();
+  await page.locator(`[data-folder="${folder.id}"]`).click();
+  await expect(thumb).toBeVisible();
+  await expect(otherThumb).toHaveCount(0);
+
+  // sacar la etiqueta: desaparece el filtro
+  await thumb.click({ button: 'right' });
+  await menu.locator(`[data-media-tag="lento ${stamp}"]`).click();
+  await menu.locator('[data-media-menu-accept]').click();
+  await expect(thumb.locator('[data-thumb-tags]')).toHaveCount(0);
+  await fetch(`${base}/api/media/folders/${folder.id}`, { method: 'DELETE' });
+});

@@ -5,7 +5,8 @@ namespace RenuevoPresenter.Host.Data;
 public sealed record MediaRecord(
     string Id, string Hash, string Kind, string OriginalName, string? File,
     string Status, string? Error, string UpdatedAt, bool LocalOnly = false,
-    bool Removed = false, string? FolderId = null);
+    bool Removed = false, string? FolderId = null,
+    string CreatedAt = "", int Uses = 0, string Tags = "");
 
 public sealed record MediaFolder(string Id, string Name);
 
@@ -17,6 +18,10 @@ public sealed record FolderEntry(string Name, int Position, string UpdatedAt, bo
 public sealed record FolderItem(string? FolderId, string UpdatedAt);
 
 public sealed record FolderDoc(SortedDictionary<string, FolderEntry> Folders, SortedDictionary<string, FolderItem> Items);
+
+// Etiquetas de un medio, separadas por coma. Van en su propio documento ('media_tags'):
+// una compu con una versión anterior reescribe el de carpetas y las perdería.
+public sealed record TagEntry(string Tags, string UpdatedAt);
 
 public sealed class MediaStore(Database db)
 {
@@ -30,8 +35,8 @@ public sealed class MediaStore(Database db)
         {
             using var command = db.Command(
                 """
-                INSERT INTO media (id, hash, kind, original_name, file, status, error, updated_at)
-                VALUES ($id, $hash, $kind, $originalName, NULL, 'pending', NULL, $updatedAt)
+                INSERT INTO media (id, hash, kind, original_name, file, status, error, updated_at, created_at)
+                VALUES ($id, $hash, $kind, $originalName, NULL, 'pending', NULL, $updatedAt, $updatedAt)
                 """);
             command.Parameters.AddWithValue("$id", media.Id);
             command.Parameters.AddWithValue("$hash", media.Hash);
@@ -101,7 +106,8 @@ public sealed class MediaStore(Database db)
         """
         id, hash, kind, original_name, file, status, error, updated_at, local_only, removed,
         (SELECT i.folder_id FROM media_folder_items i JOIN media_folders f ON f.id = i.folder_id AND f.deleted = 0
-         WHERE i.hash = media.hash)
+         WHERE i.hash = media.hash),
+        created_at, uses, (SELECT t.tags FROM media_tags t WHERE t.hash = media.hash)
         """;
 
     private MediaRecord? QueryOne(string where, string value)
@@ -321,6 +327,92 @@ public sealed class MediaStore(Database db)
         return ExportFolders();
     }
 
+    // --- usos y etiquetas ---
+
+    /// <summary>
+    /// Suma un uso como fondo. Sin avisar: con el orden "más usados" la lista no se
+    /// reacomoda bajo el mouse justo cuando el operador toca un video.
+    /// </summary>
+    public void RecordUse(string id)
+    {
+        lock (db.WriteLock)
+        {
+            using var command = db.Command("UPDATE media SET uses = uses + 1 WHERE id = $id");
+            command.Parameters.AddWithValue("$id", id);
+            command.ExecuteNonQuery();
+        }
+    }
+
+    public void SetTags(string id, IEnumerable<string> tags)
+    {
+        lock (db.WriteLock)
+        {
+            using var command = db.Command(
+                """
+                INSERT INTO media_tags (hash, tags, updated_at)
+                SELECT hash, $tags, $updatedAt FROM media WHERE id = $id
+                ON CONFLICT(hash) DO UPDATE SET tags = excluded.tags, updated_at = excluded.updated_at
+                """);
+            command.Parameters.AddWithValue("$id", id);
+            command.Parameters.AddWithValue("$tags", JoinTags(tags));
+            command.Parameters.AddWithValue("$updatedAt", Now());
+            command.ExecuteNonQuery();
+        }
+        Changed?.Invoke(id);
+    }
+
+    private static string JoinTags(IEnumerable<string> tags) => string.Join(',', tags
+        .Select(t => t.Replace(',', ' ').Trim())
+        .Where(t => t.Length > 0)
+        .Distinct(StringComparer.CurrentCultureIgnoreCase));
+
+    /// <summary>Todas las etiquetas tal como viajan a la nube (incluye medios que esta compu no tiene).</summary>
+    public SortedDictionary<string, TagEntry> ExportTags()
+    {
+        var all = new SortedDictionary<string, TagEntry>();
+        using var command = db.Command("SELECT hash, tags, updated_at FROM media_tags");
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            all[reader.GetString(0)] = new TagEntry(reader.GetString(1), reader.GetString(2));
+        }
+        return all;
+    }
+
+    /// <summary>Igual que las carpetas: gana la entrada más nueva, medio por medio.</summary>
+    public SortedDictionary<string, TagEntry> MergeTags(SortedDictionary<string, TagEntry> remote)
+    {
+        SortedDictionary<string, TagEntry> merged;
+        var applied = false;
+        lock (db.WriteLock)
+        {
+            merged = ExportTags();
+            foreach (var (hash, entry) in remote)
+            {
+                if (merged.TryGetValue(hash, out var mine) && string.CompareOrdinal(entry.UpdatedAt, mine.UpdatedAt) <= 0)
+                {
+                    continue;
+                }
+                using var command = db.Command(
+                    """
+                    INSERT INTO media_tags (hash, tags, updated_at) VALUES ($hash, $tags, $updatedAt)
+                    ON CONFLICT(hash) DO UPDATE SET tags = excluded.tags, updated_at = excluded.updated_at
+                    """);
+                command.Parameters.AddWithValue("$hash", hash);
+                command.Parameters.AddWithValue("$tags", entry.Tags);
+                command.Parameters.AddWithValue("$updatedAt", entry.UpdatedAt);
+                command.ExecuteNonQuery();
+                merged[hash] = entry;
+                applied = true;
+            }
+        }
+        if (applied)
+        {
+            Changed?.Invoke("tags");
+        }
+        return merged;
+    }
+
     // --- soporte de sincronización ---
 
     /// <summary>Marca un medio como "solo en esta computadora" (supera el límite de subida).</summary>
@@ -377,8 +469,8 @@ public sealed class MediaStore(Database db)
         {
             using var command = db.Command(
                 """
-                INSERT INTO media (id, hash, kind, original_name, file, status, error, updated_at, dirty)
-                VALUES ($id, $hash, $kind, $originalName, $file, $status, NULL, $updatedAt, 0)
+                INSERT INTO media (id, hash, kind, original_name, file, status, error, updated_at, created_at, dirty)
+                VALUES ($id, $hash, $kind, $originalName, $file, $status, NULL, $updatedAt, $updatedAt, 0)
                 ON CONFLICT(hash) DO NOTHING
                 """);
             command.Parameters.AddWithValue("$id", id);
@@ -408,7 +500,9 @@ public sealed class MediaStore(Database db)
         reader.IsDBNull(4) ? null : reader.GetString(4), reader.GetString(5),
         reader.IsDBNull(6) ? null : reader.GetString(6), reader.GetString(7),
         reader.GetInt32(8) == 1, reader.GetInt32(9) == 1,
-        reader.IsDBNull(10) ? null : reader.GetString(10));
+        reader.IsDBNull(10) ? null : reader.GetString(10),
+        reader.IsDBNull(11) ? reader.GetString(7) : reader.GetString(11), reader.GetInt32(12),
+        reader.IsDBNull(13) ? "" : reader.GetString(13));
 
     private static string Now() => DateTime.UtcNow.ToString("O");
 }

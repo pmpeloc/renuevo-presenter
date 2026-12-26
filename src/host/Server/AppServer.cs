@@ -728,6 +728,7 @@ public sealed class AppServer : IAsyncDisposable
 
     private sealed record FolderRequest(string? Name);
     private sealed record MediaFolderRequest(string? FolderId);
+    private sealed record MediaTagsRequest(string?[]? Tags);
 
     private static string? FolderName(string? name) =>
         name?.Trim() is { Length: > 0 and <= 60 } trimmed ? trimmed : null;
@@ -862,6 +863,21 @@ public sealed class AppServer : IAsyncDisposable
             return Results.Ok();
         });
 
+        // Etiquetas ("rápido", "lento"): también se sincronizan entre las compus.
+        app.MapPut("/api/media/{id}/tags", (string id, MediaTagsRequest request) =>
+        {
+            if (request.Tags is not { Length: <= 10 } tags || tags.Any(t => t is null or { Length: > 30 }))
+            {
+                return Results.BadRequest("invalid tags");
+            }
+            if (media.Store.Get(id) is null)
+            {
+                return Results.NotFound();
+            }
+            media.Store.SetTags(id, tags!);
+            return Results.Ok();
+        });
+
         app.MapPost("/api/projection/background", (BackgroundRequest request) =>
         {
             if (request.MediaId is null)
@@ -873,6 +889,10 @@ public sealed class AppServer : IAsyncDisposable
             if (record is not { Status: "ready", File: { } file })
             {
                 return Results.BadRequest("media not ready");
+            }
+            if (projection.State.BackgroundUrl != $"/media/{file}")
+            {
+                media.Store.RecordUse(record.Id);
             }
             projection.SetBackground($"/media/{file}", record.Kind);
             // Videos de antes de que existiera la copia chica (o bajados de la otra compu): se

@@ -258,4 +258,33 @@ public class MediaApiTests : IAsyncLifetime
 
         Assert.Equal(folder.Id, (await GetJson("/api/media?kind=image"))[0].GetProperty("folderId").GetString());
     }
+
+    [Fact]
+    public async Task Background_CountsAUse_OnlyWhenItChanges()
+    {
+        var media = ReadyVideo();
+
+        await _client.PostAsync(Url("/api/projection/background"), Json(new { mediaId = media.Id }));
+        await _client.PostAsync(Url("/api/projection/background"), Json(new { mediaId = media.Id }));
+
+        var listed = (await GetJson("/api/media?kind=video"))[0];
+        Assert.Equal(1, listed.GetProperty("uses").GetInt32());
+        Assert.NotEmpty(listed.GetProperty("createdAt").GetString()!);
+    }
+
+    [Fact]
+    public async Task Tags_AreSavedAndListed_AndBadOnesRejected()
+    {
+        var media = ReadyVideo();
+
+        (await _client.PutAsync(Url($"/api/media/{media.Id}/tags"), Json(new { tags = new[] { "rápido" } }))).EnsureSuccessStatusCode();
+        Assert.Equal("rápido", (await GetJson("/api/media?kind=video"))[0].GetProperty("tags").GetString());
+
+        var huge = await _client.PutAsync(Url($"/api/media/{media.Id}/tags"), Json(new { tags = new[] { new string('x', 200) } }));
+        var none = await _client.PutAsync(Url($"/api/media/{media.Id}/tags"), Json(new { }));
+        var missing = await _client.PutAsync(Url("/api/media/nada/tags"), Json(new { tags = new[] { "lento" } }));
+        Assert.Equal(HttpStatusCode.BadRequest, huge.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, none.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+    }
 }

@@ -78,6 +78,11 @@ public sealed class Database : IDisposable
                 folder_id TEXT NULL,
                 updated_at TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS media_tags (
+                hash TEXT PRIMARY KEY,
+                tags TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS deliveries (
                 id TEXT PRIMARY KEY,
                 version INTEGER NOT NULL,
@@ -111,6 +116,10 @@ public sealed class Database : IDisposable
         EnsureColumn("media", "local_only", "local_only INTEGER NOT NULL DEFAULT 0");
         // eliminado solo en esta compu: la fila queda como lápida para que la sync no lo vuelva a bajar
         EnsureColumn("media", "removed", "removed INTEGER NOT NULL DEFAULT 0");
+        // para ordenar el panel de medios; los usos son de esta compu y no viajan
+        EnsureColumn("media", "uses", "uses INTEGER NOT NULL DEFAULT 0");
+        EnsureColumn("media", "created_at", "created_at TEXT NULL");
+        Execute("UPDATE media SET created_at = updated_at WHERE created_at IS NULL"); // lo que ya estaba
     }
 
     private void EnsureColumn(string table, string column, string ddl)

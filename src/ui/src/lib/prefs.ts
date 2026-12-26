@@ -83,6 +83,10 @@ export const [foldersOpen, setFoldersOpen] = persisted('renuevo-folders-open', 1
 export const [clockWidth, setClockWidth] = persisted('renuevo-clock-width', 220);
 export const [clockOpen, setClockOpen] = persisted('renuevo-clock-open', 1);
 
+// Orden del panel de medios, por separado: posición en `mediaOrders` (0 = más nuevos)
+export const [videoOrder, setVideoOrder] = persisted('renuevo-video-order', 0);
+export const [imageOrder, setImageOrder] = persisted('renuevo-image-order', 0);
+
 // Editor de canciones: ancho en px del cuadro de la letra (se cambia con "Ancho de la letra")
 export const [editorLyricsWidth, setEditorLyricsWidth] = persisted('renuevo-editor-lyrics-width', 460);
 

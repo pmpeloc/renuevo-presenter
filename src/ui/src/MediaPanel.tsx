@@ -1,20 +1,28 @@
 import { For, Show, createEffect, createResource, createSignal, onCleanup } from 'solid-js';
+import { MediaMenu, MediaOptions, TagChip } from './MediaOptions';
+import type { MediaScope } from './MediaOptions';
 import { post } from './lib/api';
 import { formatClock } from './lib/clock';
 import { dragHandle } from './lib/drag';
+import { allTags, hasTag, mediaOrders, sortMedia, splitTags } from './lib/mediaOrder';
+import type { MediaOrder } from './lib/mediaOrder';
 import {
   clockOpen,
   clockWidth,
   foldersOpen,
   foldersWidth,
+  imageOrder,
   mediaPanelHeight,
   mediaThumbWidth,
   setClockOpen,
   setClockWidth,
   setFoldersOpen,
   setFoldersWidth,
+  setImageOrder,
   setMediaPanelHeight,
   setMediaThumbWidth,
+  setVideoOrder,
+  videoOrder,
 } from './lib/prefs';
 import { searchByName } from './lib/search';
 import { catalogMediaRev, currentSyncStatus, mediaProgressMap, presentationShown, projectionState } from './lib/state';
@@ -30,6 +38,9 @@ interface MediaRecord {
   error: string | null;
   localOnly: boolean;
   folderId: string | null;
+  createdAt: string;
+  uses: number;
+  tags: string; // separadas por coma
 }
 
 interface MediaFolder {
@@ -115,10 +126,35 @@ export function MediaPanel() {
     setQuery('');
     setFolderId(id);
   };
-  const visible = () =>
-    searching()
-      ? searchByName(items() ?? [], query(), (m) => m.originalName)
-      : (items() ?? []).filter((m) => folderId() === null || m.folderId === folderId());
+
+  // --- opciones (orden) y etiquetas ---
+  const [optionsOpen, setOptionsOpen] = createSignal(false);
+  const [menu, setMenu] = createSignal<{ media: MediaRecord; x: number; y: number } | null>(null);
+  const order = (): MediaOrder => (mediaOrders[kind() === 'video' ? videoOrder() : imageOrder()] ?? mediaOrders[0])[0];
+  const applyOptions = (chosen: MediaOrder, scope: MediaScope) => {
+    const index = mediaOrders.findIndex(([key]) => key === chosen);
+    if (scope !== 'image') setVideoOrder(index);
+    if (scope !== 'video') setImageOrder(index);
+    setOptionsOpen(false);
+    void refetch(); // los usos nuevos no se avisan solos: la lista no se mueve mientras se elige un fondo
+  };
+  const tags = () => allTags(items() ?? []);
+  const [pickedTag, setPickedTag] = createSignal<string | null>(null);
+  // si ya nadie tiene la etiqueta elegida se ve todo, en vez de una lista vacía sin explicación
+  const tag = () => (pickedTag() !== null && hasTag(tags(), pickedTag()!) ? pickedTag() : null);
+  const acceptMenu = async (media: MediaRecord, target: string | null, chosen: string[]) => {
+    setMenu(null);
+    if (target !== media.folderId) await send('PUT', `${media.id}/folder`, { folderId: target });
+    if (chosen.join(',') !== media.tags) await send('PUT', `${media.id}/tags`, { tags: chosen });
+  };
+
+  const visible = () => {
+    const sorted = sortMedia(items() ?? [], order());
+    if (searching()) return searchByName(sorted, query(), (m) => m.originalName);
+    return sorted.filter(
+      (m) => (folderId() === null || m.folderId === folderId()) && (tag() === null || hasTag(splitTags(m.tags), tag()!)),
+    );
+  };
 
   const addFolder = async () => {
     const response = await send('POST', 'folders', { name: 'Nueva carpeta' });
@@ -343,6 +379,15 @@ export function MediaPanel() {
         >
           + Agregar
         </button>
+        <button
+          data-media-options-toggle
+          aria-expanded={optionsOpen()}
+          title="Elegir en qué orden se ven los videos y las imágenes"
+          onClick={() => setOptionsOpen(!optionsOpen())}
+          style={{ height: '34px', 'margin-left': '4px', padding: '0 14px', 'border-radius': '8px', background: '#1E1B18', border: `1px solid ${optionsOpen() ? '#FF6A1A' : '#38332E'}`, color: optionsOpen() ? '#FF6A1A' : '#F4F1EC', 'font-size': '14px', 'font-weight': '600', cursor: 'pointer', 'font-family': 'inherit' }}
+        >
+          Opciones
+        </button>
         {/* lo que antes ocupaban Tamaño y el texto de arrastrar: Agregar no queda pegado al borde */}
         <div style={{ flex: '0 1 220px' }}></div>
         <input
@@ -458,9 +503,14 @@ export function MediaPanel() {
           </div>
         </Show>
         <div data-media-grid style={{ flex: '1', 'min-width': '0', display: 'flex', 'flex-wrap': 'wrap', 'align-content': 'flex-start', gap: '12px', padding: '4px 16px 14px 16px', 'overflow-y': 'auto', 'overflow-x': 'hidden', visibility: dragging() ? 'hidden' : 'visible' }}>
+          <Show when={!searching() && tags().length > 0}>
+            <div data-media-tags style={{ 'flex-basis': '100%', display: 'flex', 'flex-wrap': 'wrap', gap: '6px' }}>
+              <For each={tags()}>{(name) => <TagChip tag={name} on={tag() === name} onClick={() => setPickedTag(tag() === name ? null : name)} />}</For>
+            </div>
+          </Show>
           <Show when={items() && visible().length === 0}>
             <span style={{ 'font-size': '13px', color: '#6E675E', padding: '10px 0' }}>
-              {searching() ? `No hay ${kind() === 'video' ? 'videos' : 'imágenes'} con ese nombre.` : folderId() === null ? 'Todavía no hay nada acá. Arrastrá archivos acá o tocá + Agregar.' : 'Carpeta vacía: arrastrá acá un archivo, o una miniatura desde "Todos".'}
+              {searching() ? `No hay ${kind() === 'video' ? 'videos' : 'imágenes'} con ese nombre.` : tag() !== null ? `No hay nada con la etiqueta «${tag()}» en esta carpeta.` : folderId() === null ? 'Todavía no hay nada acá. Arrastrá archivos acá o tocá + Agregar.' : 'Carpeta vacía: arrastrá acá un archivo, o una miniatura desde "Todos".'}
             </span>
           </Show>
           <For each={visible()}>
@@ -471,6 +521,10 @@ export function MediaPanel() {
                 title={media.error ?? media.originalName}
                 draggable={true}
                 onDragStart={() => setDragMedia(media.id)}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  setMenu({ media, x: e.clientX, y: e.clientY });
+                }}
                 onDragEnd={() => { setDragMedia(null); setDropTarget(null); }}
                 onClick={() => {
                   if (media.status === 'ready') {
@@ -555,6 +609,11 @@ export function MediaPanel() {
                     SOLO LOCAL
                   </span>
                 </Show>
+                <Show when={media.tags}>
+                  <span data-thumb-tags style={{ position: 'absolute', bottom: '26px', left: '7px', 'max-width': 'calc(100% - 14px)', 'box-sizing': 'border-box', padding: '1px 8px', 'border-radius': '999px', background: 'rgba(0,0,0,0.75)', color: '#FFB98C', 'font-size': '11px', 'font-weight': '700', overflow: 'hidden', 'text-overflow': 'ellipsis', 'white-space': 'nowrap' }}>
+                    {splitTags(media.tags).join(' · ')}
+                  </span>
+                </Show>
                 <span style={{ position: 'absolute', bottom: '6px', left: '8px', right: '8px', 'font-size': '12px', 'font-weight': '600', color: '#FFFFFF', 'text-shadow': '0 1px 4px rgba(0,0,0,0.9)', overflow: 'hidden', 'text-overflow': 'ellipsis', 'white-space': 'nowrap' }}>
                   {media.originalName}
                 </span>
@@ -571,10 +630,14 @@ export function MediaPanel() {
 
         {/* Derecha: la hora, en su columna (se estira y se contrae igual que las carpetas) */}
         <div style={splitter}>
-          <Show when={clockOpen()}>
+          <Show when={clockOpen() && !optionsOpen()}>
             <div data-clock-resize title="Arrastrá para agrandar o achicar" {...clockResize} style={grip}></div>
           </Show>
         </div>
+        <Show when={optionsOpen()}>
+          <MediaOptions order={order()} onApply={applyOptions} onClose={() => setOptionsOpen(false)} />
+        </Show>
+        <Show when={!optionsOpen()}>
         <Show
           when={clockOpen()}
           fallback={
@@ -596,7 +659,23 @@ export function MediaPanel() {
             </div>
           </div>
         </Show>
+        </Show>
       </div>
+      <Show when={menu()} keyed>
+        {(open) => (
+          <MediaMenu
+            x={open.x}
+            y={open.y}
+            name={open.media.originalName}
+            folders={folders() ?? []}
+            folderId={open.media.folderId}
+            tags={splitTags(open.media.tags)}
+            knownTags={tags()}
+            onAccept={(target, chosen) => void acceptMenu(open.media, target, chosen)}
+            onClose={() => setMenu(null)}
+          />
+        )}
+      </Show>
     </div>
   );
 }

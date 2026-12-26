@@ -77,6 +77,7 @@ public sealed class SyncEngine(
                 var mediaPushed = await PushMediaAsync();
                 await PullMediaAsync();
                 await SyncFoldersAsync();
+                await SyncTagsAsync();
                 await SyncBiblesAsync();
                 await SyncSettingsAsync();
                 if (mediaPushed > 0 || (DateTime.UtcNow - _lastStorageCheck) > TimeSpan.FromMinutes(10))
@@ -351,6 +352,36 @@ public sealed class SyncEngine(
         {
         }
         return doc;
+    }
+
+    // Etiquetas de los medios: mismo criterio que las carpetas, en un documento aparte.
+    private async Task SyncTagsAsync()
+    {
+        var remote = ParseTags(await transport.GetSettingAsync("media_tags"));
+        var merged = JsonSerializer.Serialize(media.MergeTags(remote), JsonSerializerOptions.Web);
+        if (merged != JsonSerializer.Serialize(remote, JsonSerializerOptions.Web))
+        {
+            await transport.SetSettingAsync("media_tags", merged);
+        }
+    }
+
+    private static SortedDictionary<string, TagEntry> ParseTags(string? json)
+    {
+        var tags = new SortedDictionary<string, TagEntry>();
+        try
+        {
+            foreach (var (hash, entry) in json is null ? [] : JsonSerializer.Deserialize<Dictionary<string, TagEntry?>>(json, JsonSerializerOptions.Web) ?? [])
+            {
+                if (entry is { Tags: not null, UpdatedAt: not null })
+                {
+                    tags[hash] = entry;
+                }
+            }
+        }
+        catch (JsonException)
+        {
+        }
+        return tags;
     }
 
     // --- biblias ---

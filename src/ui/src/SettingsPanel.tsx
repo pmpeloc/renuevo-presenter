@@ -1,5 +1,5 @@
 import { toDataURL } from 'qrcode';
-import { For, Show, createResource, createSignal } from 'solid-js';
+import { For, Show, createResource, createSignal, onCleanup } from 'solid-js';
 import { post } from './lib/api';
 import { useEscape } from './lib/escape';
 import {
@@ -49,6 +49,41 @@ function CollapseTitle(props: { id: string; open: boolean; onToggle: () => void;
       <span style={{ width: '12px' }}>{props.open ? '▾' : '▸'}</span>
       {props.children}
     </button>
+  );
+}
+
+interface Telemetry {
+  now: { cpu: number; app: number; web: number; ffmpeg: number; freeMb: number } | null;
+  stallCount: number;
+  stalls: { at: string; kind: string; ms: number; context: string }[];
+}
+
+// Monitor de recursos: trabaja solo, de fondo. Acá apenas se asoma, en un renglón que se pone al día
+// mientras Ajustes está abierto; el detalle de los últimos frenos sale al dejar el mouse encima.
+function MonitorLine() {
+  const [data, { refetch }] = createResource(async () => {
+    const response = await fetch('/api/telemetry');
+    return response.ok ? ((await response.json()) as Telemetry) : undefined;
+  });
+  const timer = setInterval(() => void refetch(), 5000);
+  onCleanup(() => clearInterval(timer));
+  const stalls = () => data.latest?.stalls ?? [];
+  return (
+    <Show when={data.latest?.now}>
+      {(now) => (
+        <span
+          data-monitor
+          title={
+            stalls().length
+              ? `Últimos frenos:\n${stalls().map((s) => `${new Date(s.at).toLocaleTimeString('es-AR')} · ${(s.ms / 1000).toFixed(1).replace('.', ',')} s · ${s.kind} · ${s.context}`).join('\n')}`
+              : 'Monitor de recursos: todavía no se trabó nada desde que se abrió la app'
+          }
+          style={{ color: '#A39B90', 'margin-left': '12px' }}
+        >
+          Procesador {Math.round(now().cpu)} % (la app {Math.round(now().app + now().web + now().ffmpeg)} %) · Memoria libre {(now().freeMb / 1024).toFixed(1).replace('.', ',')} GB · Frenos: {data.latest!.stallCount}
+        </span>
+      )}
+    </Show>
   );
 }
 
@@ -562,7 +597,10 @@ export function SettingsPanel(props: { onClose: () => void }) {
         </div>
 
         <div style={{ display: 'flex', 'justify-content': 'space-between', 'align-items': 'center', gap: '8px' }}>
-          <span data-app-version style={{ 'font-size': '13px', 'font-weight': '600', color: versionColor }}>v{info()?.version ?? '…'}</span>
+          <span style={{ 'font-size': '13px', 'min-width': '0' }}>
+            <span data-app-version style={{ 'font-weight': '600', color: versionColor }}>v{info()?.version ?? '…'}</span>
+            <MonitorLine />
+          </span>
           <div style={{ display: 'flex', gap: '8px' }}>
           <Show when={needsRestart() || info()?.updateReady}>
             <button

@@ -20,9 +20,10 @@ caliente. Detalle en `progress.md`. Falta probar HDMI con un proyector real.
 ## Tirones — ARREGLADO en la compu de desarrollo, falta confirmarlo donde pasaba
 
 El dueño aclaró (2026-12-26) que era la app tildada unos 2 segundos al cambiar de fondo o de
-diapositiva. Causa y medición en `progress.md`. Si vuelve a pasar, falta saber en qué compu.
+diapositiva. Causa y medición en `progress.md`. Si vuelve a pasar, mirar primero
+`scripts/telemetria.ps1`: dice en qué compu, cuándo y con qué carga.
 
-## Entrega 2 — HECHA (2026-12-26, sin publicar)
+## Entrega 2 — HECHA (2026-12-26, v0.1.54)
 
 Botón Opciones, orden, alcance, etiquetas y clic derecho. Detalle en `progress.md`.
 

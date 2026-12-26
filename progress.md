@@ -1159,7 +1159,7 @@ Las canciones, los medios y los ajustes no se tocan: la 0.1.52 no cambió la bas
 - El respaldo está fuera del repo: `C:\Users\pmpel\renuevo-presenter-letras\`.
 - **Falta**: ver que le haya llegado a la compu del templo antes del domingo 27/12.
 
-## Opciones de medios, clic derecho y etiquetas (2026-12-26, sin publicar)
+## Opciones de medios, clic derecho y etiquetas (2026-12-26, v0.1.54)
 
 - Botón **Opciones** al lado de «+ Agregar»: ocupa el lugar de la hora hasta «Aplicar cambios».
   Más nuevos, más viejos, más usados o por nombre; para videos e imágenes, solo videos o solo
@@ -1170,7 +1170,7 @@ Las canciones, los medios y los ajustes no se tocan: la 0.1.52 no cambió la bas
   sincronizan en `app_settings.media_tags`, aparte de las carpetas: una compu con una versión
   anterior reescribe `media_folders` y las borraría. Los usos se cuentan desde esta versión.
 
-## Freno al cambiar de fondo (2026-12-26, sin publicar)
+## Freno al cambiar de fondo (2026-12-26, v0.1.54)
 
 - Causa: la primera vez que se toca un video, el host arma su copia chica con FFmpeg. Salía uno por
   video, varios a la vez, y `-threads 1` limitaba solo la escritura: al leer usaban todos los núcleos.
@@ -1180,3 +1180,19 @@ Las canciones, los medios y los ajustes no se tocan: la 0.1.52 no cambió la bas
   7456 ms a 916 ms, y la CPU de 97-100 % a 27-44 %.
 - **Falta**: probarlo en la compu donde pasaba.
 - Verificación de las dos cosas: dotnet 247/247, vitest 71/71, Playwright 116/116.
+
+## Monitor de recursos en segundo plano (2026-12-26, v0.1.54)
+
+- `src/host/Telemetry/`: cada 5 s mide procesador (compu, app, páginas, FFmpeg, PowerPoint) y memoria;
+  resume por minuto. Anota cada freno de 400 ms o más: `ventana` (no responde), `operador` y `salida`
+  (la página se trabó), `fondo` (tardó en verse) y `pedido` (el host tardó), con el fondo en uso y la
+  carga del momento. También los cuadros perdidos del video. Sin letras ni títulos. No mide la GPU.
+- Sin ventana propia: un renglón en Ajustes, al lado de la versión, con los últimos frenos en el globo.
+- Guarda por minuto en `%APPDATA%\RenuevoPresenter\telemetry` y sube al cerrar (tope 3 s) las últimas 10
+  sesiones a `app_settings.telemetry_<compu>`; lo que no pudo subir, sube al minuto de volver a abrir.
+- **Para leerlo**: `powershell -ExecutionPolicy Bypass -File scripts\telemetria.ps1`. Solo lee.
+- Verificación: dotnet 255/255, vitest 73/73, Playwright 117/117. Con la ventana real, datos aparte y una
+  nube de mentira: en reposo la app usa menos del 1 % del procesador, y al cerrar sube y termina en 0,2 s.
+- Para volver a la 0.1.53: los pasos de «Cómo volver a la 0.1.51», con esos números y
+  `releases\indices-0.1.53\`. Las columnas y la tabla nuevas no molestan a la versión anterior.
+- **Falta**: ver en el templo que suba de verdad, con `scripts\telemetria.ps1`.

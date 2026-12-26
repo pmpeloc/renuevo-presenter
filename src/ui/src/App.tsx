@@ -5,6 +5,7 @@ import { PublicOutput } from './PublicOutput';
 import { RemoteView } from './RemoteView';
 import { StageOutput } from './StageOutput';
 import { connectProjection } from './lib/state';
+import { watchStalls } from './lib/telemetry';
 
 // H.264 es el default seguro; solo se ingesta en HEVC cuando esta máquina confirmó decodificarlo.
 function reportHevcSupport() {
@@ -27,7 +28,10 @@ export function App() {
         <PublicOutput obs withBackground={new URLSearchParams(window.location.search).get('fondo') !== 'no'} />
       </AccessGate>
     );
-  if (path.startsWith('/output/public')) return <PublicOutput />;
+  if (path.startsWith('/output/public')) {
+    watchStalls('salida');
+    return <PublicOutput />;
+  }
   if (path.startsWith('/output/stage')) return <StageOutput />;
   if (path.startsWith('/remote'))
     return (
@@ -41,5 +45,6 @@ export function App() {
         <EditorPage />
       </AccessGate>
     );
+  watchStalls('operador');
   return <Operator />;
 }

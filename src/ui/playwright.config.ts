@@ -16,6 +16,6 @@ export default defineConfig({
     reuseExistingServer: true,
     // RENUEVO_SITE_URL: sitio de mentira que levanta deliveries.spec.ts; el resto del tiempo no contesta nadie
     // RENUEVO_NO_SYNC / RENUEVO_CONFIG: los E2E jamás deben tocar el Supabase real ni los ajustes reales del operador
-    env: { RENUEVO_PORT: '7788', RENUEVO_DB: 'e2e-library.db', RENUEVO_MEDIA: 'e2e-media', RENUEVO_PPTX: 'e2e-pptx', RENUEVO_DECKS: 'e2e-decks', RENUEVO_CONFIG: 'e2e-config.json', RENUEVO_NO_SYNC: '1', RENUEVO_SITE_URL: 'http://127.0.0.1:7799', RENUEVO_DELIVERIES: 'e2e-deliveries' },
+    env: { RENUEVO_PORT: '7788', RENUEVO_DB: 'e2e-library.db', RENUEVO_MEDIA: 'e2e-media', RENUEVO_PPTX: 'e2e-pptx', RENUEVO_DECKS: 'e2e-decks', RENUEVO_CONFIG: 'e2e-config.json', RENUEVO_NO_SYNC: '1', RENUEVO_SITE_URL: 'http://127.0.0.1:7799', RENUEVO_DELIVERIES: 'e2e-deliveries', RENUEVO_TELEMETRY: 'e2e-telemetry' },
   },
 });

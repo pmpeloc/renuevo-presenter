@@ -6,6 +6,7 @@ import { post } from './lib/api';
 import { mediaFit } from './lib/fit';
 import { loopRestartDue, videoDrift } from './lib/loop';
 import { MEDIA_TRANSITION_MS, TEXT_TRANSITION_MS } from './lib/look';
+import { backgroundTimer, watchFrames } from './lib/telemetry';
 import { presentationShown, projectionState, videoPosition, videoSeekRequest } from './lib/state';
 
 /**
@@ -51,6 +52,9 @@ export function PublicOutput(props: { obs?: boolean; withBackground?: boolean })
   });
   let videoElement: HTMLVideoElement | undefined;
   let lastReport = 0;
+  // monitor de recursos: solo la salida real, OBS puede estar en otra compu
+  const appearing = backgroundTimer();
+  if (!props.obs) onCleanup(watchFrames(() => videoElement));
   // fondo vertical (video tipo TikTok): entero, en vez de recortado
   const [fit, setFit] = createSignal<'contain' | 'cover'>('cover');
 
@@ -192,6 +196,8 @@ export function PublicOutput(props: { obs?: boolean; withBackground?: boolean })
                     loop={loop()}
                     muted={props.obs || (s().display.videoMuted ?? false)}
                     onTimeUpdate={onTimeUpdate}
+                    onLoadStart={() => !props.obs && appearing.start()}
+                    onLoadedData={() => !props.obs && appearing.shown()}
                     onLoadedMetadata={(e) => setFit(mediaFit(e.currentTarget.videoWidth, e.currentTarget.videoHeight))}
                     style={{
                       position: 'absolute',

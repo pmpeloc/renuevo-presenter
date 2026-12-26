@@ -48,7 +48,7 @@ public sealed class AppServer : IAsyncDisposable
         ProjectionService? projection = null, SongStore? songs = null, ServiceStore? service = null,
         BibleStore? bibles = null, Database? db = null, MediaOptions? media = null, PptxOptions? pptx = null,
         AuthOptions? auth = null, Sync.SyncEngine? sync = null, string? decksDir = null,
-        Deliveries.DeliveryService? deliveries = null)
+        Deliveries.DeliveryService? deliveries = null, Telemetry.ResourceMonitor? monitor = null)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { WebRootPath = wwwroot });
         builder.Logging.ClearProviders();
@@ -63,6 +63,10 @@ public sealed class AppServer : IAsyncDisposable
         if (auth is not null)
         {
             MapAuth(app, auth);
+        }
+        if (monitor is not null)
+        {
+            MapTelemetry(app, monitor);
         }
         app.MapGet("/healthz", () => "ok");
 
@@ -129,6 +133,41 @@ public sealed class AppServer : IAsyncDisposable
         var address = app.Services.GetRequiredService<IServer>().Features
             .Get<IServerAddressesFeature>()!.Addresses.First();
         return new AppServer(app, new Uri(address.Replace("0.0.0.0", "127.0.0.1")));
+    }
+
+    private sealed record TelemetryRequest(string? Kind, double? Ms, int? Dropped, int? Frames);
+
+    // Lo que el operador espera que responda al instante; subir, importar o exportar tarda y está bien.
+    private static readonly string[] QuickPaths = ["/api/projection", "/api/songs", "/api/service", "/api/bibles"];
+
+    // Monitor de recursos: anota los pedidos lentos y recibe lo que miden las páginas de esta compu.
+    private static void MapTelemetry(WebApplication app, Telemetry.ResourceMonitor monitor)
+    {
+        app.Use(async (context, next) =>
+        {
+            var started = System.Diagnostics.Stopwatch.GetTimestamp();
+            await next();
+            var path = context.Request.Path;
+            var ms = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+            if (ms >= Telemetry.ResourceMonitor.StallMs && QuickPaths.Any(quick => path.StartsWithSegments(quick)))
+            {
+                monitor.Stall("pedido", ms, path);
+            }
+        });
+        app.MapPost("/api/telemetry", (TelemetryRequest request, HttpContext context) =>
+        {
+            if (context.Connection.RemoteIpAddress is { } remote && !System.Net.IPAddress.IsLoopback(remote))
+            {
+                return Results.Unauthorized(); // el celular o la compu de OBS no cuentan: no es esta máquina
+            }
+            return monitor.FromPage(request.Kind, request.Ms, request.Dropped, request.Frames)
+                ? Results.Ok() : Results.BadRequest("invalid telemetry");
+        });
+        app.MapGet("/api/telemetry", () =>
+        {
+            var session = monitor.Snapshot();
+            return new { now = monitor.Now, session.Cores, session.TotalMb, session.StallCount, stalls = session.Stalls.TakeLast(5).Reverse() };
+        });
     }
 
     // Solo interfaces con puerta de enlace: son las alcanzables desde el wifi real.

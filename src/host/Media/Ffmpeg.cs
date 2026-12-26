@@ -71,6 +71,24 @@ public static class Ffmpeg
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<Process, byte> Running = new();
 
+    /// <summary>Los FFmpeg de esta app que están trabajando ahora (para el monitor de recursos).</summary>
+    public static int[] RunningIds()
+    {
+        var ids = new List<int>();
+        foreach (var process in Running.Keys)
+        {
+            try
+            {
+                ids.Add(process.Id);
+            }
+            catch (InvalidOperationException)
+            {
+                // terminó justo ahora
+            }
+        }
+        return [.. ids];
+    }
+
     /// <summary>
     /// Al cerrar la app: un FFmpeg a mitad de conversión seguía corriendo solo (y la cola lo
     /// vuelve a empezar al abrir). Lo que quedó a medias se retoma al arrancar.

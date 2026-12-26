@@ -8,6 +8,7 @@ using RenuevoPresenter.Host.Sync;
 using RenuevoPresenter.Host.Projection;
 using RenuevoPresenter.Host.Server;
 using RenuevoPresenter.Host.Setlists;
+using RenuevoPresenter.Host.Telemetry;
 using RenuevoPresenter.Host.Videos;
 using RenuevoPresenter.Host.Windows;
 using Microsoft.Web.WebView2.Core;
@@ -65,10 +66,12 @@ internal static class Program
 
         // Sync Supabase: solo con credenciales configuradas; sin ellas, todo sigue local.
         SyncEngine? sync = null;
+        Func<string, string, Task>? sendTelemetry = null;
         if (!string.IsNullOrEmpty(config.SupabaseUrl) && !string.IsNullOrEmpty(config.SupabaseAnonKey)
             && Environment.GetEnvironmentVariable("RENUEVO_NO_SYNC") is null)
         {
             var transport = new SupabaseTransport(config.SupabaseUrl, config.SupabaseAnonKey, () => config.ChurchCode);
+            sendTelemetry = transport.SetSettingAsync;
             sync = new SyncEngine(db, songs, mediaOptions.Store, transport, mediaOptions.MediaDir, bibles,
                 () => projection.State.Display, display => projection.SetDisplay(display));
             songs.Changed += _ => sync.Poke();
@@ -142,7 +145,16 @@ internal static class Program
             videos = new VideoService(db, new VideoClient(videosUrl ?? VideoClient.DefaultSite), mediaOptions.Store,
                 projection, mediaOptions.MediaDir, notify: text => deliveries?.Announce(text));
         }
-        var server = StartServer(ResolveWwwroot(), projection, songs, service, bibles, db, mediaOptions, pptxOptions, auth, sync, decksDir, deliveries);
+        // Monitor de recursos en segundo plano. Al cerrar sube lo medido, si hay nube configurada.
+        var monitor = new ResourceMonitor(
+            new TelemetryStore(
+                Path.GetFullPath(Environment.GetEnvironmentVariable("RENUEVO_TELEMETRY") ?? Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RenuevoPresenter", "telemetry")),
+                Environment.MachineName, sendTelemetry),
+            updater.CurrentVersion,
+            () => DescribeProjection(projection.State, mediaOptions.Store));
+        monitor.Start();
+        var server = StartServer(ResolveWwwroot(), projection, songs, service, bibles, db, mediaOptions, pptxOptions, auth, sync, decksDir, deliveries, monitor);
         mediaOptions.Queue.Start();
         deliveries?.Start();
         setlists?.Start();
@@ -193,6 +205,10 @@ internal static class Program
                 }
             });
         outputs.Start();
+        if (SynchronizationContext.Current is { } uiThread)
+        {
+            monitor.WatchWindow(uiThread, () => environment.GetProcessInfos().Select(p => p.ProcessId));
+        }
 
         // PPTX en vivo: el slideshow real de PowerPoint se posiciona sobre el monitor público
         // ACTUAL y sigue al estado (avance desde operador/remoto). Pantalla negra y Limpiar lo cierran
@@ -263,12 +279,21 @@ internal static class Program
         outputs.CloseAll();
         mediaOptions.Queue.Dispose();
         Ffmpeg.KillAll();
+        monitor.Finish(TimeSpan.FromSeconds(3)); // las ventanas ya no están: nadie espera estos segundos
         sync?.Dispose();
         deliveries?.Dispose();
         setlists?.Dispose();
         videos?.Dispose();
         pptxController?.Dispose();
         server.DisposeAsync().AsTask().GetAwaiter().GetResult();
+    }
+
+    // Para el monitor: qué hay al aire, sin letras ni títulos.
+    private static string DescribeProjection(ProjectionState state, MediaStore media)
+    {
+        var background = state.BackgroundUrl is { } url
+            ? media.GetByHash(Path.GetFileNameWithoutExtension(url))?.OriginalName ?? "otro" : "ninguno";
+        return $"al aire: {state.ItemKind ?? "nada"}, fondo: {background}";
     }
 
     private static AppServer.MediaOptions BuildMedia(Database db, LocalConfig config, ProjectionService projection)
@@ -354,18 +379,18 @@ internal static class Program
     private static AppServer StartServer(
         string wwwroot, ProjectionService projection, SongStore songs, ServiceStore service,
         BibleStore bibles, Database db, AppServer.MediaOptions media, AppServer.PptxOptions? pptx,
-        AppServer.AuthOptions auth, SyncEngine? sync, string decksDir, DeliveryService? deliveries)
+        AppServer.AuthOptions auth, SyncEngine? sync, string decksDir, DeliveryService? deliveries, ResourceMonitor monitor)
     {
         var port = int.TryParse(Environment.GetEnvironmentVariable("RENUEVO_PORT"), out var configured)
             ? configured
             : DefaultPort;
         try
         {
-            return AppServer.StartAsync(wwwroot, port, projection, songs, service, bibles, db, media, pptx, auth, sync, decksDir, deliveries).GetAwaiter().GetResult();
+            return AppServer.StartAsync(wwwroot, port, projection, songs, service, bibles, db, media, pptx, auth, sync, decksDir, deliveries, monitor).GetAwaiter().GetResult();
         }
         catch (IOException)
         {
-            return AppServer.StartAsync(wwwroot, port: 0, projection, songs, service, bibles, db, media, pptx, auth, sync, decksDir, deliveries).GetAwaiter().GetResult();
+            return AppServer.StartAsync(wwwroot, port: 0, projection, songs, service, bibles, db, media, pptx, auth, sync, decksDir, deliveries, monitor).GetAwaiter().GetResult();
         }
     }
 

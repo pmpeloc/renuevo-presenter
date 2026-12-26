@@ -18,3 +18,4 @@ src/ui/e2e-config.json
 publish/
 releases/
 src/ui/e2e-deliveries/
+src/ui/e2e-telemetry/

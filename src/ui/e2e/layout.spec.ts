@@ -412,3 +412,16 @@ test('Esc cierra el editor de canciones, pero con cambios sin guardar no los tir
   await page.keyboard.press('Escape');
   await expect(page.locator('[data-song-editor]')).toHaveCount(0);
 });
+
+test('Ajustes muestra el monitor de recursos en un renglón y cuenta los frenos', async ({ page }) => {
+  const send = (body: unknown) =>
+    fetch('http://127.0.0.1:7788/api/telemetry', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  expect((await send({ kind: 'salida', ms: 2100 })).ok).toBe(true);
+  await page.goto('/operator');
+  await expect(page.locator('[data-monitor]')).toHaveCount(0); // en la pantalla principal no aparece
+  await page.locator('[data-settings-btn]').click();
+  const line = page.locator('[data-monitor]');
+  await expect(line).toContainText(/Procesador \d+ % .*Memoria libre [\d,]+ GB · Frenos: [1-9]/, { timeout: 12_000 });
+  await expect(line).toHaveAttribute('title', /2,1 s · salida/);
+  await page.screenshot({ path: 'test-results/monitor.png' });
+});

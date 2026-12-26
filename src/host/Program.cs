@@ -124,7 +124,9 @@ internal static class Program
                 config.SupabaseAnonKey = anonKey;
                 config.Save();
             },
-            updater.Restart);
+            updater.Restart,
+            () => updater.Status,
+            updater.CheckNow);
         // Presentaciones enviadas desde el sitio de la iglesia. RENUEVO_SITE_URL: los E2E usan un sitio de mentira.
         var siteUrl = Environment.GetEnvironmentVariable("RENUEVO_SITE_URL");
         DeliveryService? deliveries = null;

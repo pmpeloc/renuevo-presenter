@@ -10,6 +10,10 @@ public enum UpdatePhase
     Done,
 }
 
+/// <summary>Cómo va la actualización, para mostrarlo en Ajustes. State: idle, checking, downloading, ready,
+/// latest, failed o manual (copia sin instalador: no se puede actualizar sola).</summary>
+public sealed record UpdateStatus(string State, string? Target = null, int Progress = 0, string? Problem = null);
+
 /// <summary>
 /// Auto-actualización Velopack. Al abrir: chequea, descarga y se reinicia solo
 /// con la versión nueva mientras se muestra el splash (así el operador nunca
@@ -22,7 +26,15 @@ public sealed class AppUpdater(string? updateUrlOverride)
 {
     private const string GithubRepo = "https://github.com/pmpeloc/renuevo-presenter";
 
-    /// <summary>Versión descargada por el ciclo horario; se instala al cerrar.</summary>
+    private static string PartsDir => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RenuevoPresenter", "updates");
+
+    // un solo chequeo o descarga a la vez: el de abrir, el de cada hora y el del botón
+    private readonly SemaphoreSlim _turn = new(1, 1);
+
+    public UpdateStatus Status { get; private set; } = new("idle");
+
+    /// <summary>Versión descargada en segundo plano; se instala al cerrar.</summary>
     public string? ReadyVersion { get; private set; }
 
     public string CurrentVersion { get; } =
@@ -30,7 +42,7 @@ public sealed class AppUpdater(string? updateUrlOverride)
 
     private UpdateManager CreateManager() => updateUrlOverride is { Length: > 0 }
         ? new UpdateManager(updateUrlOverride)
-        : new UpdateManager(new GithubSource(GithubRepo, null, prerelease: false));
+        : new UpdateManager(new GithubSource(GithubRepo, null, prerelease: false, new ResumableDownloader(PartsDir)));
 
     /// <summary>En qué anda el chequeo de arranque (lo mira el splash).</summary>
     public UpdatePhase Phase { get; private set; } = UpdatePhase.Checking;
@@ -71,19 +83,46 @@ public sealed class AppUpdater(string? updateUrlOverride)
     {
         try
         {
+            await UpdateAsync();
+        }
+        finally
+        {
+            Phase = UpdatePhase.Done;
+        }
+    }
+
+    /// <summary>Botón "Buscar actualización": no espera; el avance se lee en <see cref="Status"/>.</summary>
+    public void CheckNow() => _ = Task.Run(UpdateAsync);
+
+    private async Task UpdateAsync()
+    {
+        if (ReadyVersion is not null || !await _turn.WaitAsync(0))
+        {
+            return; // ya hay una lista para instalar, o ya se está buscando
+        }
+        try
+        {
+            Status = new UpdateStatus("checking");
             var manager = CreateManager();
             if (!manager.IsInstalled)
             {
-                return; // corriendo desde el repo (dev)
+                Status = new UpdateStatus("manual"); // corriendo desde el repo, o una carpeta copiada
+                return;
             }
             var update = await manager.CheckForUpdatesAsync();
             if (update is null)
             {
+                Status = new UpdateStatus("latest");
                 return;
             }
-            StartupTarget = update.TargetFullRelease.Version.ToString();
-            Phase = UpdatePhase.Downloading;
-            await manager.DownloadUpdatesAsync(update);
+            var target = update.TargetFullRelease.Version.ToString();
+            StartupTarget = target;
+            if (_splashUp)
+            {
+                Phase = UpdatePhase.Downloading;
+            }
+            Status = new UpdateStatus("downloading", target);
+            await manager.DownloadUpdatesAsync(update, percent => Status = new UpdateStatus("downloading", target, percent));
             if (_splashUp)
             {
                 manager.ApplyUpdatesAndRestart(update); // termina este proceso
@@ -91,18 +130,28 @@ public sealed class AppUpdater(string? updateUrlOverride)
             else
             {
                 manager.WaitExitThenApplyUpdates(update); // nunca corta una sesión en curso
-                ReadyVersion = StartupTarget;
+                ReadyVersion = target;
+                Status = new UpdateStatus("ready", target, 100);
             }
         }
-        catch
+        catch (Exception ex)
         {
-            // sin red o sin releases: la app abre igual y el ciclo horario reintenta
+            // sin red o sin releases: la app sigue igual y el ciclo horario reintenta
+            Status = new UpdateStatus("failed", Status.Target, Status.Progress, Explain(ex));
         }
         finally
         {
-            Phase = UpdatePhase.Done;
+            _turn.Release();
         }
     }
+
+    public static string Explain(Exception ex) => ex switch
+    {
+        HttpRequestException { StatusCode: System.Net.HttpStatusCode.Forbidden or System.Net.HttpStatusCode.TooManyRequests }
+            => "Se buscó demasiadas veces seguidas. Probá de nuevo en una hora.",
+        HttpRequestException or OperationCanceledException or HttpIOException => "Falló la conexión: revisá internet y probá de nuevo.",
+        _ => ex.Message,
+    };
 
     /// <summary>Reinicia la app (pedido desde Ajustes). Si hay una actualización
     /// ya descargada, Velopack la aplica en el mismo reinicio.</summary>
@@ -132,27 +181,7 @@ public sealed class AppUpdater(string? updateUrlOverride)
             while (true)
             {
                 await Task.Delay(TimeSpan.FromHours(1));
-                try
-                {
-                    var manager = CreateManager();
-                    // con el chequeo de arranque todavía bajando no se empieza otra descarga
-                    if (!manager.IsInstalled || ReadyVersion is not null || Phase != UpdatePhase.Done)
-                    {
-                        continue;
-                    }
-                    var update = await manager.CheckForUpdatesAsync();
-                    if (update is null)
-                    {
-                        continue;
-                    }
-                    await manager.DownloadUpdatesAsync(update);
-                    manager.WaitExitThenApplyUpdates(update);
-                    ReadyVersion = update.TargetFullRelease.Version.ToString();
-                }
-                catch
-                {
-                    // reintenta en el próximo ciclo
-                }
+                await UpdateAsync();
             }
         });
     }

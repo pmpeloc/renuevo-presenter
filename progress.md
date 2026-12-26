@@ -1230,3 +1230,12 @@ reciban lo de todas, solo entre las que tienen el mismo código de iglesia.
 - **Más usados**: contaba toques, por separado en cada compu y recién desde la 0.1.54. Ahora cuenta en
   cuántos días se usó cada fondo (un minuto o más en pantalla) y suma todas las compus (`media_uses`, al abrir
   y cada 10 minutos). Lo contado por la 0.1.54/55 pasa como un día. De antes no hay registro.
+
+## Botón «Buscar actualización» y descarga que sigue donde quedó (2026-12-26, v0.1.56)
+
+- Pedido del dueño: una tercera compu no se actualizaba y la app no decía por qué. Causa sin confirmar.
+- Ajustes, abajo: botón «Buscar actualización» con el avance («Bajando la v0.1.56: 40 %») o el motivo si falla.
+  Una copia sin instalador lo avisa. Sigue buscando sola al abrir y cada hora, y se instala al cerrar.
+- `ResumableDownloader`: lo bajado queda en `%APPDATA%\RenuevoPresenter\updates` y la próxima vez sigue desde ahí,
+  también después de un corte de internet. Velopack comprueba la huella del archivo terminado.
+- Ordenar mueve el grupo en un solo pedido (`/api/media/move`): de a uno en paralelo, a veces fallaba alguno.

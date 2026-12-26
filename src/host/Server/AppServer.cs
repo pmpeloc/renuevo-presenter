@@ -42,7 +42,8 @@ public sealed class AppServer : IAsyncDisposable
         Action<string?, string?>? SetDisplayAssignment = null,
         Func<(string? Url, bool KeySet)>? GetSupabase = null,
         Action<string, string>? SetSupabase = null,
-        Action? Restart = null);
+        Action? Restart = null,
+        Func<Update.UpdateStatus>? GetUpdate = null, Action? CheckUpdate = null);
 
     public static async Task<AppServer> StartAsync(
         string wwwroot, int port,
@@ -284,6 +285,20 @@ public sealed class AppServer : IAsyncDisposable
         }
 
         // el código solo se define/cambia desde el equipo local
+        if (auth.GetUpdate is not null && auth.CheckUpdate is not null)
+        {
+            app.MapGet("/api/system/update", () => auth.GetUpdate());
+            app.MapPost("/api/system/update/check", (HttpContext context) =>
+            {
+                if (context.Connection.RemoteIpAddress is { } remote && !System.Net.IPAddress.IsLoopback(remote))
+                {
+                    return Results.Unauthorized();
+                }
+                auth.CheckUpdate();
+                return Results.Ok();
+            });
+        }
+
         if (auth.Restart is not null)
         {
             app.MapPost("/api/system/restart", (HttpContext context) =>

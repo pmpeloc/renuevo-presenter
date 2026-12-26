@@ -1,5 +1,5 @@
 import { toDataURL } from 'qrcode';
-import { For, Show, createResource, createSignal, onCleanup } from 'solid-js';
+import { createEffect, For, Show, createResource, createSignal, onCleanup } from 'solid-js';
 import { post } from './lib/api';
 import { useEscape } from './lib/escape';
 import {
@@ -145,6 +145,68 @@ interface DisplaysInfo {
   displays: { device: string; width: number; height: number; primary: boolean }[];
   publicDevice: string | null;
   stageDevice: string | null;
+}
+
+interface UpdateStatus {
+  state: 'idle' | 'checking' | 'downloading' | 'ready' | 'latest' | 'failed' | 'manual';
+  target: string | null;
+  progress: number;
+  problem: string | null;
+}
+
+const updateText = (s: UpdateStatus) => {
+  switch (s.state) {
+    case 'checking':
+      return 'Buscando…';
+    case 'downloading':
+      return `Bajando la v${s.target}: ${s.progress} %`;
+    case 'ready':
+      return `La v${s.target} está lista: se instala al reiniciar o cerrar la app.`;
+    case 'latest':
+      return 'Ya tenés la última versión.';
+    case 'failed':
+      return `No se pudo actualizar. ${s.problem ?? ''}`;
+    case 'manual':
+      return 'Esta copia no se actualiza sola: hay que instalarla con el instalador.';
+    default:
+      return '';
+  }
+};
+
+// La app sigue buscando sola al abrir y cada hora; esto es para no tener que esperar.
+function UpdateLine(props: { onReady: () => void }) {
+  const [status, { refetch }] = createResource(async () => {
+    const response = await fetch('/api/system/update');
+    return response.ok ? ((await response.json()) as UpdateStatus) : undefined;
+  });
+  const timer = setInterval(() => void refetch(), 1000);
+  onCleanup(() => clearInterval(timer));
+  const state = () => status.latest?.state;
+  const busy = () => state() === 'checking' || state() === 'downloading';
+  createEffect(() => {
+    if (state() === 'ready') props.onReady();
+  });
+  const check = async () => {
+    await fetch('/api/system/update/check', { method: 'POST' });
+    void refetch();
+  };
+  return (
+    <Show when={status.latest}>
+      {(now) => (
+        <div style={{ display: 'flex', 'align-items': 'center', gap: '10px', 'margin-top': '6px' }}>
+          <button
+            data-update-check
+            disabled={busy() || state() === 'ready'}
+            onClick={() => void check()}
+            style={{ height: '30px', padding: '0 12px', 'flex-shrink': '0', background: 'transparent', border: '1px solid #38332E', 'border-radius': '8px', color: '#C9C2B8', 'font-size': '13px', 'font-weight': '600', cursor: busy() || state() === 'ready' ? 'default' : 'pointer', opacity: busy() || state() === 'ready' ? '0.5' : '1', 'font-family': 'inherit' }}
+          >
+            Buscar actualización
+          </button>
+          <span data-update-status style={{ 'font-size': '13px', color: state() === 'failed' || state() === 'manual' ? '#FF9A62' : '#A39B90' }}>{updateText(now())}</span>
+        </div>
+      )}
+    </Show>
+  );
 }
 
 interface SystemInfo {
@@ -600,6 +662,7 @@ export function SettingsPanel(props: { onClose: () => void }) {
           <span style={{ 'font-size': '13px', 'min-width': '0' }}>
             <span data-app-version style={{ 'font-weight': '600', color: versionColor }}>v{info()?.version ?? '…'}</span>
             <MonitorLine />
+            <UpdateLine onReady={() => void refetch()} />
           </span>
           <div style={{ display: 'flex', gap: '8px' }}>
           <Show when={needsRestart() || info()?.updateReady}>

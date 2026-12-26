@@ -310,3 +310,25 @@ código de iglesia ni otra credencial. Código: `src/host/Setlists/`.
    Servicio: podría pisar lo que acomodó el operador.
 8. La reunión de niños (`domingo_ninos`) no entra: es a la misma hora que la
    general. A confirmar con el dueño.
+
+## Videos en loop desde Renuevo Media (pedido del dueño, 2026-12-26)
+
+Los videos en loop que se arman para una reunión llegan solos a cada compu. A
+mano queda solo avisar a los chicos por WhatsApp. Contrato:
+`GET https://media.elrenuevo.ar/presenter/videos.json`, pública, sin código de
+iglesia ni otra credencial; el `.mp4` y su miniatura `.jpg` están al lado.
+Cómo se cargan: `docs/videos-presenter.md` del repo `renuevo-media`. Código:
+`src/host/Videos/`.
+
+1. **Nunca se proyecta solo** y lo que está al aire no se toca. Se consulta al
+   abrir y cada 5 minutos. Baja lo de hoy en adelante, así el día de la reunión
+   no hace falta internet.
+2. Queda en el panel de Videos con su título y fecha. No entra a Servicio: ahí
+   no hay ítems de video. Un aviso dice cuándo llegó y, el día de la reunión,
+   cuál es el de hoy.
+3. **No usa el espacio de la base compartida**: entra ya sincronizado y ninguna
+   compu lo vuelve a subir. Por eso no se cargan en Supabase.
+4. Lo que el operador elimina no vuelve, salvo que llegue una corrección.
+5. Una corrección (mismo id, otro archivo) reemplaza a la anterior, que se borra
+   recién cuando no está al aire. Un video que cargó el operador no se toca.
+6. Los de reuniones pasadas quedan; los elimina el operador si no los quiere.

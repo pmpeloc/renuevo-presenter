@@ -28,6 +28,9 @@ expreso del dueño). Plan de etapas: `docs/plan.md`. Estado real:
   que está en vivo, la proyección toma la letra nueva sola, en la misma
   diapositiva. Ningún conflicto de sync se resuelve sobrescribiendo sin
   confirmación del operador.
+- Lo que llega solo (prédicas de elrenuevo.ar, lista de Renuevo Music, videos de
+  Renuevo Media) nunca se proyecta solo ni toca lo que está al aire. Las rutas
+  que lee son contratos con compus ya instaladas: ver `docs/decisions.md`.
 - Al cerrar cada etapa: actualizar `progress.md` y commitear.
 
 ## Verificación

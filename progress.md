@@ -1099,3 +1099,16 @@ Igualdad / Juana Manso).
   revisada y el programa armado abre con datos de prueba. La UI no cambió.
 - Publicar antes de la reunión del 26/12: decisión del dueño.
 - **Falta**: verla en la compu del templo.
+
+## Videos en loop desde Renuevo Media (2026-12-26, sin publicar)
+
+- `src/host/Videos/`: cliente y servicio; conectado en `Program.cs`. Reglas en
+  `docs/decisions.md`. Variable para pruebas: `RENUEVO_VIDEOS_URL`. Sin
+  dependencias, tablas ni pantallas nuevas.
+- Hecho en Claude Duet, en la nube y sin Windows. Verificación parcial: los 13
+  casos de `VideoServiceTests` pasan compilados en Linux con dobles mínimos de
+  Microsoft.Data.Sqlite y xunit sobre la SQLite del sistema, y el cliente real
+  bajó un video de 11 MB desde un servidor local con tamaño y huella correctos.
+- **Falta, en Windows**: `dotnet build` (el cambio de `Program.cs` no se compiló),
+  `dotnet test`, vitest y Playwright completos; ver el aviso y la miniatura en la
+  app; publicar la versión con el sí del dueño; probar en la compu del templo.

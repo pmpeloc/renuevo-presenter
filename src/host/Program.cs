@@ -8,6 +8,7 @@ using RenuevoPresenter.Host.Sync;
 using RenuevoPresenter.Host.Projection;
 using RenuevoPresenter.Host.Server;
 using RenuevoPresenter.Host.Setlists;
+using RenuevoPresenter.Host.Videos;
 using RenuevoPresenter.Host.Windows;
 using Microsoft.Web.WebView2.Core;
 
@@ -133,10 +134,19 @@ internal static class Program
                 sync.StatusChanged += _ => setlists.LibraryChanged();
             }
         }
+        // Videos en loop para las próximas reuniones, publicados en Renuevo Media. RENUEVO_VIDEOS_URL: las pruebas usan uno de mentira.
+        var videosUrl = Environment.GetEnvironmentVariable("RENUEVO_VIDEOS_URL");
+        VideoService? videos = null;
+        if (videosUrl is not null || Environment.GetEnvironmentVariable("RENUEVO_NO_SYNC") is null)
+        {
+            videos = new VideoService(db, new VideoClient(videosUrl ?? VideoClient.DefaultSite), mediaOptions.Store,
+                projection, mediaOptions.MediaDir, notify: text => deliveries?.Announce(text));
+        }
         var server = StartServer(ResolveWwwroot(), projection, songs, service, bibles, db, mediaOptions, pptxOptions, auth, sync, decksDir, deliveries);
         mediaOptions.Queue.Start();
         deliveries?.Start();
         setlists?.Start();
+        videos?.Start();
         if (sync is not null)
         {
             sync.Start();
@@ -256,6 +266,7 @@ internal static class Program
         sync?.Dispose();
         deliveries?.Dispose();
         setlists?.Dispose();
+        videos?.Dispose();
         pptxController?.Dispose();
         server.DisposeAsync().AsTask().GetAwaiter().GetResult();
     }

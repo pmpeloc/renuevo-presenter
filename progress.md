@@ -1129,18 +1129,23 @@ Las canciones, los medios y los ajustes no se tocan: la 0.1.52 no cambió la bas
 3. En cada compu: cerrar Presenter, bajar `RenuevoPresenter-win-Setup.exe` de la v0.1.51 en
    GitHub, ejecutarlo y comprobar en Ajustes que diga 0.1.51.
 
-## Dirección nueva de Renuevo Music (2026-12-26, sin publicar: va en la próxima versión)
+## Dirección nueva de Renuevo Music (2026-12-26, v0.1.53)
 
 - `SetlistClient.DefaultSite` pasa a `https://music.elrenuevo.ar`. Presenter no sigue redirecciones.
 - La anterior (`renuevo-music.vercel.app`) tiene que seguir respondiendo en `/api` mientras haya
   compus con la 0.1.52 o anterior. Hoy las dos dan la misma respuesta.
-- **Falta**: publicarla con la próxima versión y avisarle a Misael cuando esté instalada en el templo.
+- **Falta**: avisarle a Misael cuando la 0.1.53 esté instalada en el templo.
 
-## Buscador de videos e imágenes por nombre (2026-12-26, sin publicar)
+## Buscador de videos e imágenes por nombre (2026-12-26, v0.1.53)
 
 - Pedido del dueño: con muchas miniaturas cuesta encontrar un video. `lib/search.ts` y el campo en
   `MediaPanel.tsx`. Busca en todas las carpetas, sin importar tildes, mayúsculas ni el orden de las
   palabras; primero el nombre exacto. Escape o la ✕ lo limpian; tocar una carpeta sale de la búsqueda.
 - Verificación: vitest 68/68, Playwright 114/114, dotnet 235/235 (con el cambio de dirección de Music;
   el buscador no toca el host). Capturas revisadas en 1920, 1366 y 1024 px de ancho.
-- **Falta**: el sí del dueño para publicarlo (0.1.53, junto con la dirección nueva de Music).
+- El programa empaquetado, con datos aparte: encuentra el video y trae las 4 canciones del sábado
+  26 en orden desde `music.elrenuevo.ar`.
+- Publicada como **v0.1.53** con el sí del dueño (release.ps1 + GitHub con gh, 6 huellas comparadas,
+  verificada como latest). Para volver a la 0.1.52: los pasos de «Cómo volver a la 0.1.51», con
+  esos números y `releases\indices-0.1.52\`.
+- **Falta**: probarlo en la compu del templo.

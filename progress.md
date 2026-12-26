@@ -1078,3 +1078,15 @@ Igualdad / Juana Manso).
   3. Lo de reuniones anteriores se saca con la ×. «Vaciar» con la lista ya adentro
      también saca las canciones nuevas, y no vuelven solas.
 - A confirmar con el dueño: si la reunión de niños sigue sin entrar.
+
+## Ícono nuevo: silueta con netbook (2026-12-26, v0.1.50)
+
+- Reemplaza al sello con líneas en `src/host/app.ico` y `src/ui/public/icons/` (misma familia
+  que Music y Media). Parche hecho en Claude Duet, pedido por el dueño.
+- La pantalla de arranque sigue dibujando el sello anterior (`PresenterMark`): no se pidió cambiarla.
+- `app.ico` llega a 64 px más el de 256 px; revisado en 16, 32, 48 y 64 px.
+- Verificación: dotnet 223/223, vitest 62/62; el programa armado abre con datos de prueba y sirve
+  los íconos nuevos. No se corrió Playwright: solo cambian imágenes.
+- Con autorización expresa del dueño se subieron a GitHub los commits que estaban solo en la compu.
+- **Falta**: ver el ícono en la compu del templo. Windows puede mostrar el viejo un rato en los
+  accesos directos.
